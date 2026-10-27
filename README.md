@@ -74,6 +74,16 @@ read -s SECRET && printf '%s' "$SECRET" | gcloud secrets create reporth-v3-entra
 python3 -c "import secrets; print(secrets.token_urlsafe(48), end='')" | gcloud secrets create reporth-v3-session-secret --data-file=-
 ```
 
+AI-brief: Contentful (alleen-lezen Delivery-token) en Gemini. De Gemini-sleutel leest het tweede
+commando uit je lokale `.env`, zonder hem te tonen:
+
+```bash
+read -s SECRET && printf '%s' "$SECRET" | gcloud secrets create reporth-v3-contentful-token --data-file=- && unset SECRET
+
+python3 -c 'print(next(l.split("=", 1)[1].strip().strip(chr(34)) for l in open(".env") if l.startswith("GEMINI_API_KEY=")), end="")' \
+  | gcloud secrets create reporth-v3-gemini-api-key --data-file=-
+```
+
 Databaseverbinding: op Cloud Run is er geen Auth Proxy. `--add-cloudsql-instances` maakt
 de Unix-socket `/cloudsql/<instance>` aan, dus de URL wijst daarnaar in plaats van naar
 `127.0.0.1`. Dit commando leest de lokale URL uit `.env`, zet die om naar de socketvorm en

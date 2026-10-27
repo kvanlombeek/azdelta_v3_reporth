@@ -50,6 +50,29 @@ function Uitklapmenu({ naam, icoon, kinderen }: { naam: string; icoon: ReactNode
   );
 }
 
+const initialen = (naam: string | null) =>
+  (naam ?? "").split(/\s+/).filter(Boolean).slice(0, 2).map((d) => d[0].toUpperCase()).join("") || "?";
+
+// Cirkel rechts in de balk met de foto (of initialen) van de gebruiker; klikken opent een menu met afmelden.
+function Profielmenu({ naam }: { naam: string | null }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="relative ml-auto" onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && setOpen(false)}
+      onKeyDown={(e) => e.key === "Escape" && setOpen(false)}>
+      <button type="button" aria-expanded={open} aria-haspopup="true" aria-label="Profielmenu" onClick={() => setOpen(!open)}
+        className={`flex h-9 w-9 items-center justify-center rounded-full bg-primary text-xs font-semibold text-white hover:opacity-90 ${FOCUS}`}>
+        {initialen(naam)}
+      </button>
+      {open && (
+        <div className="absolute right-0 top-full z-10 mt-2 min-w-48 rounded-lg border border-line bg-white p-1 shadow-lg">
+          {naam && <p className="truncate px-3 py-2 text-sm text-muted">{naam}</p>}
+          <a href="/auth/logout" className={`block rounded-md px-3 py-2 text-sm text-primary hover:bg-surface ${FOCUS}`}>Afmelden</a>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function Kader({ children, breed, kaal }: { children: ReactNode; breed?: boolean; kaal?: boolean }) {
   const [naam, setNaam] = useState<string | null>(null);
   useEffect(() => {
@@ -64,7 +87,7 @@ export function Kader({ children, breed, kaal }: { children: ReactNode; breed?: 
             <Logo className="h-8 w-8" />
             <span className="text-lg font-semibold tracking-tight text-primary">Reporth</span>
           </a>
-          {!kaal && <nav className="ml-4 flex items-center gap-5 text-sm sm:ml-8">
+          {!kaal && <nav className="flex flex-1 items-center justify-evenly px-4 text-sm sm:px-10">
             {MENU.map((item) =>
               "kinderen" in item ? <Uitklapmenu key={item.naam} naam={item.naam} icoon={item.icoon} kinderen={item.kinderen} /> : (
                 <a key={item.pad} href={item.pad} aria-current={isActief(item.pad) ? "page" : undefined} className={`flex items-center gap-1.5 py-1 ${actiefKlasse(isActief(item.pad))} ${FOCUS}`}>
@@ -73,10 +96,7 @@ export function Kader({ children, breed, kaal }: { children: ReactNode; breed?: 
               )
             )}
           </nav>}
-          {!kaal && <div className="ml-auto flex items-center gap-4 text-sm text-muted">
-            {naam && <span className="hidden md:inline">{naam}</span>}
-            <a href="/auth/logout" className={`rounded-md hover:text-primary ${FOCUS}`}>Afmelden</a>
-          </div>}
+          {!kaal && <Profielmenu naam={naam} />}
         </div>
       </header>
       <main className={`mx-auto px-4 py-8 sm:px-8 ${breed ? "max-w-6xl" : "max-w-5xl"}`}>{children}</main>

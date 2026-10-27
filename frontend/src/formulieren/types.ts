@@ -1,0 +1,54 @@
+// Gedeelde types van de detailformulieren. Per formulier staat een `FormulierConfig` in deze map; de engine en de pagina zijn generiek.
+
+export type Waarde = string | string[];
+export type Waarden = Record<string, Waarde>;
+export type VeldStatus = { disabled: boolean; verplicht: boolean; fout?: string };
+export type Soort = "radio" | "check" | "select" | "tekst" | "vrij" | "datum" | "getal";
+
+export type Regel = {
+  uit?: (w: Waarden) => boolean; // uitgeschakeld
+  verplicht?: (w: Waarden) => boolean; // enkel van belang als het veld niet uitgeschakeld is
+  fout?: (w: Waarden) => string | undefined;
+  bij?: (w: Waarden, nieuw: Waarde, oud: Waarden) => void; // pas `w` (al bijgewerkt) aan na een wijziging
+};
+
+// Een code die met "# " begint is een groepskop binnen een kolom.
+export const KOP = "# ";
+export type Rij = { koppen?: string[]; kolommen: string[][] };
+// `toon`: de sectie (en al haar velden) bestaat enkel in bepaalde gevallen, bv. per type ingreep; verborgen velden worden niet bewaard.
+export type Sectie = { titel: string; rijen: Rij[]; toon?: (w: Waarden) => boolean };
+
+export type Keuze = { label: string | null; waarde: string | null };
+export type Antwoord = {
+  ingreep: { ingreep_id: number; patient_id: string; datum: string; arts: string | null; revisie: boolean };
+  procedures: { procedure_key: string; naam: string | null }[];
+  details: Record<string, unknown>;
+  prefills: Record<string, { waarde: string | string[]; bron: "arts" | "groep" }>; // sleutels zoals in `details`; enkel bij een nog leeg formulier
+  velden: Record<string, { label: string | null; verplicht: string | null; opties: Keuze[] }>;
+  algemeen: Record<string, Keuze[]>;
+  algemene_labels: Record<string, string>; // labels van de algemene velden (postoperatief, anesthesie, …)
+  cementen: Record<string, Keuze[]>;
+};
+
+export type FormulierConfig = {
+  naam: string; // waarde van `ingrepen.detailformulier`, ook in de API-url
+  titel: string;
+  voorvoegsel: string; // opslagsleutels: `<voorvoegsel><code>`
+  secties: Sectie[];
+  labels: Record<string, string>; // anders het label uit de database, anders de code
+  soorten?: Record<string, Soort>; // standaard: `TX_…` is tekst, de rest een keuzerondje
+  regels: Record<string, Regel>;
+  rijen?: Record<string, number>; // hoogte (aantal regels) van tekstvakken, standaard 2
+  // De eerste N secties moeten in orde zijn om op te slaan; een volgende sectie verschijnt pas als de vorige in orde is.
+  verplichteSecties: number;
+  // Codes die zonder voorvoegsel bewaard worden (het postoperatieve blok van Retool).
+  zonderVoorvoegsel?: (code: string) => boolean;
+  // Uitzonderingen op `<voorvoegsel><code>`: code -> volledige opslagsleutel (zoals Retool ze historisch bewaarde).
+  sleutels?: Record<string, string>;
+  // Code waarvan de opties en het label in de database onder een andere technische naam staan.
+  optiesVan?: Record<string, string>;
+  // Beginwaarden voor een nieuw formulier (bv. afgeleid van de getarificeerde procedure); voorstellen uit eerdere ingrepen gaan voor.
+  beginwaarden?: (data: Antwoord) => Waarden;
+  // Opties die niet uit `velden` komen (bv. cementen); `undefined` = standaard (algemeen, dan velden).
+  opties?: (code: string, data: Antwoord) => Keuze[] | undefined;
+};

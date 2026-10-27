@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { ApiFout, haalIngrepen, verwijderIngreep } from "./api";
 import { Kader } from "./Kader";
 import { INPUT } from "./velden";
+import { formulierPad, heeftFormulier } from "./formulieren";
 import type { HistorischeIngreep, IngrepenAntwoord, IngreepProcedure } from "./types";
 
 const FOCUS = "focus:outline-none focus-visible:ring-4 focus-visible:ring-accent";
@@ -15,17 +16,17 @@ function procedureDetail(p: IngreepProcedure): string {
   return [zijden, stralen].filter(Boolean).join(" · ");
 }
 
-// Vervolgstappen van een ingreep: bewaarde onderdelen aanpassen; zonder bewaarde brief staat er "Brief maken". Het detailformulier bestaat enkel voor knie-TKP: voor de andere formulieren een uitgeschakelde knop.
+// Vervolgstappen van een ingreep: bewaarde onderdelen aanpassen; zonder bewaarde brief staat er "Brief maken". Voor een formulier dat v3 nog niet heeft, is de knop uitgeschakeld.
 const KNOP = "rounded-md px-2 py-1 text-xs font-medium text-primary ring-1 ring-line";
 
 function Stappen({ ingreep }: { ingreep: HistorischeIngreep }) {
   return (
     <div className="flex flex-wrap justify-end gap-1.5">
       <a href={`/tarificatie/ingreep/${ingreep.ingreep_id}`} className={`${KNOP} hover:bg-surface ${FOCUS}`}>Tarificatie</a>
-      {ingreep.detailformulier === "_3KnieTKP" && (
-        <a href={`/detailformulier/knie-tkp/${ingreep.ingreep_id}`} className={`${KNOP} hover:bg-surface ${FOCUS}`}>Detailformulier</a>
+      {heeftFormulier(ingreep.detailformulier) && (
+        <a href={formulierPad(ingreep.detailformulier, ingreep.ingreep_id)} className={`${KNOP} hover:bg-surface ${FOCUS}`}>Detailformulier</a>
       )}
-      {ingreep.detailformulier !== "_3KnieTKP" && (
+      {!heeftFormulier(ingreep.detailformulier) && (
         <button type="button" disabled title="Nog niet beschikbaar" aria-label={`Detailformulier van ingreep ${ingreep.ingreep_id}`}
           className={`${KNOP} disabled:cursor-not-allowed disabled:opacity-40`}>
           Detailformulier

@@ -172,7 +172,7 @@ export function TarificatieFormulier({ antwoord }: { antwoord: TarificatieAntwoo
             </Veld>
             <div className="space-y-2">
               <Keuzerondjes
-                inline legende="Assistent of collega arts" naam="hulp" waarde={w.hulp}
+                inline vast legende="Assistent of collega arts" naam="hulp" waarde={w.hulp}
                 opties={[{ waarde: "geen", label: "Geen" }, { waarde: "assistent", label: "Assistent" }, { waarde: "collega", label: "Collega arts" }]}
                 onChange={(x) => { setW((o) => ({ ...o, hulp: x as Hulp, hulp_id: "" })); }}
               />

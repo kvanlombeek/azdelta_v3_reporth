@@ -47,7 +47,7 @@ def _meest_courant(waarden: list) -> str | tuple[str, ...] | None:
     return waarde if aantal >= MIN_AANTAL and aantal / len(waarden) > MIN_AANDEEL else None
 
 
-def bereken(rijen: list[dict], arts_email: str, voorvoegsel: str) -> dict[str, dict]:
+def bereken(rijen: list[dict], arts_email: str, voorvoegsel: str | tuple[str, ...]) -> dict[str, dict]:
     """{opslagsleutel: {"waarde": str | list[str], "bron": "arts" | "groep"}} uit eerdere ingrepen.
 
     `rijen`: `arts_email` en `details` van de ingrepen van de groep met dezelfde procedure_key.
@@ -78,7 +78,7 @@ def bereken(rijen: list[dict], arts_email: str, voorvoegsel: str) -> dict[str, d
     return uit
 
 
-async def voor_formulier(procedure_key: str | None, arts_email: str, groep_emails: list[str], voorvoegsel: str, kenmerk: str) -> dict[str, dict]:
+async def voor_formulier(procedure_key: str | None, arts_email: str, groep_emails: list[str], voorvoegsel: str | tuple[str, ...], kenmerk: str) -> dict[str, dict]:
     """Voorstellen voor een nieuw detailformulier. `kenmerk`: een sleutel die in elk ingevuld formulier staat."""
     if not procedure_key:
         return {}

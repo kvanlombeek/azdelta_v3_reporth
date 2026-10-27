@@ -1,4 +1,4 @@
-import type { BerekenVerzoek, BrievenOverzichtAntwoord, BriefAntwoord, OpslagVerzoek, Catalogus, IngrepenAntwoord, KnieTkpAntwoord, PlanningAntwoord, ProcedureAntwoord, TarificatieAntwoord, Voorstel } from "./types";
+import type { BerekenVerzoek, DetailformulierAntwoord, BrievenOverzichtAntwoord, BriefAntwoord, OpslagVerzoek, Catalogus, IngrepenAntwoord, PlanningAntwoord, ProcedureAntwoord, TarificatieAntwoord, Voorstel } from "./types";
 
 export class ApiFout extends Error {
   constructor(public status: number, message: string) {
@@ -54,7 +54,7 @@ export const berekenTarificatie = (verzoek: BerekenVerzoek, signal: AbortSignal)
 export const haalIngrepen = (filters: Record<string, string>, signal: AbortSignal) =>
   haal<IngrepenAntwoord>(`/api/ingrepen?${new URLSearchParams(Object.entries(filters).filter(([, w]) => w))}`, signal);
 
-export const haalKnieTkp = (ingreepId: number) => haal<KnieTkpAntwoord>(`/api/detailformulier/knie-tkp/${ingreepId}`);
+export const haalDetailformulier = (formulier: string, ingreepId: number) => haal<DetailformulierAntwoord>(`/api/detailformulier/${formulier}/${ingreepId}`);
 
 // Opslaan: geeft het ingreep_id terug. Nieuwe ingreep vanuit de planning (patient_id + hash) of bijwerken van een bestaande.
 export const bewaarNieuweTarificatie = (verzoek: OpslagVerzoek, patientId: string, planningHash: string) =>
@@ -63,8 +63,8 @@ export const bewaarNieuweTarificatie = (verzoek: OpslagVerzoek, patientId: strin
 export const bewaarBestaandeTarificatie = (verzoek: OpslagVerzoek, ingreepId: number) =>
   haal<{ ingreep_id: number }>(`/api/tarificatie/ingreep/${ingreepId}`, undefined, verzoek, "PUT");
 
-export const bewaarKnieTkp = (ingreepId: number, details: Record<string, string | string[]>) =>
-  haal<{ ingreep_id: number }>(`/api/detailformulier/knie-tkp/${ingreepId}`, undefined, { details }, "PUT");
+export const bewaarDetailformulier = (formulier: string, ingreepId: number, details: Record<string, string | string[]>) =>
+  haal<{ ingreep_id: number }>(`/api/detailformulier/${formulier}/${ingreepId}`, undefined, { details }, "POST");
 
 export const verwijderIngreep = (ingreepId: number) => haal<{ ingreep_id: number }>(`/api/ingrepen/${ingreepId}`, undefined, undefined, "DELETE");
 

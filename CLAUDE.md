@@ -11,7 +11,7 @@ De arts start op een landingspagina met de geplande ingrepen van de week per ope
 2. **Detailformulier** per procedure (bv. TKP: toegangsweg, implantaat, anesthesie, voor Sciensano).
 3. **Brief**: alle info gaat naar een LLM (Gemini); de arts leest de brief na en bewaart ze.
 
-**Huidige stand:** Entra-login (multi-tenant, OIDC code flow), weekoverzicht, tarificatie (nieuw en bestaand), historiek (`/ingrepen`) en opslaan van de tarificatie en van het knie-TKP-detailformulier (`_3KnieTKP`) met automatische navigatie ertussen, prefills, en de AI-brief (genereren, nalezen, bewaren, met inspectie van de prompt; enkel selfLearning). De groep is nog vast `ORTHO_GROUP = "AZDelta"` (`app/config.py`).
+**Huidige stand:** Entra-login (multi-tenant, OIDC code flow), weekoverzicht, tarificatie (nieuw en bestaand), historiek (`/ingrepen`) en opslaan van de tarificatie en van de detailformulieren (alle `_3…`-formulieren behalve Heringreep, Generic*, HeupArtroIngreep2, Ontslag, Infectie, Luxatie) met automatische navigatie ertussen, prefills, en de AI-brief (genereren, nalezen, bewaren, met inspectie van de prompt; enkel selfLearning). De groep is nog vast `ORTHO_GROUP = "AZDelta"` (`app/config.py`).
 
 Taal: code, commentaar, UI, logs en docs in het **Nederlands**, ook domein-identifiers (`geplande_ingrepen`, `gerapporteerd`). Gebruik Belgisch-Nederlandse vaktermen (ingreep, tarificatie, lateraliteit, nomenclatuur, arts).
 
@@ -38,7 +38,7 @@ Taal: code, commentaar, UI, logs en docs in het **Nederlands**, ook domein-ident
 |---|---|
 | `app/main.py` | App, `/health`, security headers, middleware, serveert `app/web` |
 | `app/auth.py` | Login, callback, logout, dev-login, issuer-validatie, `LoginRequiredMiddleware` |
-| `app/api.py` | JSON-API: `/api/planning`, `/api/tarificatie/{nieuw/{patient_id}/{hash} \| berekenen \| ingreep/{id}}`, `/api/ingrepen`, `/api/procedures`, `/api/detailformulier/knie-tkp/{id}` (GET en PUT), `POST /api/tarificatie/opslaan`, `PUT /api/tarificatie/ingreep/{id}`, `DELETE /api/ingrepen/{id}` (harde delete; kindrijen en brieven verdwijnen via ON DELETE CASCADE), `GET /api/brieven-overzicht` (50 recentste AI-brieven van de groep met de correcties van de artsen, diff als segmenten), `GET /api/brief/{id}` (bestaande brief + volledige prompt, roept Gemini niet aan), `POST /api/brief/{id}/genereren`, `PUT /api/brief/{id}` |
+| `app/api.py` | JSON-API: `/api/planning`, `/api/tarificatie/{nieuw/{patient_id}/{hash} \| berekenen \| ingreep/{id}}`, `/api/ingrepen`, `/api/procedures`, `/api/detailformulier/{formulier}/{id}` (GET en POST; één generiek endpoint, 404 voor een onbekend formulier), `POST /api/tarificatie/opslaan`, `PUT /api/tarificatie/ingreep/{id}`, `DELETE /api/ingrepen/{id}` (harde delete; kindrijen en brieven verdwijnen via ON DELETE CASCADE), `GET /api/brieven-overzicht` (50 recentste AI-brieven van de groep met de correcties van de artsen, diff als segmenten), `GET /api/brief/{id}` (bestaande brief + volledige prompt, roept Gemini niet aan), `POST /api/brief/{id}/genereren`, `PUT /api/brief/{id}` |
 | `app/planning.py` | Weekplanning: queries, groepering per dag en zaal |
 | `app/tarificatie.py` | Queries en voorinvulling van de tarificatie (stap 1) |
 | `app/tarificatie_codes.py` | Voorstel RIZIV-codes (hoofdcode, extra, gips, A/H-partner). Bewaart niets |
@@ -50,7 +50,7 @@ Taal: code, commentaar, UI, logs en docs in het **Nederlands**, ook domein-ident
 | `app/brieven_overzicht.py` | Overzicht van de recente AI-brieven met de correcties van de artsen (diff via `diff_match_patch`, als segmenten `gelijk`/`toegevoegd`/`verwijderd`; de frontend rendert ze als tekst) |
 | `app/brief_voorbeelden.py` | Stijlbrief, recente brieven en correcties van de arts (SQL, gefilterd op arts en groep, enkel `ingreep_id > 4917`), Contentful-referentiebrieven |
 | `app/brief_instructies.py` | Instructies voor het model en standaardstijlbrief, letterlijk uit Retool |
-| `app/detailformulier.py` | Ingreep + opgeslagen `details` en gecachte keuzelijsten (`thptkp`, `algemene_velden`, `cementen`) |
+| `app/detailformulier.py` | Register `FORMULIEREN` (per formulier: voorvoegsel, bronnentabellen in `curated_form_fields`, algemeen domein, cementen, postop), ingreep + opgeslagen `details` en gecachte keuzelijsten |
 | `app/config.py`, `app/db.py` | Env vars, `TENANT_NAMES`, `ORTHO_GROUP`; async pool (app start ook zonder DB) |
 | `frontend/` | `npm run dev` lokaal; `npm run build` bouwt naar `app/web` (gitignored) |
 | `tests/` | pytest; `conftest.py` zet test-env vóór import van `app.config` |
@@ -58,7 +58,7 @@ Taal: code, commentaar, UI, logs en docs in het **Nederlands**, ook domein-ident
 
 Navigatie: `MENU` in `frontend/src/Kader.tsx` (losse links en uitklapmenu's, bv. Tabellen > AI-brieven).
 
-Frontend-routes: `/`, `/aanmelden`, `/afgemeld`, `/fout`, `/ingrepen`, `/tarificatie/nieuw/...`, `/tarificatie/ingreep/{id}`, `/detailformulier/knie-tkp/{id}`, `/brief/{id}`, `/brieven-overzicht`. Auth-endpoints: `/auth/login`, `/auth/callback`, `/auth/me`, `/auth/logout`, `/auth/logged-out`, `/auth/dev` (enkel lokaal).
+Frontend-routes: `/`, `/aanmelden`, `/afgemeld`, `/fout`, `/ingrepen`, `/tarificatie/nieuw/...`, `/tarificatie/ingreep/{id}`, `/detailformulier/{formulier}/{id}`, `/brief/{id}`, `/brieven-overzicht`. Auth-endpoints: `/auth/login`, `/auth/callback`, `/auth/me`, `/auth/logout`, `/auth/logged-out`, `/auth/dev` (enkel lokaal).
 
 ## Frontend
 
@@ -70,13 +70,15 @@ Businesslogica die de server moet afdwingen (groeperen, autorisatie) blijft in P
 - Opties komen uit `curated_form_fields.thptkp` (`domein='knieprothese'`, veld = `technical_names`), `algemene_velden` (anesthesie) en `cementen` (hoofdlettercolommen; `CEMENT_NAME_81` met antibiotica, `CEMENT_NAME_83` zonder).
 - Secties 3.1 t/m 3.5 moeten in orde zijn om te kunnen opslaan; sectie N+1 verschijnt pas als N in orde is.
 
+Een nieuw detailformulier = één config in `frontend/src/formulieren/<naam>.ts` (secties, labels, soorten, regels; engine in `engine.ts`, gedeelde blokken `postop.ts`/`perop.ts`), registratie in `formulieren/index.ts` en één `Formulier(...)` in `app/detailformulier.py`. Het postoperatieve en peroperatieve blok zijn afgeleid uit de opgeslagen data omdat de Retool-modules ontbreken in de export. `_3IngreepDetails` bevat enkel het gemeenschappelijke deel (peroperatief, beschrijving, postop); de domeinmodules (fractuur, voorvoet, duim CMC, enkelartroscopie) zijn niet nagebouwd.
+
 ## AI-brief
 
-- Flow: tarificatie, dan detailformulier (enkel knie-TKP), dan `/brief/{id}`. In `/ingrepen` staat "Brief" (er is een bewaarde brief) of "Brief maken". Genereren gebeurt pas na een klik; de prompt is vooraf te inspecteren (tabs Gegevens, Stijl en voorbeelden, Instructies, Volledige prompt).
+- Flow: tarificatie, dan detailformulier, dan `/brief/{id}`. In `/ingrepen` staat "Brief" (er is een bewaarde brief) of "Brief maken". Genereren gebeurt pas na een klik; de prompt is vooraf te inspecteren (tabs Gegevens, Stijl en voorbeelden, Instructies, Volledige prompt).
 - De prompt wordt altijd op de server opgebouwd, nooit van de client overgenomen. "Willekeurige" Contentful-brieven zijn vast per ingreep (zaad = `ingreep_id`), zodat preview en verzonden prompt gelijk zijn.
 - Zonder bereikbaar Contentful wordt niet gegenereerd. Contentful-`domein` is een lijst.
 - Opslag in `procedures_production.aibrieven_ingrepen`: `aibrief` (bewerkt), `aibrief_origineel` (AI), `type_ai_brief = 'selfLearning'`. Een nieuwe generatie stuurt `origineel` mee; anders blijft het bestaande origineel staan. Schema ongewijzigd (Retool en Metabase lezen mee).
-- Vertaling: alleen `_3KnieTKP` wordt vertaald; voor andere detailformulieren toont het scherm een waarschuwing. Oude `CA_*`-codes (kine, wondzorg, DVT) zijn soms onvertaald: dat is echte data en staat rood in het scherm.
+- Vertaling: alleen `_3KnieTKP` wordt vertaald (parsers voor de andere formulieren volgen later); voor andere detailformulieren toont het scherm een waarschuwing. Oude `CA_*`-codes (kine, wondzorg, DVT) zijn soms onvertaald: dat is echte data en staat rood in het scherm.
 - Model via `GEMINI_BRIEF_MODEL` (standaard `gemini-3-flash-preview`; het Retool-model is onbekend). `topP 0.1`, `thinkingLevel low`, 3 pogingen.
 - **Open**: de geboortedatum wordt nog niet gemaskeerd vóór de Gemini-call (TODO in `app/brief.py`). Doen vóór een tweede ziekenhuis of bredere uitrol.
 

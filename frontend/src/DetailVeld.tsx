@@ -1,14 +1,12 @@
 import type { ReactNode } from "react";
-import { isLeeg } from "./knieTkpRegels";
-import type { VeldStatus, Waarde } from "./knieTkpRegels";
-import { soortVan } from "./knieTkpIndeling";
-import type { Keuze } from "./types";
-import { INPUT, Keuzerondjes } from "./velden";
+import { isLeeg } from "./formulieren/hulp";
+import type { Keuze, Soort, VeldStatus, Waarde } from "./formulieren/types";
+import { INPUT, Keuzerondjes, sorteerOpties } from "./velden";
 
 const FOCUS = "focus:outline-none focus-visible:ring-4 focus-visible:ring-accent";
 
-export function KnieTkpVeld({ code, label, waarde, status, opties, aangeraakt, voorgesteld, onChange }: {
-  code: string; label: string; waarde: Waarde | undefined; status?: VeldStatus;
+export function DetailVeld({ code, soort, rijen, label, waarde, status, opties, aangeraakt, voorgesteld, onChange }: {
+  code: string; soort: Soort; rijen?: number; label: string; waarde: Waarde | undefined; status?: VeldStatus;
   opties: Keuze[]; aangeraakt: boolean; voorgesteld?: "arts" | "groep"; onChange: (w: Waarde) => void;
 }) {
   const uit = status?.disabled ?? false;
@@ -17,19 +15,18 @@ export function KnieTkpVeld({ code, label, waarde, status, opties, aangeraakt, v
   const lijst = opties.filter((o): o is { label: string | null; waarde: string } => o.waarde != null).map((o) => ({ waarde: o.waarde, label: o.label ?? o.waarde }));
   const tekst = typeof waarde === "string" ? waarde : "";
   const gekozen = Array.isArray(waarde) ? waarde : [];
-  const id = `knie-${code}`;
-  const soort = soortVan(code);
+  const id = `veld-${code}`;
 
   let veld: ReactNode;
   if (soort === "radio") {
-    veld = <Keuzerondjes legende={label} verplicht={verplicht} naam={id} opties={lijst} waarde={tekst || null} onChange={onChange} fout={fout} />;
+    veld = <Keuzerondjes legende={label} verplicht={verplicht} naam={id} rustig opties={lijst} waarde={tekst || null} onChange={onChange} fout={fout} />;
   } else if (soort === "check") {
     veld = (
       <fieldset>
-        <legend className="text-sm font-semibold">{label}{verplicht && <span className="text-red-600" aria-hidden> *</span>}</legend>
+        <legend className="text-sm font-medium">{label}{verplicht && <span className="text-red-600" aria-hidden> *</span>}</legend>
         <div className="mt-1 grid">
           {lijst.map((o) => (
-            <label key={o.waarde} className="flex cursor-pointer items-center gap-2 py-0.5 text-sm">
+            <label key={o.waarde} className="flex cursor-pointer items-center gap-2 py-0.5 text-[13px] text-muted">
               <input type="checkbox" checked={gekozen.includes(o.waarde)} className={`h-4 w-4 accent-[var(--color-primary)] ${FOCUS}`}
                 onChange={(e) => onChange(e.target.checked ? [...gekozen, o.waarde] : gekozen.filter((v) => v !== o.waarde))} />
               {o.label}
@@ -40,7 +37,7 @@ export function KnieTkpVeld({ code, label, waarde, status, opties, aangeraakt, v
       </fieldset>
     );
   } else {
-    const label_ = <label htmlFor={id} className="block text-sm font-semibold">{label}{verplicht && <span className="text-red-600" aria-hidden> *</span>}</label>;
+    const label_ = <label htmlFor={id} className="block text-sm font-medium">{label}{verplicht && <span className="text-red-600" aria-hidden> *</span>}</label>;
     veld = (
       <div>
         {label_}
@@ -48,12 +45,12 @@ export function KnieTkpVeld({ code, label, waarde, status, opties, aangeraakt, v
           <select id={id} value={tekst} onChange={(e) => onChange(e.target.value)} aria-invalid={!!fout} className={`mt-1 ${INPUT}`}>
             <option value="">–</option>
             {tekst && !lijst.some((o) => o.waarde === tekst) && <option value={tekst}>{tekst}</option>}
-            {lijst.map((o) => <option key={o.waarde} value={o.waarde}>{o.label}</option>)}
+            {sorteerOpties(lijst).map((o) => <option key={o.waarde} value={o.waarde}>{o.label}</option>)}
           </select>
         ) : soort === "vrij" ? (
-          <textarea id={id} rows={2} value={tekst} onChange={(e) => onChange(e.target.value)} className={`mt-1 ${INPUT}`} />
+          <textarea id={id} rows={rijen ?? 2} value={tekst} onChange={(e) => onChange(e.target.value)} className={`mt-1 ${INPUT}`} />
         ) : (
-          <input id={id} type="text" value={tekst} onChange={(e) => onChange(e.target.value)} aria-invalid={!!fout} className={`mt-1 ${INPUT}`} />
+          <input id={id} type={soort === "datum" ? "date" : soort === "getal" ? "number" : "text"} value={soort === "datum" ? tekst.slice(0, 10) : tekst} onChange={(e) => onChange(e.target.value)} aria-invalid={!!fout} className={`mt-1 ${INPUT}`} />
         )}
         {fout && <p role="alert" className="mt-1 text-xs text-red-600">{fout}</p>}
       </div>

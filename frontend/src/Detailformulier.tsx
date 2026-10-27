@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
-import { ApiFout, bewaarKnieTkp, haalKnieTkp } from "./api";
+import { ApiFout, bewaarDetailformulier, haalDetailformulier } from "./api";
 import { Kader } from "./Kader";
-import { LABELS, SECTIES, SECTIE_CODES, KOP } from "./knieTkpIndeling";
-import { isLeeg, metVoorstellen, naarDetails, sectiesOk, uitDetails, velden as bereken, wijzig } from "./knieTkpRegels";
-import type { Waarde, Waarden } from "./knieTkpRegels";
-import type { KnieTkpAntwoord, Keuze } from "./types";
-import { KnieTkpVeld } from "./KnieTkpVeld";
+import { codesPerSectie, metVoorstellen, sectieZichtbaar, soortVan, naarDetails, sectiesOk, uitDetails, velden as bereken, wijzig } from "./formulieren/engine";
+import { isLeeg } from "./formulieren/hulp";
+import { FORMULIEREN } from "./formulieren";
+import { KOP } from "./formulieren/types";
+import type { Antwoord, FormulierConfig, Keuze, Waarde, Waarden } from "./formulieren/types";
+import { DetailVeld } from "./DetailVeld";
 import { Uitklapknop } from "./velden";
 import { IcoonOpslaan, KNOP_ACCENT, Vinkje } from "./Icoon";
 
@@ -14,20 +15,20 @@ const datum = (iso: string) => iso.split("-").reverse().join("/");
 
 const KOLOMMEN = ["", "", "md:grid-cols-2", "md:grid-cols-3"];
 
-type Toestand = { soort: "laden" } | { soort: "fout"; bericht: string } | { soort: "klaar"; data: KnieTkpAntwoord };
+type Toestand = { soort: "laden" } | { soort: "fout"; bericht: string } | { soort: "klaar"; data: Antwoord };
 
-export function KnieTkpPagina({ id }: { id: number }) {
+export function DetailformulierPagina({ naam, id }: { naam: string; id: number }) {
   const [toestand, setToestand] = useState<Toestand>({ soort: "laden" });
   const [poging, setPoging] = useState(0);
 
   useEffect(() => {
     let geannuleerd = false;
     setToestand({ soort: "laden" });
-    haalKnieTkp(id)
+    haalDetailformulier(naam, id)
       .then((data) => !geannuleerd && setToestand({ soort: "klaar", data }))
       .catch((e: unknown) => !geannuleerd && setToestand({ soort: "fout", bericht: e instanceof ApiFout ? e.message : "Er ging iets mis." }));
     return () => { geannuleerd = true; };
-  }, [id, poging]);
+  }, [naam, id, poging]);
 
   return (
     <Kader>
@@ -42,50 +43,53 @@ export function KnieTkpPagina({ id }: { id: number }) {
           </div>
         </div>
       )}
-      {toestand.soort === "klaar" && <KnieTkpFormulier data={toestand.data} />}
+      {toestand.soort === "klaar" && FORMULIEREN[naam] && <DetailFormulier config={FORMULIEREN[naam]} data={toestand.data} />}
     </Kader>
   );
 }
 
-function KnieTkpFormulier({ data }: { data: KnieTkpAntwoord }) {
+function DetailFormulier({ config, data }: { config: FormulierConfig; data: Antwoord }) {
+  const { secties } = config;
+  const sectieCodes = useMemo(() => codesPerSectie(config), [config]);
   // Een nog leeg formulier start met de voorstellen uit eerdere ingrepen; al bewaarde details blijven ongemoeid.
   const [start] = useState(() => {
-    const bewaard = uitDetails(data.details);
-    return Object.keys(bewaard).length === 0 && Object.keys(data.prefills ?? {}).length > 0
-      ? metVoorstellen(data.prefills)
-      : { waarden: bewaard, voorgesteld: {} as Record<string, "arts" | "groep"> };
+    const bewaard = uitDetails(config, data.details);
+    if (Object.keys(bewaard).length > 0) return { waarden: bewaard, voorgesteld: {} as Record<string, "arts" | "groep"> };
+    return metVoorstellen(config, data.prefills ?? {}, config.beginwaarden?.(data));
   });
   const [waarden, setWaarden] = useState<Waarden>(start.waarden);
   const [voorgesteld, setVoorgesteld] = useState(start.voorgesteld);
-  const [open, setOpen] = useState<boolean[]>(SECTIES.map(() => true));
+  const [open, setOpen] = useState<boolean[]>(secties.map(() => true));
   const [aangeraakt, setAangeraakt] = useState<Set<string>>(new Set());
   const [bezig, setBezig] = useState(false);
   const [opslagFout, setOpslagFout] = useState<string | null>(null);
-  const status = useMemo(() => bereken(waarden), [waarden]);
-  const ok = useMemo(() => sectiesOk(waarden, status), [waarden, status]);
+  const status = useMemo(() => bereken(config, waarden), [config, waarden]);
+  const ok = useMemo(() => sectiesOk(config, waarden, status), [config, waarden, status]);
 
-  const opties = (c: string): Keuze[] =>
-    data.algemeen[c] ?? (c.endsWith("_CEM_AB") ? data.cementen.CEMENT_NAME_81 : c.endsWith("_CEM_NO_AB") ? data.cementen.CEMENT_NAME_83 : data.velden[c]?.opties) ?? [];
-  const zichtbaar = (i: number) => i === SECTIES.length - 1 || i === 0 || ok[i - 1];
+  const bron = (c: string) => config.optiesVan?.[c] ?? c;
+  const opties = (c: string): Keuze[] => config.opties?.(c, data) ?? data.algemeen[bron(c)] ?? data.velden[bron(c)]?.opties ?? [];
+  const label = (c: string) => config.labels[c] ?? data.velden[bron(c)]?.label ?? data.algemene_labels?.[bron(c)] ?? c;
+  const verplicht = config.verplichteSecties;
+  const zichtbaar = (i: number) => sectieZichtbaar(config, i, waarden) && (i === 0 || i >= verplicht || ok[i - 1]); // een verplichte sectie verschijnt pas als de vorige in orde is
   const naarSectie = (i: number) => {
     setOpen((o) => o.map((v, j) => (j === i ? true : v)));
     setTimeout(() => document.getElementById(`sectie-${i}`)?.scrollIntoView({ behavior: "smooth", block: "start" }), 0);
   };
   const samenvatting = (i: number) => {
-    return SECTIE_CODES[i]
+    return sectieCodes[i]
       .filter((c) => !status[c]?.disabled && !isLeeg(waarden[c]))
       .map((c) => {
         const w = waarden[c];
         const tekst = (Array.isArray(w) ? w : [w]).map((v) => opties(c).find((o) => o.waarde === v)?.label ?? v).join(", ");
-        return `${LABELS[c] ?? data.velden[c]?.label ?? c}: ${tekst}`;
+        return `${label(c)}: ${tekst}`;
       })
       .join(" · ");
   };
-  const kanOpslaan = ok.slice(0, 5).every(Boolean);
+  const kanOpslaan = ok.slice(0, verplicht).every(Boolean);
   const bewaar = () => {
     setBezig(true);
     setOpslagFout(null);
-    bewaarKnieTkp(data.ingreep.ingreep_id, naarDetails(waarden, status))
+    bewaarDetailformulier(config.naam, data.ingreep.ingreep_id, naarDetails(config, waarden, status))
       .then(() => window.location.assign(`/brief/${data.ingreep.ingreep_id}`))
       .catch((e: unknown) => {
         setOpslagFout(e instanceof Error ? e.message : "Opslaan is mislukt.");
@@ -93,7 +97,7 @@ function KnieTkpFormulier({ data }: { data: KnieTkpAntwoord }) {
       });
   };
   const zet = (c: string, w: Waarde) => {
-    setWaarden((oud) => wijzig(oud, c, w));
+    setWaarden((oud) => wijzig(config, oud, c, w));
     setAangeraakt((a) => new Set(a).add(c));
     setVoorgesteld(({ [c]: _weg, ...rest }) => rest);
   };
@@ -101,7 +105,7 @@ function KnieTkpFormulier({ data }: { data: KnieTkpAntwoord }) {
   return (
     <div>
       <a href="/ingrepen" className={`text-sm font-medium text-primary hover:underline ${FOCUS}`}>‹ Terug naar ingrepen</a>
-      <h1 className="mt-2 text-2xl font-semibold tracking-tight text-primary">Registratie knie TKP</h1>
+      <h1 className="mt-2 text-2xl font-semibold tracking-tight text-primary">{config.titel}</h1>
       <p className="mt-1 text-sm text-muted">
         Ingreep {data.ingreep.ingreep_id} · {datum(data.ingreep.datum)} · patiënt {data.ingreep.patient_id}
         {data.ingreep.arts && ` · ${data.ingreep.arts}`}
@@ -119,23 +123,23 @@ function KnieTkpFormulier({ data }: { data: KnieTkpAntwoord }) {
       )}
 
       <nav aria-label="Secties" className="sticky top-0 z-10 -mx-1 mt-4 flex gap-1 overflow-x-auto border-b border-line bg-white/95 px-1 py-2 backdrop-blur">
-        {SECTIES.map((sectie, i) => (
+        {secties.map((sectie, i) => sectieZichtbaar(config, i, waarden) && (
           <button key={sectie.titel} type="button" disabled={!zichtbaar(i)} onClick={() => naarSectie(i)}
             className={`inline-flex flex-none items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium text-primary ring-1 ring-line hover:bg-surface disabled:cursor-not-allowed disabled:opacity-40 ${FOCUS}`}>
-            {i < SECTIES.length - 1 && <Vinkje ok={ok[i]} klein />}{sectie.titel}
+            {i < verplicht && <Vinkje ok={ok[i]} klein />}{sectie.titel}
           </button>
         ))}
       </nav>
 
       <div className="mt-4 space-y-4">
-        {SECTIES.map((sectie, i) => {
-          const laatste = i === SECTIES.length - 1;
+        {secties.map((sectie, i) => {
+          const verplichtSectie = i < verplicht;
           if (!zichtbaar(i)) return null; // een sectie verschijnt pas als de vorige in orde is
           return (
             <section key={sectie.titel} id={`sectie-${i}`} className="scroll-mt-14 rounded-xl border border-line bg-white p-4">
               <div className="flex items-center justify-between gap-3">
                 <h2 className="flex items-center gap-2 text-base font-semibold">
-                  {!laatste && <Vinkje ok={ok[i]} />}
+                  {verplichtSectie && <Vinkje ok={ok[i]} />}
                   {sectie.titel}
                 </h2>
                 <Uitklapknop open={open[i]} label={sectie.titel} onClick={() => setOpen((o) => o.map((v, j) => (j === i ? !v : v)))} />
@@ -153,7 +157,7 @@ function KnieTkpFormulier({ data }: { data: KnieTkpAntwoord }) {
                           {codes.map((c) => c.startsWith(KOP) ? (
                             <h3 key={c} className="border-t border-line pt-3 text-xs font-semibold uppercase tracking-wide text-muted first:border-0 first:pt-0">{c.slice(2)}</h3>
                           ) : (
-                            <KnieTkpVeld key={c} code={c} label={LABELS[c] ?? data.velden[c]?.label ?? c} waarde={waarden[c]}
+                            <DetailVeld key={c} code={c} rijen={config.rijen?.[c]} soort={soortVan(config, c)} label={label(c)} waarde={waarden[c]}
                               status={status[c]} opties={opties(c)} voorgesteld={voorgesteld[c]} aangeraakt={aangeraakt.has(c)} onChange={(w) => zet(c, w)} />
                           ))}
                         </div>
@@ -172,7 +176,7 @@ function KnieTkpFormulier({ data }: { data: KnieTkpAntwoord }) {
           className={KNOP_ACCENT}>
           <IcoonOpslaan />{bezig ? "Opslaan…" : "Opslaan"}
         </button>
-        {!kanOpslaan && <span className="text-xs text-muted">Sectie 3.1 t/m 3.5 moeten in orde zijn om op te slaan.</span>}
+        {!kanOpslaan && <span className="text-xs text-muted">De secties met een vinkje moeten in orde zijn om op te slaan.</span>}
         {opslagFout && <span role="alert" className="text-sm text-red-700">{opslagFout}</span>}
       </div>
     </div>

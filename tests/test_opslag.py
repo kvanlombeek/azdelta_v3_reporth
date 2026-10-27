@@ -10,6 +10,8 @@ from app.main import app
 from tests.test_ingrepen import ARTSEN as HISTORIEK_ARTSEN
 from tests.test_planning import ARTSEN as PLANNING_ARTSEN
 from tests.test_planning import login
+
+KNIE = detailformulier.FORMULIEREN["_3KnieTKP"]
 from tests.test_tarificatie import CAMPUSSEN, PLAN
 
 ARTS = {"naam": "dr. Test", "email": "Dr.Test@azdelta.be", "rizivnr": "1-23456-78-901", "internnummer": "11"}
@@ -210,14 +212,14 @@ def test_onbekende_ingreep_bij_update(monkeypatch):
 # --- details ---
 
 def test_details_vorm_en_lege_waarden():
-    ok = opslag.valideer_details_knie_tkp({"_3KnieTKP_CD_DIAGS": "x", "_3KnieTKP_CD_LEEG": "", "_3KnieTKP_CD_LIJST": ["a"], "_3KnieTKP_CD_NIKS": []})
+    ok = opslag.valideer_details(KNIE, {"_3KnieTKP_CD_DIAGS": "x", "_3KnieTKP_CD_LEEG": "", "_3KnieTKP_CD_LIJST": ["a"], "_3KnieTKP_CD_NIKS": []})
     assert ok == {"_3KnieTKP_CD_DIAGS": "x", "_3KnieTKP_CD_LIJST": ["a"]}
 
 
-@pytest.mark.parametrize("details", [{"CD_DIAGS": "x"}, {"_3KnieTKP_cd-diags": "x"}, {"_3KnieTKP_A": "x" * 501}, {"_3KnieTKP_A": [1]}])
+@pytest.mark.parametrize("details", [{"CD_DIAGS": "x"}, {"_3KnieTKP_cd-diags": "x"}, {"_3KnieTKP_A": "x" * 2001}, {"_3KnieTKP_A": [1]}])
 def test_details_ongeldig(details):
     with pytest.raises(opslag.OpslagFout):
-        opslag.valideer_details_knie_tkp(details)
+        opslag.valideer_details(KNIE, details)
 
 
 # --- API ---
@@ -272,7 +274,7 @@ def fake_bestaande(monkeypatch, arts_email="dr.test@azdelta.be", formulier=None,
 
 
 @pytest.mark.parametrize("methode, url", [
-    ("post", "/api/tarificatie/opslaan"), ("put", "/api/tarificatie/ingreep/7"), ("put", "/api/detailformulier/knie-tkp/7"),
+    ("post", "/api/tarificatie/opslaan"), ("put", "/api/tarificatie/ingreep/7"), ("post", "/api/detailformulier/_3KnieTKP/7"),
 ])
 def test_opslaan_zonder_sessie_401(methode, url):
     assert getattr(TestClient(app), methode)(url, json={}).status_code == 401
@@ -338,7 +340,7 @@ def test_bestaande_tarificatie_van_andere_groep_404(monkeypatch):
 def test_details_opslaan(monkeypatch):
     gezien = fake_api(monkeypatch)
     fake_bestaande(monkeypatch)  # nog geen detailformulier gekozen, wel een procedure die het heeft
-    r = login(monkeypatch).put("/api/detailformulier/knie-tkp/7", json={"details": {"_3KnieTKP_CD_DIAGS": "x", "_3KnieTKP_LEEG": ""}})
+    r = login(monkeypatch).post("/api/detailformulier/_3KnieTKP/7", json={"details": {"_3KnieTKP_CD_DIAGS": "x", "_3KnieTKP_LEEG": ""}})
     assert r.status_code == 200
     assert gezien["details"] == (7, "_3KnieTKP", {"_3KnieTKP_CD_DIAGS": "x"})
 
@@ -346,7 +348,7 @@ def test_details_opslaan(monkeypatch):
 def test_details_opslaan_ongeldige_sleutel_422(monkeypatch):
     gezien = fake_api(monkeypatch)
     fake_bestaande(monkeypatch)
-    assert login(monkeypatch).put("/api/detailformulier/knie-tkp/7", json={"details": {"CD_DIAGS": "x"}}).status_code == 422
+    assert login(monkeypatch).post("/api/detailformulier/_3KnieTKP/7", json={"details": {"CD_DIAGS": "x"}}).status_code == 422
     assert "details" not in gezien
 
 
@@ -354,7 +356,7 @@ def test_details_opslaan_ongeldige_sleutel_422(monkeypatch):
 def test_details_opslaan_404(monkeypatch, kwargs):
     gezien = fake_api(monkeypatch)
     fake_bestaande(monkeypatch, **kwargs)
-    assert login(monkeypatch).put("/api/detailformulier/knie-tkp/7", json={"details": {}}).status_code == 404
+    assert login(monkeypatch).post("/api/detailformulier/_3KnieTKP/7", json={"details": {}}).status_code == 404
     assert "details" not in gezien
 
 
@@ -416,3 +418,13 @@ def test_verwijder_sql_enkel_op_ingrepen(monkeypatch):
     monkeypatch.setattr(db, "pool", FakePool([], bestaat=False))
     with pytest.raises(opslag.IngreepOnbekend):
         asyncio.run(opslag.verwijder(5))
+
+
+def test_details_sleutels_per_formulier():
+    heup = detailformulier.Formulier("_3Test", "_3Test_", "CD_X", (("heup", None),), postop=True)
+    assert opslag.valideer_details(heup, {"_3Test_CD_X": "1", "CA_POSTOP_WB": ["a"], "DT_DISCHARGE": "2026-01-01"}) == {
+        "_3Test_CD_X": "1", "CA_POSTOP_WB": ["a"], "DT_DISCHARGE": "2026-01-01"}
+    with pytest.raises(opslag.OpslagFout):
+        opslag.valideer_details(KNIE, {"CA_POSTOP_WB": ["a"]})  # knie-TKP heeft geen postoperatief blok
+    with pytest.raises(opslag.OpslagFout):
+        opslag.valideer_details(heup, {"_3KnieTKP_CD_X": "1"})  # sleutel van een ander formulier

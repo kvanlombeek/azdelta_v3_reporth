@@ -11,10 +11,9 @@ from typing import Any
 
 from psycopg.types.json import Jsonb
 
-from app import db, tarificatie, tarificatie_codes
+from app import db, detailformulier, tarificatie, tarificatie_codes
 from app.tarificatie_codes import VERBLIJVEN, hoofdcode
 
-VOORVOEGSEL_KNIE_TKP = "_3KnieTKP_"
 ZIEKENHUIS_VEURNE = "AZ West Veurne"  # alle andere campussen horen bij AZ Delta (zoals in Retool)
 
 
@@ -208,21 +207,21 @@ async def bewaar(ingreep_id: int | None, rijen: dict) -> int:
     return nieuw_id
 
 
-_SLEUTEL = re.compile(rf"^{VOORVOEGSEL_KNIE_TKP}[A-Z0-9_]{{1,80}}$")
+_SLEUTEL = re.compile(r"^[A-Za-z0-9_]{1,120}$")
 
 
-def valideer_details_knie_tkp(details: dict[str, Any]) -> dict[str, str | list[str]]:
-    """Plat object `_3KnieTKP_<naam>` -> tekst of lijst van teksten. Lege waarden vallen weg.
+def valideer_details(formulier: detailformulier.Formulier, details: dict[str, Any]) -> dict[str, str | list[str]]:
+    """Plat object `<voorvoegsel><naam>` -> tekst of lijst van teksten. Lege waarden vallen weg.
 
     Bewust enkel de vorm: welke velden verplicht of uitgeschakeld zijn, bewaakt de frontend.
     """
-    if len(details) > 300:
+    if len(details) > 400:
         raise OpslagFout("Te veel velden.")
     schoon: dict[str, str | list[str]] = {}
     for sleutel, w in details.items():
-        if not _SLEUTEL.match(sleutel):
+        if not _SLEUTEL.match(sleutel) or not detailformulier.sleutel_toegelaten(formulier, sleutel):
             raise OpslagFout("Ongeldig veld in het detailformulier.")
-        if isinstance(w, str) and len(w) <= 500:
+        if isinstance(w, str) and len(w) <= 2000:
             if w.strip():
                 schoon[sleutel] = w
         elif isinstance(w, list) and len(w) <= 100 and all(isinstance(x, str) and len(x) <= 200 for x in w):

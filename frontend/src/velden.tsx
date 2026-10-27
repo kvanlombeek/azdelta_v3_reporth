@@ -19,21 +19,31 @@ export function Veld({ label, verplicht, hint, fout, htmlFor, children }: {
   );
 }
 
+// Vaste volgorde van keuzelijsten in de hele app: "Niet van toepassing" bovenaan, "Andere" onderaan, de rest alfabetisch (cijfers numeriek).
+const eerste = (l: string) => /^niet van toepassing/i.test(l.trim());
+const laatste = (l: string) => /^(andere?|anders)\b/i.test(l.trim());
+export function sorteerOpties<T extends { label: string }>(opties: T[]): T[] {
+  const rang = (o: T) => (eerste(o.label) ? 0 : laatste(o.label) ? 2 : 1);
+  return [...opties].sort((a, b) => rang(a) - rang(b) || a.label.localeCompare(b.label, "nl", { numeric: true, sensitivity: "base" }));
+}
+
 // Radio's, compact. `kolommen`: opties verdelen over twee kolommen; `inline`: naast elkaar op één regel.
-export function Keuzerondjes({ legende, verplicht, naam, opties, waarde, onChange, fout, kolommen, inline }: {
+export function Keuzerondjes({ legende, verplicht, naam, opties, waarde, onChange, fout, kolommen, inline, vast, rustig }: {
   legende: string; verplicht?: boolean; naam: string; opties: { waarde: string; label: string }[];
   waarde: string | null; onChange: (w: string) => void; fout?: string; kolommen?: boolean; inline?: boolean;
+  vast?: boolean; // behoud de meegegeven volgorde (anders gesorteerd, zie sorteerOpties)
+  rustig?: boolean; // kleinere, niet-vette tekst (detailformulieren)
 }) {
   const indeling = inline ? "flex flex-wrap gap-x-5" : kolommen ? "grid grid-cols-2 gap-x-4" : "grid";
   return (
     <fieldset>
-      <legend className="text-sm font-semibold">
+      <legend className={rustig ? "text-sm font-medium" : "text-sm font-semibold"}>
         {legende}
         {verplicht && <span className="text-red-600" aria-hidden> *</span>}
       </legend>
       <div className={`mt-1 ${indeling}`}>
-        {opties.map((o) => (
-          <label key={o.waarde} className="flex cursor-pointer items-center gap-2 py-0.5 text-sm">
+        {(vast ? opties : sorteerOpties(opties)).map((o) => (
+          <label key={o.waarde} className={`flex cursor-pointer items-center gap-2 py-0.5 ${rustig ? "text-[13px] text-muted" : "text-sm"}`}>
             <input
               type="radio" name={naam} value={o.waarde} checked={waarde === o.waarde} onChange={() => onChange(o.waarde)}
               className={`h-4 w-4 accent-[var(--color-primary)] ${FOCUS}`}

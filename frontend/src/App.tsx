@@ -4,7 +4,7 @@ import { Afgemeld, Aanmelden, Fout } from "./Aanmelding";
 import { BriefPagina } from "./Brief";
 import { BrievenOverzicht } from "./BrievenOverzicht";
 import { Ingrepen } from "./Ingrepen";
-import { KnieTkpPagina } from "./KnieTkpFormulier";
+import { DetailformulierPagina } from "./Detailformulier";
 import { Kader } from "./Kader";
 import { Planning } from "./Planning";
 import { TarificatieFormulier } from "./TarificatieFormulier";
@@ -34,7 +34,8 @@ export default function App() {
   if (pad === "/aanmelden") return <Aanmelden />;
   if (pad === "/afgemeld") return <Afgemeld />;
   if (pad === "/fout") return <Fout />;
-  if (/^\/detailformulier\/knie-tkp\/\d{1,10}\/?$/.test(pad)) return <KnieTkpPagina id={Number(pad.split("/")[3])} />;
+  const detail = pad.match(/^\/detailformulier\/(_3[A-Za-z0-9]+)\/(\d{1,10})\/?$/);
+  if (detail) return <DetailformulierPagina naam={detail[1]} id={Number(detail[2])} />;
   if (/^\/brief\/\d{1,10}\/?$/.test(pad)) return <BriefPagina id={Number(pad.split("/")[2])} />;
   return <Tarificatie />;
 }

@@ -300,12 +300,21 @@ async def bestaande_tarificatie(ingreep_id: int, request: Request):
     }
 
 
-@router.get("/detailformulier/knie-tkp/{ingreep_id}")
-async def detailformulier_knie_tkp(ingreep_id: int, request: Request):
-    """Het opgeslagen knie-TKP-detailformulier met de keuzelijsten.
+def _formulier(naam: str) -> detailformulier.Formulier:
+    """Het formulier uit de whitelist, of 404 (onbekende naam)."""
+    f = detailformulier.formulier_van(naam)
+    if f is None:
+        raise HTTPException(404)
+    return f
 
-    404: onbekend, niet toegelaten (andere arts) of een ingreep met een ander detailformulier.
+
+@router.get("/detailformulier/{formulier}/{ingreep_id}")
+async def detailformulier_openen(formulier: str, ingreep_id: int, request: Request):
+    """Het opgeslagen detailformulier met de keuzelijsten.
+
+    404: onbekend formulier, onbekende ingreep, ingreep van een arts buiten de groep of een ingreep met een ander detailformulier.
     """
+    _formulier(formulier)
     if not 0 < ingreep_id < 2**31:
         raise HTTPException(404)
     try:
@@ -313,20 +322,20 @@ async def detailformulier_knie_tkp(ingreep_id: int, request: Request):
         ingreep = await detailformulier.ingreep_met_details(ingreep_id)
         if ingreep is None or (ingreep["arts_email"] or "").lower() not in namen:
             raise HTTPException(404)
-        if not await detailformulier.hoort_bij_knie_tkp(ingreep):
+        if not await detailformulier.hoort_bij_formulier(ingreep, formulier):
             raise HTTPException(404)
         procedure_rijen, _ = await tarificatie.opgeslagen_rijen(ingreep_id)
-        opties = await detailformulier.opties_knie_tkp()
+        opties = await detailformulier.opties(formulier)
     except HTTPException:
         raise
     except Exception as exc:
-        log.warning("detailformulier knie-tkp niet geladen fout=%s", type(exc).__name__)
+        log.warning("detailformulier niet geladen formulier=%s fout=%s", formulier, type(exc).__name__)
         return JSONResponse({"detail": "De database is even niet bereikbaar."}, status_code=503)
 
     try:
-        voorstellen = await detailformulier.prefills_knie_tkp(ingreep, list(namen))  # groep = artsen van ORTHO_GROUP
+        voorstellen = await detailformulier.prefills_formulier(formulier, ingreep, list(namen))  # groep = artsen van ORTHO_GROUP
     except Exception as exc:  # zonder voorstellen blijft het formulier bruikbaar
-        log.warning("prefills knie-tkp niet berekend fout=%s", type(exc).__name__)
+        log.warning("prefills detailformulier niet berekend formulier=%s fout=%s", formulier, type(exc).__name__)
         voorstellen = {}
 
     return {
@@ -335,6 +344,7 @@ async def detailformulier_knie_tkp(ingreep_id: int, request: Request):
             "patient_id": ingreep["patient_id"],
             "datum": ingreep["date_procedure"].isoformat(),
             "arts": namen.get((ingreep["arts_email"] or "").lower()),
+            "revisie": str(ingreep.get("revisie")).lower() == "true",  # kolom is tekst
         },
         "procedures": [{"procedure_key": r["procedure_key"], "naam": r["procedure_name"]} for r in procedure_rijen],
         "details": detailformulier.details_json(ingreep["details"]),
@@ -433,24 +443,25 @@ async def bestaande_tarificatie_opslaan(ingreep_id: int, verzoek: TarificatieOps
     return {"ingreep_id": ingreep_id}
 
 
-class KnieTkpOpslaan(BaseModel):
-    details: dict[str, str | list[str]]  # plat, sleutels `_3KnieTKP_<naam>`
+class DetailformulierOpslaan(BaseModel):
+    details: dict[str, str | list[str]]  # plat, sleutels `<voorvoegsel><naam>` van het formulier
 
 
-@router.put("/detailformulier/knie-tkp/{ingreep_id}")
-async def detailformulier_knie_tkp_opslaan(ingreep_id: int, verzoek: KnieTkpOpslaan, request: Request):
-    """Slaat het knie-TKP-detailformulier op (vervangt `details`). 404 zoals bij het openen."""
+@router.post("/detailformulier/{formulier}/{ingreep_id}")
+async def detailformulier_opslaan(formulier: str, ingreep_id: int, verzoek: DetailformulierOpslaan, request: Request):
+    """Slaat het detailformulier op (vervangt `details`). 404 zoals bij het openen."""
+    f = _formulier(formulier)
     if not 0 < ingreep_id < 2**31:
         raise HTTPException(404)
     try:
-        details = opslag.valideer_details_knie_tkp(verzoek.details)
+        details = opslag.valideer_details(f, verzoek.details)
         namen = await _groep(request)
         ingreep = await detailformulier.ingreep_met_details(ingreep_id)
         if ingreep is None or (ingreep["arts_email"] or "").lower() not in namen:
             raise HTTPException(404)
-        if not await detailformulier.hoort_bij_knie_tkp(ingreep):
+        if not await detailformulier.hoort_bij_formulier(ingreep, formulier):
             raise HTTPException(404)
-        await opslag.bewaar_details(ingreep_id, detailformulier.FORMULIER_KNIE_TKP, details)
+        await opslag.bewaar_details(ingreep_id, formulier, details)
     except HTTPException:
         raise
     except opslag.IngreepOnbekend:
@@ -458,7 +469,7 @@ async def detailformulier_knie_tkp_opslaan(ingreep_id: int, verzoek: KnieTkpOpsl
     except opslag.OpslagFout as fout:
         raise HTTPException(422, str(fout))
     except Exception as exc:
-        log.warning("detailformulier niet opgeslagen fout=%s", type(exc).__name__)
+        log.warning("detailformulier niet opgeslagen formulier=%s fout=%s", formulier, type(exc).__name__)
         return JSONResponse({"detail": "Opslaan is mislukt. Er is niets bewaard."}, status_code=503)
     return {"ingreep_id": ingreep_id}
 

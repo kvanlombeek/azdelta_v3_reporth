@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { berekenTarificatie } from "./api";
 import { useCatalogus } from "./catalogus";
+import { formulierPad, heeftFormulier } from "./formulieren";
 import type { Opgeslagen, Rij, Voorstel } from "./types";
 import { selecties, type Gekozen } from "./zijden";
 import { IcoonOpslaan, KNOP_ACCENT } from "./Icoon";
@@ -80,7 +81,7 @@ export function Tarificatie({ gekozen, verblijf, regio, kop, opgeslagen, onOpsla
     }
   };
 
-  // Na het opslaan: naar het detailformulier (enkel knie-TKP bestaat al), zonder detailformulier rechtstreeks naar de brief.
+  // Na het opslaan: naar het detailformulier (als v3 het heeft), zonder detailformulier rechtstreeks naar de brief.
   // Een procedure met een nog niet gebouwd detailformulier gaat naar de historiek: een brief zou die gegevens missen.
   const bewaar = () => {
     setBezig(true);
@@ -88,7 +89,8 @@ export function Tarificatie({ gekozen, verblijf, regio, kop, opgeslagen, onOpsla
     onOpslaan(rijen)
       .then((id) => {
         const formulieren = gekozen.map((g) => catalogus.procedures.find((p) => p.procedure_key === g.procedure.procedure_key)?.detail_formulier).filter(Boolean);
-        window.location.assign(formulieren.includes("_3KnieTKP") ? `/detailformulier/knie-tkp/${id}` : formulieren.length ? "/ingrepen" : `/brief/${id}`);
+        const gebouwd = formulieren.find(heeftFormulier);
+        window.location.assign(gebouwd ? formulierPad(gebouwd, id) : formulieren.length ? "/ingrepen" : `/brief/${id}`);
       })
       .catch((e: unknown) => {
         console.warn(e);

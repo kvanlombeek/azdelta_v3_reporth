@@ -164,16 +164,7 @@ export type IngrepenAntwoord = {
   ingrepen: HistorischeIngreep[];
 };
 
-export type Keuze = { label: string | null; waarde: string | null };
-export type KnieTkpAntwoord = {
-  ingreep: { ingreep_id: number; patient_id: string; datum: string; arts: string | null };
-  procedures: { procedure_key: string; naam: string | null }[];
-  details: Record<string, unknown>;
-  prefills: Record<string, { waarde: string | string[]; bron: "arts" | "groep" }>; // sleutels zoals in `details`; enkel bij een nog leeg formulier
-  velden: Record<string, { label: string | null; verplicht: string | null; opties: Keuze[] }>;
-  algemeen: Record<string, Keuze[]>;
-  cementen: Record<string, Keuze[]>;
-};
+export type { Antwoord as DetailformulierAntwoord, Keuze } from "./formulieren/types";
 
 // AI-brief: wat het model krijgt (blokken van de prompt) en de bestaande brief.
 export type BriefRij = { veld: string; label: string; ruw: string; ai: string; status: "ok" | "onvertaald" | "genegeerd" };
