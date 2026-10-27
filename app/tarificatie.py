@@ -171,6 +171,7 @@ async def opgeslagen_rijen(ingreep_id: int) -> tuple[list[dict], list[dict]]:
     )
 
 
+SNOMED_VAN_ZIJDE = {"Links": "7771000", "Rechts": "24028007", "Geen": "24847006"}
 ZIJDE_VAN_SNOMED = {"7771000": ["Links"], "24028007": ["Rechts"], "51440002": ["Links", "Rechts"], "24847006": ["Geen"]}
 
 

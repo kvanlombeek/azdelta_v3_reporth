@@ -8,7 +8,7 @@ from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
-from app import detailformulier, ingrepen, planning, procedures, tarificatie, tarificatie_codes
+from app import detailformulier, ingrepen, opslag, planning, procedures, tarificatie, tarificatie_codes
 from app.auth import log
 from app.config import ORTHO_GROUP
 
@@ -155,12 +155,10 @@ async def bereken_tarificatie(verzoek: BerekenVerzoek):
         log.warning("tarificatie niet berekend fout=%s", type(exc).__name__)
         return JSONResponse({"detail": "De database is even niet bereikbaar."}, status_code=503)
 
-    keuzes = {}
-    for p, k in zip(gekozen, verzoek.procedures):
-        # Stralen horen enkel bij procedures met verschillende stralen, en dan altijd.
-        if any((s.straal is not None) != p["verschillende_stralen"] for s in k.selecties):
-            raise HTTPException(422, "Ongeldige straalkeuze voor deze procedure.")
-        keuzes[p["procedure_key"]] = [(s.zijde, s.straal) for s in k.selecties]
+    try:
+        keuzes = tarificatie_codes.keuzes_van(gekozen, [[(s.zijde, s.straal) for s in k.selecties] for k in verzoek.procedures])
+    except tarificatie_codes.OngeldigeKeuze:
+        raise HTTPException(422, "Ongeldige straalkeuze voor deze procedure.")
     return tarificatie_codes.voorstel(
         gekozen, keuzes, tarificatie_codes.VERBLIJVEN[verzoek.ambulant_gehospitaliseerd], nomenclatuur
     )
@@ -280,7 +278,7 @@ async def bestaande_tarificatie(ingreep_id: int, request: Request):
 
 @router.get("/detailformulier/knie-tkp/{ingreep_id}")
 async def detailformulier_knie_tkp(ingreep_id: int, request: Request):
-    """Het opgeslagen knie-TKP-detailformulier (enkel lezen) met de keuzelijsten.
+    """Het opgeslagen knie-TKP-detailformulier met de keuzelijsten.
 
     404: onbekend, niet toegelaten (andere arts) of een ingreep met een ander detailformulier.
     """
@@ -291,7 +289,7 @@ async def detailformulier_knie_tkp(ingreep_id: int, request: Request):
         ingreep = await detailformulier.ingreep_met_details(ingreep_id)
         if ingreep is None or (ingreep["arts_email"] or "").lower() not in emails:
             raise HTTPException(404)
-        if ingreep["detailformulier"] != detailformulier.FORMULIER_KNIE_TKP:
+        if not await detailformulier.hoort_bij_knie_tkp(ingreep):
             raise HTTPException(404)
         procedure_rijen, _ = await tarificatie.opgeslagen_rijen(ingreep_id)
         opties = await detailformulier.opties_knie_tkp()
@@ -312,3 +310,145 @@ async def detailformulier_knie_tkp(ingreep_id: int, request: Request):
         "details": detailformulier.details_json(ingreep["details"]),
         **opties,
     }
+
+
+class Rijkeuze(BaseModel):
+    code: str = Field(max_length=20)
+    zijde: Literal["Links", "Rechts"] | None = None
+    straal: int | None = Field(None, ge=1, le=5)
+
+
+class TarificatieOpslaan(BaseModel):
+    datum: date
+    campus_code: str = Field(max_length=20)
+    opname_id: str = Field(pattern=r"^\d{8,9}$")
+    ambulant_gehospitaliseerd: Literal["Ambulant", "Gehospitaliseerd"]
+    arts_email: str = Field(max_length=200)
+    hulp: Literal["geen", "assistent", "collega"]
+    hulp_id: str | None = Field(None, max_length=200)
+    regio: str = Field(max_length=50)
+    lateraliteit: str = Field(max_length=20)  # SNOMED-code
+    procedures: list[ProcedureKeuze] = Field(min_length=1, max_length=20)
+    rijen: list[Rijkeuze] = Field(min_length=1, max_length=100)
+
+
+class NieuweTarificatie(TarificatieOpslaan):
+    patient_id: str = Field(max_length=40)
+    planning_hash: str
+
+
+def _opslag_invoer(v: TarificatieOpslaan) -> dict:
+    return {
+        **v.model_dump(exclude={"procedures", "rijen", "patient_id", "planning_hash"}),
+        "procedures": [{"procedure_key": p.procedure_key, "selecties": [(s.zijde, s.straal) for s in p.selecties]} for p in v.procedures],
+        "rijen": [r.model_dump() for r in v.rijen],
+    }
+
+
+@router.post("/tarificatie/opslaan")
+async def nieuwe_tarificatie_opslaan(verzoek: NieuweTarificatie, request: Request):
+    """Slaat een nieuwe ingreep op, vanuit de planning. Antwoord: {ingreep_id}.
+
+    Zelfde controles als bij het openen: 404 (onbekende patiënt, andere groep, arts buiten de groep), 409 (planning gewijzigd).
+    """
+    if not HASH_RE.match(verzoek.planning_hash):
+        raise HTTPException(404)
+    gebruiker = request.session["user"]["email"].lower()
+    try:
+        plan = await tarificatie.geplande_ingreep(ORTHO_GROUP, verzoek.patient_id, tarificatie.vroegste_datum(planning.vandaag()))
+        if plan is None:
+            raise HTTPException(404)
+        if plan["planning_hash"] != verzoek.planning_hash:
+            raise HTTPException(409, "De planning is ondertussen gewijzigd. Ga terug naar de planning.")
+        artsen = await planning.artsen(ORTHO_GROUP)
+        if (plan["arts_email"] or "").lower() not in {a["email"].lower() for a in artsen if a["email"]}:
+            raise HTTPException(404)
+        rijen = await opslag.voorbereiden(ORTHO_GROUP, _opslag_invoer(verzoek), gebruiker, plan["patient_id"])
+        ingreep_id = await opslag.bewaar(None, rijen)
+    except HTTPException:
+        raise
+    except opslag.OpslagFout as fout:
+        raise HTTPException(422, str(fout))
+    except Exception as exc:
+        log.warning("tarificatie niet opgeslagen fout=%s", type(exc).__name__)
+        return JSONResponse({"detail": "Opslaan is mislukt. Er is niets bewaard."}, status_code=503)
+    log.info("ingreep opgeslagen nieuw")
+    return {"ingreep_id": ingreep_id}
+
+
+@router.put("/tarificatie/ingreep/{ingreep_id}")
+async def bestaande_tarificatie_opslaan(ingreep_id: int, verzoek: TarificatieOpslaan, request: Request):
+    """Werkt een bestaande ingreep bij (procedures en tarificatie worden vervangen). 404 zoals bij het openen."""
+    if not 0 < ingreep_id < 2**31:
+        raise HTTPException(404)
+    gebruiker = request.session["user"]["email"].lower()
+    try:
+        _, _, emails = await _toegang(request)
+        ingreep = await tarificatie.bestaande_ingreep(ingreep_id)
+        if ingreep is None or (ingreep["arts_email"] or "").lower() not in emails:
+            raise HTTPException(404)
+        rijen = await opslag.voorbereiden(ORTHO_GROUP, _opslag_invoer(verzoek), gebruiker)
+        await opslag.bewaar(ingreep_id, rijen)
+    except HTTPException:
+        raise
+    except opslag.IngreepOnbekend:
+        raise HTTPException(404)
+    except opslag.OpslagFout as fout:
+        raise HTTPException(422, str(fout))
+    except Exception as exc:
+        log.warning("tarificatie niet opgeslagen fout=%s", type(exc).__name__)
+        return JSONResponse({"detail": "Opslaan is mislukt. Er is niets bewaard."}, status_code=503)
+    log.info("ingreep opgeslagen bijgewerkt")
+    return {"ingreep_id": ingreep_id}
+
+
+class KnieTkpOpslaan(BaseModel):
+    details: dict[str, str | list[str]]  # plat, sleutels `_3KnieTKP_<naam>`
+
+
+@router.put("/detailformulier/knie-tkp/{ingreep_id}")
+async def detailformulier_knie_tkp_opslaan(ingreep_id: int, verzoek: KnieTkpOpslaan, request: Request):
+    """Slaat het knie-TKP-detailformulier op (vervangt `details`). 404 zoals bij het openen."""
+    if not 0 < ingreep_id < 2**31:
+        raise HTTPException(404)
+    try:
+        details = opslag.valideer_details_knie_tkp(verzoek.details)
+        _, _, emails = await _toegang(request)
+        ingreep = await detailformulier.ingreep_met_details(ingreep_id)
+        if ingreep is None or (ingreep["arts_email"] or "").lower() not in emails:
+            raise HTTPException(404)
+        if not await detailformulier.hoort_bij_knie_tkp(ingreep):
+            raise HTTPException(404)
+        await opslag.bewaar_details(ingreep_id, detailformulier.FORMULIER_KNIE_TKP, details)
+    except HTTPException:
+        raise
+    except opslag.IngreepOnbekend:
+        raise HTTPException(404)
+    except opslag.OpslagFout as fout:
+        raise HTTPException(422, str(fout))
+    except Exception as exc:
+        log.warning("detailformulier niet opgeslagen fout=%s", type(exc).__name__)
+        return JSONResponse({"detail": "Opslaan is mislukt. Er is niets bewaard."}, status_code=503)
+    return {"ingreep_id": ingreep_id}
+
+
+@router.delete("/ingrepen/{ingreep_id}")
+async def verwijder_ingreep(ingreep_id: int, request: Request):
+    """Verwijdert een ingreep definitief. Zelfde toegang als bij lezen: een arts enkel de eigen ingrepen, admins en
+    assistenten alle artsen van de groep. Andere ingrepen geven 404."""
+    if not 0 < ingreep_id < 2**31:
+        raise HTTPException(404)
+    try:
+        _, _, emails = await _toegang(request)
+        ingreep = await tarificatie.bestaande_ingreep(ingreep_id)
+        if ingreep is None or (ingreep["arts_email"] or "").lower() not in emails:
+            raise HTTPException(404)
+        await opslag.verwijder(ingreep_id)
+    except HTTPException:
+        raise
+    except opslag.IngreepOnbekend:
+        raise HTTPException(404)
+    except Exception as exc:
+        log.warning("ingreep niet verwijderd fout=%s", type(exc).__name__)
+        return JSONResponse({"detail": "Verwijderen is mislukt. Er is niets verwijderd."}, status_code=503)
+    return {"ingreep_id": ingreep_id}

@@ -6,9 +6,10 @@ import { selecties, type Gekozen } from "./zijden";
 
 const FOCUS = "focus:outline-none focus-visible:ring-4 focus-visible:ring-accent";
 
-export function Tarificatie({ gekozen, verblijf, regio, kop, opgeslagen }: {
+export function Tarificatie({ gekozen, verblijf, regio, kop, opgeslagen, onOpslaan }: {
   gekozen: Gekozen[]; verblijf: string; regio: string; kop: string; // kop: lateraliteit bovenaan (SNOMED-code)
   opgeslagen?: Opgeslagen; // bestaande ingreep: zolang de procedures niet wijzigen, tonen we de opgeslagen codes
+  onOpslaan: (rijen: Rij[]) => Promise<number>; // bewaart de ingreep en geeft het ingreep_id terug
 }) {
   const catalogus = useCatalogus();
   const [voorstel, setVoorstel] = useState<Voorstel | null>(null);
@@ -17,7 +18,8 @@ export function Tarificatie({ gekozen, verblijf, regio, kop, opgeslagen }: {
   const [uit, setUit] = useState<Set<string>>(new Set()); // ids van voorgestelde regels die de arts verwijderde
   const [aan, setAan] = useState<Map<string, string>>(new Map()); // code -> soort, door de arts toegevoegd
   const [meerGips, setMeerGips] = useState(false);
-  const [opslagMelding, setOpslagMelding] = useState(false);
+  const [bezig, setBezig] = useState(false);
+  const [opslagFout, setOpslagFout] = useState<string | null>(null);
   const v = verblijf.toLowerCase(); // "ambulant" | "gehospitaliseerd"
 
   // De server rekent het voorstel uit; hier blijven enkel de afwijkingen van de arts (uit/aan) bewaard.
@@ -75,6 +77,22 @@ export function Tarificatie({ gekozen, verblijf, regio, kop, opgeslagen }: {
       const u = new Set(uit); u.delete(code); setUit(u);
       if (!voorstel.rijen.some((r) => r.code === code)) setAan(new Map(aan).set(code, soort));
     }
+  };
+
+  // Na het opslaan naar het detailformulier als een gekozen procedure er een heeft (enkel knie-TKP bestaat al), anders naar de historiek.
+  const bewaar = () => {
+    setBezig(true);
+    setOpslagFout(null);
+    onOpslaan(rijen)
+      .then((id) => {
+        const knie = gekozen.some((g) => catalogus.procedures.find((p) => p.procedure_key === g.procedure.procedure_key)?.detail_formulier === "_3KnieTKP");
+        window.location.assign(knie ? `/detailformulier/knie-tkp/${id}` : "/ingrepen");
+      })
+      .catch((e: unknown) => {
+        console.warn(e);
+        setOpslagFout(e instanceof Error ? e.message : "Opslaan is mislukt.");
+        setBezig(false);
+      });
   };
 
   const radioscopie = catalogus.radioscopie.filter((r) => r.verblijf === v);
@@ -165,11 +183,11 @@ export function Tarificatie({ gekozen, verblijf, regio, kop, opgeslagen }: {
         </div>
 
         <div className="flex flex-wrap items-center gap-4 border-t border-line pt-5">
-          <button type="button" disabled={rijen.length === 0} onClick={() => setOpslagMelding(true)}
+          <button type="button" disabled={rijen.length === 0 || bezig} onClick={bewaar}
             className="rounded-lg bg-accent px-5 py-2.5 text-sm font-semibold text-accent-ink hover:brightness-95 disabled:opacity-40 disabled:hover:brightness-100 focus:outline-none focus-visible:ring-4 focus-visible:ring-primary/30">
-            Tarificatie opslaan
+            {bezig ? "Opslaan…" : "Tarificatie opslaan"}
           </button>
-          {opslagMelding && <p role="status" className="text-sm text-muted">Opslaan is nog niet beschikbaar.</p>}
+          {opslagFout && <p role="alert" className="text-sm text-red-700">{opslagFout}</p>}
         </div>
       </div>
     </section>

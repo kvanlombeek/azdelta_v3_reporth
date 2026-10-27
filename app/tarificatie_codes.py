@@ -139,6 +139,31 @@ class OnbekendeProcedure(Exception):
     pass
 
 
+class OngeldigeKeuze(Exception):
+    pass
+
+
+def keuzes_van(gekozen: list[dict], selecties: list[list[tuple[str, int | None]]]) -> dict[str, list[tuple[str, int | None]]]:
+    """{procedure_key: [(zijde, straal)]} voor de gekozen procedures (zelfde volgorde als `selecties`).
+
+    Stralen horen enkel bij procedures met verschillende stralen, en dan altijd.
+    """
+    keuzes = {}
+    for p, sel in zip(gekozen, selecties):
+        if any((straal is not None) != p["verschillende_stralen"] for _, straal in sel):
+            raise OngeldigeKeuze
+        keuzes[p["procedure_key"]] = sel
+    return keuzes
+
+
+async def nomenclatuur_van(codes: list[str]) -> dict:
+    """Omschrijving, N-waarde en verblijf van de opgegeven codes (ook gips en radioscopie). Onbekende codes ontbreken."""
+    async with db.pool.connection(timeout=5) as conn:
+        cur = conn.cursor(row_factory=dict_row)
+        await cur.execute(procedures.SQL_GIPS)
+        return await procedures.nomenclatuur_info(cur, sorted(set(codes)), await cur.fetchall())
+
+
 async def laad(keys: list[str], streng: bool = True) -> tuple[list[dict], dict]:
     """De gekozen procedures (in de volgorde van `keys`) en de nomenclatuurinfo van al hun codes.
 

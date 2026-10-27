@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ApiFout, haalIngrepen } from "./api";
+import { ApiFout, haalIngrepen, verwijderIngreep } from "./api";
 import { Kader } from "./Kader";
 import { INPUT } from "./velden";
 import type { HistorischeIngreep, IngrepenAntwoord, IngreepProcedure } from "./types";
@@ -35,6 +35,43 @@ function Stappen({ ingreep }: { ingreep: HistorischeIngreep }) {
   );
 }
 
+// Bevestiging in de pagina zelf; de ingreep verdwijnt definitief, met procedures, tarificatie en brieven.
+function Verwijderen({ ingreep, onKlaar, onAnnuleer }: { ingreep: HistorischeIngreep; onKlaar: () => void; onAnnuleer: () => void }) {
+  const [bezig, setBezig] = useState(false);
+  const [fout, setFout] = useState<string | null>(null);
+  const bevestig = () => {
+    setBezig(true);
+    setFout(null);
+    verwijderIngreep(ingreep.ingreep_id)
+      .then(onKlaar)
+      .catch((e: unknown) => {
+        setFout(e instanceof Error ? e.message : "Verwijderen is mislukt.");
+        setBezig(false);
+      });
+  };
+  return (
+    <div className="fixed inset-0 z-20 flex items-center justify-center bg-black/40 p-4">
+      <div role="alertdialog" aria-modal="true" aria-labelledby="verwijder-titel" className="w-full max-w-md rounded-xl bg-white p-6 shadow-lg">
+        <h2 id="verwijder-titel" className="text-lg font-semibold text-primary">Ingreep verwijderen?</h2>
+        <p className="mt-2 text-sm">
+          Ingreep {ingreep.ingreep_id} · {datum(ingreep.datum)} · patiënt {ingreep.patient_id}
+          {ingreep.procedures.length > 0 && <span className="block text-muted">{ingreep.procedures.map((p) => p.naam ?? p.procedure_key).join(", ")}</span>}
+        </p>
+        <p className="mt-2 text-sm text-muted">Dit kan niet ongedaan gemaakt worden. Ook de tarificatie, het detailformulier en de brieven van deze ingreep verdwijnen.</p>
+        {fout && <p role="alert" className="mt-3 text-sm text-red-700">{fout}</p>}
+        <div className="mt-6 flex justify-end gap-3">
+          <button type="button" onClick={onAnnuleer} disabled={bezig} className={`rounded-lg px-4 py-2 text-sm font-medium text-primary ring-1 ring-line hover:bg-surface disabled:opacity-40 ${FOCUS}`}>
+            Annuleren
+          </button>
+          <button type="button" onClick={bevestig} disabled={bezig} className={`rounded-lg bg-red-700 px-4 py-2 text-sm font-medium text-white hover:opacity-90 disabled:opacity-40 ${FOCUS}`}>
+            {bezig ? "Verwijderen…" : "Definitief verwijderen"}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function Ingrepen() {
   const url = new URLSearchParams(window.location.search);
   const [filters, setFilters] = useState<Record<(typeof FILTERS)[number], string>>(
@@ -45,6 +82,7 @@ export function Ingrepen() {
   const [data, setData] = useState<IngrepenAntwoord | null>(null);
   const [fout, setFout] = useState<string | null>(null);
   const [poging, setPoging] = useState(0);
+  const [teVerwijderen, setTeVerwijderen] = useState<HistorischeIngreep | null>(null);
 
   useEffect(() => {
     const t = setTimeout(() => {
@@ -155,6 +193,7 @@ export function Ingrepen() {
                 {data.mag_alle_artsen && <th className="px-3 py-2 font-medium">Arts</th>}
                 <th className="px-3 py-2 font-medium">Regio</th>
                 <th className="px-3 py-2"><span className="sr-only">Openen</span></th>
+                <th className="w-8 py-2 pr-3"><span className="sr-only">Verwijderen</span></th>
               </tr>
             </thead>
             <tbody className="divide-y divide-line">
@@ -183,6 +222,14 @@ export function Ingrepen() {
                   {data.mag_alle_artsen && <td className="px-3 py-2.5">{i.arts ?? "–"}</td>}
                   <td className="whitespace-nowrap px-3 py-2.5">{i.regio ?? "–"}</td>
                   <td className="px-3 py-2.5"><Stappen ingreep={i} /></td>
+                  <td className="py-2 pr-3 text-right">
+                    <button type="button" onClick={() => setTeVerwijderen(i)} aria-label={`Verwijder ingreep ${i.ingreep_id}`} title="Verwijderen"
+                      className={`rounded-md p-1 text-muted hover:bg-red-50 hover:text-red-700 ${FOCUS}`}>
+                      <svg aria-hidden viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
+                        <path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3" />
+                      </svg>
+                    </button>
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -198,6 +245,10 @@ export function Ingrepen() {
           <button type="button" disabled={laatste >= data.totaal} onClick={() => setPagina(pagina + 1)}
             className={`rounded-md px-3 py-1.5 font-medium text-primary ring-1 ring-line disabled:opacity-40 ${FOCUS}`}>Volgende ›</button>
         </nav>
+      )}
+      {teVerwijderen && (
+        <Verwijderen ingreep={teVerwijderen} onAnnuleer={() => setTeVerwijderen(null)}
+          onKlaar={() => { setTeVerwijderen(null); setPoging((p) => p + 1); }} />
       )}
     </Kader>
   );

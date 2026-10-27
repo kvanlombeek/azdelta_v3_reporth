@@ -224,3 +224,12 @@ export function uitDetails(details: Record<string, unknown>): Waarden {
   }
   return w;
 }
+
+// Formulierwaarden naar de op te slaan details: enkel ingevulde, niet-uitgeschakelde velden, met het voorvoegsel `_3KnieTKP_`.
+export function naarDetails(w: Waarden, status = velden(w)): Record<string, Waarde> {
+  return Object.fromEntries(
+    Object.entries(w)
+      .filter(([c, v]) => !status[c]?.disabled && !isLeeg(v))
+      .map(([c, v]) => [VOORVOEGSEL + c, v]),
+  );
+}

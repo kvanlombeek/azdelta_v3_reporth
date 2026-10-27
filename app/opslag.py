@@ -1,0 +1,250 @@
+"""Opslaan van de tarificatie (nieuw en bestaand) en van het detailformulier.
+
+Twee stappen, zodat elke stap apart te testen is:
+- `voorbereiden()` controleert de invoer en bouwt de rijen (leest enkel; alle afgeleide waarden komen uit de database,
+  niet van de client). Elke query krijgt `ortho_group`, zodat een tweede groep later enkel een andere waarde nodig heeft.
+- `bewaar()` schrijft alles in één transactie weg.
+"""
+
+import re
+from typing import Any
+
+from psycopg.types.json import Jsonb
+
+from app import db, tarificatie, tarificatie_codes
+from app.tarificatie_codes import VERBLIJVEN, hoofdcode
+
+VOORVOEGSEL_KNIE_TKP = "_3KnieTKP_"
+ZIEKENHUIS_VEURNE = "AZ West Veurne"  # alle andere campussen horen bij AZ Delta (zoals in Retool)
+
+
+class OpslagFout(Exception):
+    """Ongeldige invoer; de boodschap is bedoeld voor de gebruiker (422)."""
+
+
+class IngreepOnbekend(Exception):
+    pass
+
+
+ARTS_SQL = """
+SELECT naam, email, rizivnr, internnummer
+FROM procedures_production.artsen
+WHERE actief AND rizivnr <> '' AND ortho_group = %(ortho_group)s AND lower(email) = %(email)s
+"""
+
+# `imported` = true markeert wat via v3 is aangemaakt (om dev-registraties later makkelijk te verwijderen).
+# Enkel bij een nieuwe ingreep: een bestaande (Retool-)ingreep die in v3 bijgewerkt wordt, blijft zoals ze was.
+# Velden die v3 nog niet kent (infectie, comorbiditeit, markering, ...) blijven leeg; de vlaggen starten op false.
+INSERT_INGREEP_SQL = """
+INSERT INTO procedures_production.ingrepen (
+    date_entry, arts_email, arts, arts_riziv_nummer, assistent_interne_nummer, assistent, ziekenhuis, campus_code, campus_naam,
+    date_procedure, ambulant_gehospitaliseerd, cd_ltrlty, lateraliteit, revisie, infectie, patient_id, opname_id, domein,
+    procedure_key, user_retool, amyloidose_biopsie, markering, imported
+) VALUES (
+    CURRENT_TIMESTAMP, %(arts_email)s, %(arts)s, %(arts_riziv_nummer)s, %(assistent_interne_nummer)s, %(assistent)s,
+    %(ziekenhuis)s, %(campus_code)s, %(campus_naam)s, %(date_procedure)s, %(ambulant_gehospitaliseerd)s, %(cd_ltrlty)s,
+    %(lateraliteit)s, false, false, %(patient_id)s, %(opname_id)s, %(domein)s, %(procedure_key)s, %(user_retool)s,
+    false, false, true
+)
+RETURNING ingreep_id
+"""
+UPDATE_INGREEP_SQL = """
+UPDATE procedures_production.ingrepen SET
+    date_entry = CURRENT_TIMESTAMP, arts_email = %(arts_email)s, arts = %(arts)s, arts_riziv_nummer = %(arts_riziv_nummer)s,
+    assistent_interne_nummer = %(assistent_interne_nummer)s, assistent = %(assistent)s, ziekenhuis = %(ziekenhuis)s,
+    campus_code = %(campus_code)s, campus_naam = %(campus_naam)s, date_procedure = %(date_procedure)s,
+    ambulant_gehospitaliseerd = %(ambulant_gehospitaliseerd)s, cd_ltrlty = %(cd_ltrlty)s, lateraliteit = %(lateraliteit)s,
+    opname_id = %(opname_id)s, domein = %(domein)s, procedure_key = %(procedure_key)s, user_retool = %(user_retool)s
+WHERE ingreep_id = %(ingreep_id)s
+RETURNING ingreep_id
+"""
+DELETE_PROCEDURES_SQL = "DELETE FROM procedures_production.procedures_ingrepen_autoid WHERE ingreep_id = %(ingreep_id)s"
+DELETE_TARIEF_SQL = "DELETE FROM procedures_production.tarificaties_ingrepen_autoid WHERE ingreep_id = %(ingreep_id)s"
+INSERT_PROCEDURE_SQL = """
+INSERT INTO procedures_production.procedures_ingrepen_autoid
+    (ingreep_id, procedure_key, procedure_name, nomenclatuur, stralen, n_waarde, lateraliteit)
+VALUES (%(ingreep_id)s, %(procedure_key)s, %(procedure_name)s, %(nomenclatuur)s, %(stralen)s, %(n_waarde)s, %(lateraliteit)s)
+"""
+INSERT_TARIEF_SQL = """
+INSERT INTO procedures_production.tarificaties_ingrepen_autoid
+    (ingreep_id, nomenclatuur, n_waarde, lateraliteit, straal, ambulant_gehospitaliseerd, label_short_nl)
+VALUES (%(ingreep_id)s, %(nomenclatuur)s, %(n_waarde)s, %(lateraliteit)s, %(straal)s, %(ambulant_gehospitaliseerd)s, %(label_short_nl)s)
+"""
+# Procedures, tarificatie en brieven hangen met ON DELETE CASCADE aan de ingreep en verdwijnen mee.
+DELETE_INGREEP_SQL = """
+DELETE FROM procedures_production.ingrepen WHERE ingreep_id = %(ingreep_id)s RETURNING ingreep_id
+"""
+UPDATE_DETAILS_SQL = """
+UPDATE procedures_production.ingrepen SET details = %(details)s, detailformulier = %(formulier)s
+WHERE ingreep_id = %(ingreep_id)s
+RETURNING ingreep_id
+"""
+
+
+async def arts_van(ortho_group: str, email: str) -> dict | None:
+    rijen = await tarificatie._alle(ARTS_SQL, {"ortho_group": ortho_group, "email": email.lower()})
+    return rijen[0] if rijen else None
+
+
+def _straal_tekst(straal: int | None) -> str | None:
+    return f"straal{straal}" if straal else None
+
+
+def _volgorde(selectie: tuple[str, int | None]) -> tuple[int, int]:
+    return tarificatie_codes.ZIJDEN.index(selectie[0]), selectie[1] or 0
+
+
+async def _hulp(ortho_group: str, v: dict, arts: dict) -> tuple[str | None, str | None]:
+    """(interne nummer, naam) van de assistent of collega arts, of (None, None)."""
+    if v["hulp"] == "geen":
+        return None, None
+    if not v["hulp_id"]:
+        raise OpslagFout("Kies een assistent of collega arts.")
+    if v["hulp"] == "assistent":
+        assistent = next((a for a in await tarificatie.assistenten(ortho_group, v["datum"]) if a["internnummer"] == v["hulp_id"]), None)
+        if not assistent:
+            raise OpslagFout("Onbekende assistent.")
+        return assistent["internnummer"], assistent["naam"]
+    collega = await arts_van(ortho_group, v["hulp_id"])
+    if not collega or collega["email"].lower() == arts["email"].lower():
+        raise OpslagFout("Onbekende collega arts.")
+    return collega["internnummer"], collega["naam"]
+
+
+async def voorbereiden(ortho_group: str, v: dict, gebruiker_email: str, patient_id: str | None = None) -> dict:
+    """Controleert de invoer en bouwt {ingreep, procedures, tarief}.
+
+    v: datum (date), campus_code, opname_id, ambulant_gehospitaliseerd, arts_email, hulp, hulp_id, regio, lateraliteit (SNOMED),
+    procedures [{procedure_key, selecties [(zijde, straal)]}], rijen [{code, zijde, straal}].
+    patient_id: enkel bij een nieuwe ingreep (een bestaande behoudt haar patiënt).
+    """
+    arts = await arts_van(ortho_group, v["arts_email"])
+    if not arts:
+        raise OpslagFout("Onbekende arts.")
+    campus = next((c for c in await tarificatie.campussen() if c["campus_code"] == v["campus_code"]), None)
+    if not campus:
+        raise OpslagFout("Onbekende campus.")
+    if v["regio"] not in tarificatie.LICHAAMSREGIOS:
+        raise OpslagFout("Onbekende lichaamsregio.")
+    if v["lateraliteit"] not in tarificatie.LATERALITEIT:
+        raise OpslagFout("Onbekende lateraliteit.")
+    hulp_nummer, hulp_naam = await _hulp(ortho_group, v, arts)
+
+    verblijf_tekst = v["ambulant_gehospitaliseerd"]
+    verblijf = VERBLIJVEN[verblijf_tekst]
+    keys = [p["procedure_key"] for p in v["procedures"]]
+    if len(set(keys)) != len(keys):
+        raise OpslagFout("Een procedure komt meer dan één keer voor.")
+    try:
+        gekozen, nomenclatuur = await tarificatie_codes.laad(keys)
+        keuzes = tarificatie_codes.keuzes_van(gekozen, [p["selecties"] for p in v["procedures"]])
+    except tarificatie_codes.OnbekendeProcedure:
+        raise OpslagFout("Onbekende procedure.")
+    except tarificatie_codes.OngeldigeKeuze:
+        raise OpslagFout("Ongeldige straalkeuze voor een procedure.")
+
+    # Omschrijving en N-waarde komen uit de database; elke code moet bij het gekozen verblijf horen.
+    info = {**nomenclatuur, **await tarificatie_codes.nomenclatuur_van([r["code"] for r in v["rijen"]])}
+    gezien: set[tuple] = set()
+    tarief = []
+    for r in v["rijen"]:
+        i = info.get(r["code"])
+        if not i or (i["verblijf"] and i["verblijf"] != verblijf):
+            raise OpslagFout(f"Onbekende code of code niet van toepassing voor {verblijf}: {r['code']}.")
+        sleutel = (r["code"], r["zijde"], r["straal"])
+        if sleutel in gezien:
+            continue
+        gezien.add(sleutel)
+        tarief.append({
+            "nomenclatuur": r["code"], "n_waarde": i["n_waarde"], "lateraliteit": r["zijde"], "straal": _straal_tekst(r["straal"]),
+            "ambulant_gehospitaliseerd": verblijf_tekst, "label_short_nl": i["label"],
+        })
+
+    procedure_rijen = []
+    for p in gekozen:
+        code = hoofdcode(p, verblijf)
+        for zijde, straal in sorted(set(keuzes[p["procedure_key"]]), key=_volgorde):
+            procedure_rijen.append({
+                "procedure_key": p["procedure_key"], "procedure_name": p["procedure_name"], "nomenclatuur": code,
+                "stralen": _straal_tekst(straal), "n_waarde": (nomenclatuur.get(code or "") or {}).get("n_waarde"),
+                "lateraliteit": tarificatie.SNOMED_VAN_ZIJDE[zijde],
+            })
+
+    ingreep = {
+        "arts_email": arts["email"].lower(), "arts": arts["naam"], "arts_riziv_nummer": arts["rizivnr"],
+        "assistent_interne_nummer": hulp_nummer, "assistent": hulp_naam,
+        "ziekenhuis": ZIEKENHUIS_VEURNE if campus["campus_naam"] == ZIEKENHUIS_VEURNE else "AZ Delta",
+        "campus_code": campus["campus_code"], "campus_naam": campus["campus_naam"], "date_procedure": v["datum"],
+        "ambulant_gehospitaliseerd": verblijf_tekst, "cd_ltrlty": v["lateraliteit"],
+        "lateraliteit": tarificatie.LATERALITEIT[v["lateraliteit"]], "opname_id": v["opname_id"], "domein": v["regio"],
+        "procedure_key": tarificatie_codes.ingreep_procedure_key(gekozen, verblijf, nomenclatuur),
+        "user_retool": gebruiker_email, "patient_id": patient_id,
+    }
+    return {"ingreep": ingreep, "procedures": procedure_rijen, "tarief": tarief}
+
+
+async def bewaar(ingreep_id: int | None, rijen: dict) -> int:
+    """Schrijft ingreep, procedures en tarificatie in één transactie weg. ingreep_id None = nieuwe ingreep.
+
+    Bij een bestaande ingreep worden de kindrijen eerst verwijderd en opnieuw aangemaakt.
+    Raises IngreepOnbekend als die ingreep niet (meer) bestaat.
+    """
+    async with db.pool.connection(timeout=5) as conn:
+        async with conn.transaction():
+            cur = conn.cursor()
+            if ingreep_id is None:
+                await cur.execute(INSERT_INGREEP_SQL, rijen["ingreep"])
+            else:
+                await cur.execute(UPDATE_INGREEP_SQL, {**rijen["ingreep"], "ingreep_id": ingreep_id})
+            rij = await cur.fetchone()
+            if rij is None:
+                raise IngreepOnbekend
+            nieuw_id = rij[0]
+            if ingreep_id is not None:
+                await cur.execute(DELETE_PROCEDURES_SQL, {"ingreep_id": nieuw_id})
+                await cur.execute(DELETE_TARIEF_SQL, {"ingreep_id": nieuw_id})
+            await cur.executemany(INSERT_PROCEDURE_SQL, [{**r, "ingreep_id": nieuw_id} for r in rijen["procedures"]])
+            await cur.executemany(INSERT_TARIEF_SQL, [{**r, "ingreep_id": nieuw_id} for r in rijen["tarief"]])
+    return nieuw_id
+
+
+_SLEUTEL = re.compile(rf"^{VOORVOEGSEL_KNIE_TKP}[A-Z0-9_]{{1,80}}$")
+
+
+def valideer_details_knie_tkp(details: dict[str, Any]) -> dict[str, str | list[str]]:
+    """Plat object `_3KnieTKP_<naam>` -> tekst of lijst van teksten. Lege waarden vallen weg.
+
+    Bewust enkel de vorm: welke velden verplicht of uitgeschakeld zijn, bewaakt de frontend.
+    """
+    if len(details) > 300:
+        raise OpslagFout("Te veel velden.")
+    schoon: dict[str, str | list[str]] = {}
+    for sleutel, w in details.items():
+        if not _SLEUTEL.match(sleutel):
+            raise OpslagFout("Ongeldig veld in het detailformulier.")
+        if isinstance(w, str) and len(w) <= 500:
+            if w.strip():
+                schoon[sleutel] = w
+        elif isinstance(w, list) and len(w) <= 100 and all(isinstance(x, str) and len(x) <= 200 for x in w):
+            if w:
+                schoon[sleutel] = w
+        else:
+            raise OpslagFout("Ongeldige waarde in het detailformulier.")
+    return schoon
+
+
+async def bewaar_details(ingreep_id: int, formulier: str, details: dict[str, str | list[str]]) -> None:
+    async with db.pool.connection(timeout=5) as conn:
+        cur = conn.cursor()
+        await cur.execute(UPDATE_DETAILS_SQL, {"ingreep_id": ingreep_id, "formulier": formulier, "details": Jsonb(details)})
+        if await cur.fetchone() is None:
+            raise IngreepOnbekend
+
+
+async def verwijder(ingreep_id: int) -> None:
+    """Verwijdert de ingreep definitief (met alles wat eraan hangt). Raises IngreepOnbekend als ze niet bestaat."""
+    async with db.pool.connection(timeout=5) as conn:
+        cur = conn.cursor()
+        await cur.execute(DELETE_INGREEP_SQL, {"ingreep_id": ingreep_id})
+        if await cur.fetchone() is None:
+            raise IngreepOnbekend

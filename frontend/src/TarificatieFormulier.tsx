@@ -1,9 +1,10 @@
 import { useState } from "react";
+import { bewaarBestaandeTarificatie, bewaarNieuweTarificatie } from "./api";
 import { Procedures } from "./Procedures";
 import { Tarificatie } from "./Tarificatie";
 import { INPUT, Keuzerondjes, Uitklapknop, Veld } from "./velden";
-import type { TarificatieAntwoord } from "./types";
-import { foutmelding, nieuweKeuze, type Gekozen, type Zijde } from "./zijden";
+import type { Rij, TarificatieAntwoord } from "./types";
+import { foutmelding, nieuweKeuze, selecties, type Gekozen, type Zijde } from "./zijden";
 
 type Hulp = "geen" | "assistent" | "collega";
 
@@ -81,6 +82,20 @@ export function TarificatieFormulier({ antwoord }: { antwoord: TarificatieAntwoo
       setKaart2(true);
       setKaart2Open(true);
     }
+  };
+
+  // Slaat de ingreep op (nieuw of bijgewerkt) en geeft het ingreep_id terug; fouten gaan naar de tarificatiekaart.
+  const bewaar = (rijen: Rij[]): Promise<number> => {
+    const verzoek = {
+      datum: w.datum, campus_code: w.campus_code, opname_id: w.opname_id, ambulant_gehospitaliseerd: w.ambulant_gehospitaliseerd,
+      arts_email: w.arts_email, hulp: w.hulp, hulp_id: w.hulp === "geen" ? null : w.hulp_id, regio: w.regio, lateraliteit: w.lateraliteit,
+      procedures: gekozen.map((g) => ({ procedure_key: g.procedure.procedure_key, selecties: selecties(g, w.lateraliteit) })),
+      rijen: rijen.map((r) => ({ code: r.code, zijde: r.zijde, straal: r.straal })),
+    };
+    const opslag = opgeslagen
+      ? bewaarBestaandeTarificatie(verzoek, opgeslagen.ingreep_id)
+      : bewaarNieuweTarificatie(verzoek, antwoord.patient_id, antwoord.planning_hash ?? "");
+    return opslag.then((r) => r.ingreep_id);
   };
 
   const collegas = opties.artsen.filter((a) => a.email !== w.arts_email);
@@ -207,7 +222,7 @@ export function TarificatieFormulier({ antwoord }: { antwoord: TarificatieAntwoo
         />
       )}
       {kaart3 && compleet && (
-        <Tarificatie gekozen={gekozen} verblijf={w.ambulant_gehospitaliseerd} regio={w.regio} kop={w.lateraliteit} opgeslagen={opgeslagen} />
+        <Tarificatie gekozen={gekozen} verblijf={w.ambulant_gehospitaliseerd} regio={w.regio} kop={w.lateraliteit} opgeslagen={opgeslagen} onOpslaan={bewaar} />
       )}
     </div>
   );

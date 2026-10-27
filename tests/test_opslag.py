@@ -1,0 +1,418 @@
+import asyncio
+from contextlib import asynccontextmanager
+from datetime import date
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app import db, detailformulier, ingrepen, opslag, planning, tarificatie, tarificatie_codes
+from app.main import app
+from tests.test_ingrepen import ARTSEN as HISTORIEK_ARTSEN
+from tests.test_planning import ARTSEN as PLANNING_ARTSEN
+from tests.test_planning import login
+from tests.test_tarificatie import CAMPUSSEN, PLAN
+
+ARTS = {"naam": "dr. Test", "email": "Dr.Test@azdelta.be", "rizivnr": "1-23456-78-901", "internnummer": "11"}
+COLLEGA = {"naam": "dr. Andere", "email": "andere@azdelta.be", "rizivnr": "1-11111-11-111", "internnummer": "22"}
+PROCEDURE = {
+    "procedure_key": "K1", "procedure_name": "TKP", "nc_main_A": "100001", "nc_main_H": "100002", "nc_extra": [], "nc_gips": [],
+    "nc_beeldvorming": [], "verschillende_stralen": False,
+}
+NOMENCLATUUR = {
+    "100001": {"label": "TKP amb", "n_waarde": "N 300", "verblijf": "ambulant", "partner": "100002"},
+    "100002": {"label": "TKP hosp", "n_waarde": "N 300", "verblijf": "gehospitaliseerd", "partner": "100001"},
+}
+VERZOEK = {
+    "datum": "2026-10-23", "campus_code": "1100", "opname_id": "204798102", "ambulant_gehospitaliseerd": "Gehospitaliseerd",
+    "arts_email": "dr.test@azdelta.be", "hulp": "geen", "hulp_id": None, "regio": "Knie", "lateraliteit": "7771000",
+    "procedures": [{"procedure_key": "K1", "selecties": [{"zijde": "Links", "straal": None}]}],
+    "rijen": [{"code": "100002", "zijde": "Links", "straal": None}],
+}
+NIEUW = {**VERZOEK, "patient_id": "P1", "planning_hash": "abcdef123456"}
+
+
+def fake_voorbereiding(monkeypatch, groepen=None):
+    async def arts_van(ortho_group, email):
+        if groepen is not None:
+            groepen.append(ortho_group)
+        return {"dr.test@azdelta.be": ARTS, "andere@azdelta.be": COLLEGA}.get(email.lower())
+
+    async def campussen():
+        return CAMPUSSEN
+
+    async def assistenten(ortho_group, datum):
+        return [{"internnummer": "42", "naam": "dr. Assistent"}]
+
+    async def laad(keys, streng=True):
+        if keys != ["K1"]:
+            raise tarificatie_codes.OnbekendeProcedure
+        return [PROCEDURE], NOMENCLATUUR
+
+    async def nomenclatuur_van(codes):
+        return {c: NOMENCLATUUR[c] for c in codes if c in NOMENCLATUUR}
+
+    monkeypatch.setattr(opslag, "arts_van", arts_van)
+    monkeypatch.setattr(tarificatie, "campussen", campussen)
+    monkeypatch.setattr(tarificatie, "assistenten", assistenten)
+    monkeypatch.setattr(tarificatie_codes, "laad", laad)
+    monkeypatch.setattr(tarificatie_codes, "nomenclatuur_van", nomenclatuur_van)
+
+
+def invoer(**wijzigingen):
+    v = {
+        **VERZOEK, "datum": date(2026, 10, 23),
+        "procedures": [{"procedure_key": "K1", "selecties": [("Links", None)]}],
+        "rijen": [{"code": "100002", "zijde": "Links", "straal": None}],
+    }
+    return {**v, **wijzigingen}
+
+
+def voorbereid(**wijzigingen):
+    return asyncio.run(opslag.voorbereiden("AZDelta", invoer(**wijzigingen), "gebruiker@azdelta.be", "P1"))
+
+
+# --- voorbereiden ---
+
+def test_voorbereiden_bouwt_rijen_uit_de_database(monkeypatch):
+    groepen = []
+    fake_voorbereiding(monkeypatch, groepen)
+    r = voorbereid(hulp="assistent", hulp_id="42")
+    assert groepen == ["AZDelta"]
+    i = r["ingreep"]
+    assert (i["arts"], i["arts_riziv_nummer"], i["arts_email"]) == ("dr. Test", "1-23456-78-901", "dr.test@azdelta.be")
+    assert (i["assistent_interne_nummer"], i["assistent"]) == ("42", "dr. Assistent")
+    assert (i["ziekenhuis"], i["campus_naam"], i["lateraliteit"], i["cd_ltrlty"]) == ("AZ Delta", "AZ Delta Brugsesteenweg", "Links", "7771000")
+    assert (i["procedure_key"], i["patient_id"], i["user_retool"]) == ("K1", "P1", "gebruiker@azdelta.be")
+    assert r["procedures"] == [{
+        "procedure_key": "K1", "procedure_name": "TKP", "nomenclatuur": "100002", "stralen": None, "n_waarde": "N 300", "lateraliteit": "7771000",
+    }]
+    assert r["tarief"] == [{
+        "nomenclatuur": "100002", "n_waarde": "N 300", "lateraliteit": "Links", "straal": None,
+        "ambulant_gehospitaliseerd": "Gehospitaliseerd", "label_short_nl": "TKP hosp",
+    }]
+
+
+def test_voorbereiden_collega_arts(monkeypatch):
+    fake_voorbereiding(monkeypatch)
+    i = voorbereid(hulp="collega", hulp_id="andere@azdelta.be")["ingreep"]
+    assert (i["assistent_interne_nummer"], i["assistent"]) == ("22", "dr. Andere")
+
+
+@pytest.mark.parametrize("wijziging", [
+    {"arts_email": "vreemd@elders.be"},  # arts niet in de groep
+    {"campus_code": "9999"},
+    {"regio": "Oor"},
+    {"lateraliteit": "1"},
+    {"hulp": "assistent", "hulp_id": "99"},
+    {"hulp": "collega", "hulp_id": "dr.test@azdelta.be"},  # zichzelf
+    {"hulp": "collega", "hulp_id": None},
+    {"rijen": [{"code": "100001", "zijde": None, "straal": None}]},  # ambulante code bij gehospitaliseerd
+    {"rijen": [{"code": "999999", "zijde": None, "straal": None}]},  # onbekende code
+    {"procedures": [{"procedure_key": "ONBEKEND", "selecties": [("Links", None)]}]},
+    {"procedures": [{"procedure_key": "K1", "selecties": [("Links", 2)]}]},  # straal bij procedure zonder stralen
+    {"procedures": [{"procedure_key": "K1", "selecties": [("Links", None)]}] * 2},  # dubbele procedure
+])
+def test_voorbereiden_weigert_ongeldige_invoer(monkeypatch, wijziging):
+    fake_voorbereiding(monkeypatch)
+    with pytest.raises(opslag.OpslagFout):
+        voorbereid(**wijziging)
+
+
+def test_voorbereiden_dubbele_rijen_worden_een_rij(monkeypatch):
+    fake_voorbereiding(monkeypatch)
+    rij = {"code": "100002", "zijde": "Links", "straal": None}
+    assert len(voorbereid(rijen=[rij, rij])["tarief"]) == 1
+
+
+# --- bewaar (transactie) ---
+
+class FakeCursor:
+    def __init__(self, log, bestaat=True, stuk_bij=None):
+        self.log, self.bestaat, self.stuk_bij = log, bestaat, stuk_bij
+
+    async def execute(self, sql, params=None):
+        if self.stuk_bij and self.stuk_bij in sql:
+            raise RuntimeError("db")
+        self.log.append(("execute", sql, params))
+
+    async def executemany(self, sql, params):
+        if self.stuk_bij and self.stuk_bij in sql:
+            raise RuntimeError("db")
+        self.log.append(("executemany", sql, list(params)))
+
+    async def fetchone(self):
+        return (5,) if self.bestaat else None
+
+
+class FakeConn:
+    def __init__(self, log, **kw):
+        self.log, self.kw = log, kw
+
+    @asynccontextmanager
+    async def transaction(self):
+        self.log.append(("begin",))
+        try:
+            yield
+        except BaseException:
+            self.log.append(("rollback",))
+            raise
+        self.log.append(("commit",))
+
+    def cursor(self, **kw):
+        return FakeCursor(self.log, **self.kw)
+
+
+class FakePool:
+    def __init__(self, log, **kw):
+        self.log, self.kw = log, kw
+
+    @asynccontextmanager
+    async def connection(self, timeout=None):
+        yield FakeConn(self.log, **self.kw)
+
+
+RIJEN = {"ingreep": {"patient_id": "P1"}, "procedures": [{"procedure_key": "K1"}], "tarief": [{"nomenclatuur": "100002"}]}
+
+
+def test_nieuwe_ingreep_zet_imported_true_in_een_transactie(monkeypatch):
+    log = []
+    monkeypatch.setattr(db, "pool", FakePool(log))
+    assert asyncio.run(opslag.bewaar(None, RIJEN)) == 5
+    assert [e[0] for e in log] == ["begin", "execute", "executemany", "executemany", "commit"]
+    insert = log[1][1]
+    assert "INSERT INTO procedures_production.ingrepen" in insert and "imported" in insert and "true\n)" in insert
+    assert [r["ingreep_id"] for r in log[2][2] + log[3][2]] == [5, 5]
+
+
+def test_bestaande_ingreep_vervangt_kindrijen_en_raakt_imported_niet_aan(monkeypatch):
+    log = []
+    monkeypatch.setattr(db, "pool", FakePool(log))
+    asyncio.run(opslag.bewaar(5, RIJEN))
+    sqls = [e[1].split()[0] + " " + e[1].split()[1] for e in log if e[0] != "begin" and e[0] != "commit"]
+    assert sqls == ["UPDATE procedures_production.ingrepen", "DELETE FROM", "DELETE FROM", "INSERT INTO", "INSERT INTO"]
+    assert "imported" not in log[1][1]
+
+
+def test_fout_halverwege_geeft_rollback(monkeypatch):
+    log = []
+    monkeypatch.setattr(db, "pool", FakePool(log, stuk_bij="tarificaties_ingrepen_autoid"))
+    with pytest.raises(RuntimeError):
+        asyncio.run(opslag.bewaar(None, RIJEN))
+    assert log[-1] == ("rollback",) and ("commit",) not in log
+
+
+def test_onbekende_ingreep_bij_update(monkeypatch):
+    monkeypatch.setattr(db, "pool", FakePool([], bestaat=False))
+    with pytest.raises(opslag.IngreepOnbekend):
+        asyncio.run(opslag.bewaar(5, RIJEN))
+
+
+# --- details ---
+
+def test_details_vorm_en_lege_waarden():
+    ok = opslag.valideer_details_knie_tkp({"_3KnieTKP_CD_DIAGS": "x", "_3KnieTKP_CD_LEEG": "", "_3KnieTKP_CD_LIJST": ["a"], "_3KnieTKP_CD_NIKS": []})
+    assert ok == {"_3KnieTKP_CD_DIAGS": "x", "_3KnieTKP_CD_LIJST": ["a"]}
+
+
+@pytest.mark.parametrize("details", [{"CD_DIAGS": "x"}, {"_3KnieTKP_cd-diags": "x"}, {"_3KnieTKP_A": "x" * 501}, {"_3KnieTKP_A": [1]}])
+def test_details_ongeldig(details):
+    with pytest.raises(opslag.OpslagFout):
+        opslag.valideer_details_knie_tkp(details)
+
+
+# --- API ---
+
+def fake_api(monkeypatch, plan=PLAN):
+    fake_voorbereiding(monkeypatch)
+    opgeslagen = {}
+
+    async def artsen(groep):
+        return PLANNING_ARTSEN
+
+    async def geplande_ingreep(groep, patient_id, van):
+        opgeslagen["groep"] = groep
+        return plan
+
+    async def is_assistent(groep, email, vandaag):
+        return False
+
+    async def ingrepen_artsen(groep):
+        return HISTORIEK_ARTSEN
+
+    async def bewaar(ingreep_id, rijen):
+        opgeslagen["bewaar"] = (ingreep_id, rijen)
+        return ingreep_id or 99
+
+    async def bewaar_details(ingreep_id, formulier, details):
+        opgeslagen["details"] = (ingreep_id, formulier, details)
+
+    monkeypatch.setattr(planning, "artsen", artsen)
+    monkeypatch.setattr(planning, "vandaag", lambda: date(2026, 10, 24))
+    monkeypatch.setattr(tarificatie, "geplande_ingreep", geplande_ingreep)
+    monkeypatch.setattr(ingrepen, "artsen", ingrepen_artsen)
+    monkeypatch.setattr(ingrepen, "is_assistent", is_assistent)
+    monkeypatch.setattr(opslag, "bewaar", bewaar)
+    monkeypatch.setattr(opslag, "bewaar_details", bewaar_details)
+    return opgeslagen
+
+
+def fake_bestaande(monkeypatch, arts_email="dr.test@azdelta.be", formulier=None, heeft=True):
+    async def bestaande(ingreep_id):
+        return {"ingreep_id": ingreep_id, "arts_email": arts_email}
+
+    async def met_details(ingreep_id):
+        return {"ingreep_id": ingreep_id, "arts_email": arts_email, "detailformulier": formulier, "details": None}
+
+    async def heeft_formulier(sql, params):
+        return [1] if heeft else []
+
+    monkeypatch.setattr(tarificatie, "bestaande_ingreep", bestaande)
+    monkeypatch.setattr(detailformulier, "ingreep_met_details", met_details)
+    monkeypatch.setattr(tarificatie, "_alle", heeft_formulier)
+
+
+@pytest.mark.parametrize("methode, url", [
+    ("post", "/api/tarificatie/opslaan"), ("put", "/api/tarificatie/ingreep/7"), ("put", "/api/detailformulier/knie-tkp/7"),
+])
+def test_opslaan_zonder_sessie_401(methode, url):
+    assert getattr(TestClient(app), methode)(url, json={}).status_code == 401
+
+
+def test_nieuwe_tarificatie_opslaan(monkeypatch):
+    gezien = fake_api(monkeypatch)
+    r = login(monkeypatch).post("/api/tarificatie/opslaan", json=NIEUW)
+    assert r.status_code == 200 and r.json() == {"ingreep_id": 99}
+    assert gezien["groep"] == "AZDelta"
+    ingreep_id, rijen = gezien["bewaar"]
+    assert ingreep_id is None and rijen["ingreep"]["patient_id"] == "P1"  # patiënt uit de planning, niet van de client
+
+
+def test_nieuwe_tarificatie_planning_gewijzigd_409(monkeypatch):
+    fake_api(monkeypatch)
+    assert login(monkeypatch).post("/api/tarificatie/opslaan", json={**NIEUW, "planning_hash": "000000000000"}).status_code == 409
+
+
+def test_nieuwe_tarificatie_onbekende_patient_404(monkeypatch):
+    fake_api(monkeypatch, plan=None)
+    assert login(monkeypatch).post("/api/tarificatie/opslaan", json=NIEUW).status_code == 404
+
+
+def test_nieuwe_tarificatie_arts_buiten_groep_404(monkeypatch):
+    fake_api(monkeypatch, plan={**PLAN, "arts_email": "vreemd@elders.be"})
+    assert login(monkeypatch).post("/api/tarificatie/opslaan", json=NIEUW).status_code == 404
+
+
+def test_ongeldige_invoer_422(monkeypatch):
+    gezien = fake_api(monkeypatch)
+    client = login(monkeypatch)
+    assert client.post("/api/tarificatie/opslaan", json={**NIEUW, "opname_id": "12"}).status_code == 422
+    assert client.post("/api/tarificatie/opslaan", json={**NIEUW, "rijen": [{"code": "999999"}]}).status_code == 422
+    assert "bewaar" not in gezien
+
+
+def test_db_fout_bij_opslaan_503(monkeypatch):
+    fake_api(monkeypatch)
+
+    async def stuk(ingreep_id, rijen):
+        raise RuntimeError("db")
+
+    monkeypatch.setattr(opslag, "bewaar", stuk)
+    assert login(monkeypatch).post("/api/tarificatie/opslaan", json=NIEUW).status_code == 503
+
+
+def test_bestaande_tarificatie_bijwerken(monkeypatch):
+    gezien = fake_api(monkeypatch)
+    fake_bestaande(monkeypatch)
+    r = login(monkeypatch).put("/api/tarificatie/ingreep/7", json=VERZOEK)
+    assert r.status_code == 200 and r.json() == {"ingreep_id": 7}
+    assert gezien["bewaar"][0] == 7 and gezien["bewaar"][1]["ingreep"]["patient_id"] is None  # patiënt blijft ongemoeid
+
+
+def test_bestaande_tarificatie_van_andere_arts_404(monkeypatch):
+    gezien = fake_api(monkeypatch)
+    fake_bestaande(monkeypatch, arts_email="andere@azdelta.be")
+    assert login(monkeypatch).put("/api/tarificatie/ingreep/7", json=VERZOEK).status_code == 404
+    assert "bewaar" not in gezien
+
+
+def test_details_opslaan(monkeypatch):
+    gezien = fake_api(monkeypatch)
+    fake_bestaande(monkeypatch)  # nog geen detailformulier gekozen, wel een procedure die het heeft
+    r = login(monkeypatch).put("/api/detailformulier/knie-tkp/7", json={"details": {"_3KnieTKP_CD_DIAGS": "x", "_3KnieTKP_LEEG": ""}})
+    assert r.status_code == 200
+    assert gezien["details"] == (7, "_3KnieTKP", {"_3KnieTKP_CD_DIAGS": "x"})
+
+
+def test_details_opslaan_ongeldige_sleutel_422(monkeypatch):
+    gezien = fake_api(monkeypatch)
+    fake_bestaande(monkeypatch)
+    assert login(monkeypatch).put("/api/detailformulier/knie-tkp/7", json={"details": {"CD_DIAGS": "x"}}).status_code == 422
+    assert "details" not in gezien
+
+
+@pytest.mark.parametrize("kwargs", [{"arts_email": "andere@azdelta.be"}, {"formulier": "_1HeupTHP"}, {"heeft": False}])
+def test_details_opslaan_404(monkeypatch, kwargs):
+    gezien = fake_api(monkeypatch)
+    fake_bestaande(monkeypatch, **kwargs)
+    assert login(monkeypatch).put("/api/detailformulier/knie-tkp/7", json={"details": {}}).status_code == 404
+    assert "details" not in gezien
+
+
+# --- verwijderen ---
+
+@pytest.mark.parametrize("ingreep_id", [7])
+def test_verwijderen_zonder_sessie_401(ingreep_id):
+    assert TestClient(app).delete(f"/api/ingrepen/{ingreep_id}").status_code == 401
+
+
+def fake_verwijder(monkeypatch, **kwargs):
+    gezien = fake_api(monkeypatch)
+    fake_bestaande(monkeypatch, **kwargs)
+
+    async def verwijder(ingreep_id):
+        gezien["verwijderd"] = ingreep_id
+
+    monkeypatch.setattr(opslag, "verwijder", verwijder)
+    return gezien
+
+
+def test_eigen_ingreep_verwijderen(monkeypatch):
+    gezien = fake_verwijder(monkeypatch)
+    r = login(monkeypatch).delete("/api/ingrepen/7")
+    assert r.status_code == 200 and gezien["verwijderd"] == 7
+
+
+def test_ingreep_van_andere_arts_niet_verwijderen(monkeypatch):
+    gezien = fake_verwijder(monkeypatch, arts_email="andere@azdelta.be")
+    assert login(monkeypatch).delete("/api/ingrepen/7").status_code == 404
+    assert "verwijderd" not in gezien
+
+
+def test_onbekende_ingreep_verwijderen_404(monkeypatch):
+    fake_verwijder(monkeypatch)
+
+    async def weg(ingreep_id):
+        return None
+
+    monkeypatch.setattr(tarificatie, "bestaande_ingreep", weg)
+    assert login(monkeypatch).delete("/api/ingrepen/7").status_code == 404
+
+
+def test_db_fout_bij_verwijderen_503(monkeypatch):
+    fake_verwijder(monkeypatch)
+
+    async def stuk(ingreep_id):
+        raise RuntimeError("db")
+
+    monkeypatch.setattr(opslag, "verwijder", stuk)
+    assert login(monkeypatch).delete("/api/ingrepen/7").status_code == 503
+
+
+def test_verwijder_sql_enkel_op_ingrepen(monkeypatch):
+    log = []
+    monkeypatch.setattr(db, "pool", FakePool(log))
+    asyncio.run(opslag.verwijder(5))
+    assert len(log) == 1 and "DELETE FROM procedures_production.ingrepen" in log[0][1] and log[0][2] == {"ingreep_id": 5}
+    monkeypatch.setattr(db, "pool", FakePool([], bestaat=False))
+    with pytest.raises(opslag.IngreepOnbekend):
+        asyncio.run(opslag.verwijder(5))

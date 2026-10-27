@@ -1,4 +1,4 @@
-"""Detailformulieren (stap 2 van de registratie). Nu enkel lezen, voor de knie-TKP (`_3KnieTKP`)."""
+"""Detailformulieren (stap 2 van de registratie), nu voor de knie-TKP (`_3KnieTKP`). Opslaan zit in app/opslag.py."""
 
 import time
 
@@ -15,6 +15,15 @@ INGREEP_DETAILS_SQL = """
 SELECT ingreep_id, patient_id, date_procedure, arts_email, detailformulier, details
 FROM procedures_production.ingrepen
 WHERE ingreep_id = %(ingreep_id)s
+"""
+
+# Heeft een van de getarificeerde procedures dit detailformulier? (nodig zolang `detailformulier` nog niet ingevuld is)
+HEEFT_FORMULIER_SQL = """
+SELECT 1
+FROM procedures_production.procedures_ingrepen_autoid i
+JOIN curated_form_fields.procedures c ON c.procedure_key = i.procedure_key
+WHERE i.ingreep_id = %(ingreep_id)s AND c.detail_formulier = %(formulier)s
+LIMIT 1
 """
 
 VELDEN_SQL = """
@@ -38,6 +47,15 @@ WHERE "CODELIST" = ANY(%(lijsten)s)
 async def ingreep_met_details(ingreep_id: int) -> dict | None:
     rijen = await tarificatie._alle(INGREEP_DETAILS_SQL, {"ingreep_id": ingreep_id})
     return rijen[0] if rijen else None
+
+
+async def hoort_bij_knie_tkp(ingreep: dict) -> bool:
+    """Mag deze ingreep het knie-TKP-formulier invullen? Ja als het al gekozen is, of nog niet gekozen en een procedure het heeft."""
+    if ingreep["detailformulier"] == FORMULIER_KNIE_TKP:
+        return True
+    if ingreep["detailformulier"]:
+        return False
+    return bool(await tarificatie._alle(HEEFT_FORMULIER_SQL, {"ingreep_id": ingreep["ingreep_id"], "formulier": FORMULIER_KNIE_TKP}))
 
 
 def velden_json(rijen: list[dict]) -> dict[str, dict]:

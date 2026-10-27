@@ -1,4 +1,4 @@
-import type { BerekenVerzoek, Catalogus, IngrepenAntwoord, KnieTkpAntwoord, PlanningAntwoord, ProcedureAntwoord, TarificatieAntwoord, Voorstel } from "./types";
+import type { BerekenVerzoek, OpslagVerzoek, Catalogus, IngrepenAntwoord, KnieTkpAntwoord, PlanningAntwoord, ProcedureAntwoord, TarificatieAntwoord, Voorstel } from "./types";
 
 export class ApiFout extends Error {
   constructor(public status: number, message: string) {
@@ -13,9 +13,9 @@ const FOUTTEKSTEN: Record<number, string> = {
   503: "De database is even niet bereikbaar. Probeer het zo meteen opnieuw.",
 };
 
-async function haal<T>(url: string, signal?: AbortSignal, body?: unknown): Promise<T> {
+async function haal<T>(url: string, signal?: AbortSignal, body?: unknown, methode?: "POST" | "PUT" | "DELETE"): Promise<T> {
   const r = await fetch(url, {
-    method: body === undefined ? "GET" : "POST",
+    method: methode ?? (body === undefined ? "GET" : "POST"),
     headers: { Accept: "application/json", ...(body !== undefined && { "Content-Type": "application/json" }) },
     body: body === undefined ? undefined : JSON.stringify(body),
     signal,
@@ -24,7 +24,12 @@ async function haal<T>(url: string, signal?: AbortSignal, body?: unknown): Promi
     window.location.href = "/aanmelden";
     return new Promise(() => {}); // pagina wordt verlaten
   }
-  if (!r.ok) throw new ApiFout(r.status, FOUTTEKSTEN[r.status] ?? "Er ging iets mis. Probeer het opnieuw.");
+  if (!r.ok) {
+    // Bij 422 (ongeldige invoer) en bij opslaan (503) geeft de server zelf de boodschap.
+    const detail = (await r.json().catch(() => null))?.detail;
+    const tekst = typeof detail === "string" && (r.status === 422 || methode === "PUT" || methode === "DELETE" || (methode === "POST" && r.status === 503)) ? detail : undefined;
+    throw new ApiFout(r.status, tekst ?? FOUTTEKSTEN[r.status] ?? "Er ging iets mis. Probeer het opnieuw.");
+  }
   return r.json();
 }
 
@@ -50,3 +55,15 @@ export const haalIngrepen = (filters: Record<string, string>, signal: AbortSigna
   haal<IngrepenAntwoord>(`/api/ingrepen?${new URLSearchParams(Object.entries(filters).filter(([, w]) => w))}`, signal);
 
 export const haalKnieTkp = (ingreepId: number) => haal<KnieTkpAntwoord>(`/api/detailformulier/knie-tkp/${ingreepId}`);
+
+// Opslaan: geeft het ingreep_id terug. Nieuwe ingreep vanuit de planning (patient_id + hash) of bijwerken van een bestaande.
+export const bewaarNieuweTarificatie = (verzoek: OpslagVerzoek, patientId: string, planningHash: string) =>
+  haal<{ ingreep_id: number }>("/api/tarificatie/opslaan", undefined, { ...verzoek, patient_id: patientId, planning_hash: planningHash }, "POST");
+
+export const bewaarBestaandeTarificatie = (verzoek: OpslagVerzoek, ingreepId: number) =>
+  haal<{ ingreep_id: number }>(`/api/tarificatie/ingreep/${ingreepId}`, undefined, verzoek, "PUT");
+
+export const bewaarKnieTkp = (ingreepId: number, details: Record<string, string | string[]>) =>
+  haal<{ ingreep_id: number }>(`/api/detailformulier/knie-tkp/${ingreepId}`, undefined, { details }, "PUT");
+
+export const verwijderIngreep = (ingreepId: number) => haal<{ ingreep_id: number }>(`/api/ingrepen/${ingreepId}`, undefined, undefined, "DELETE");

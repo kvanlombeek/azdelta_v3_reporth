@@ -123,6 +123,21 @@ export type BerekenVerzoek = {
   procedures: { procedure_key: string; selecties: Selectie[] }[];
 };
 
+// Verzoek voor het opslaan van de tarificatie (zie app/api.py, TarificatieOpslaan).
+export type OpslagVerzoek = {
+  datum: string;
+  campus_code: string;
+  opname_id: string;
+  ambulant_gehospitaliseerd: string;
+  arts_email: string;
+  hulp: "geen" | "assistent" | "collega";
+  hulp_id: string | null;
+  regio: string;
+  lateraliteit: string; // SNOMED-code
+  procedures: BerekenVerzoek["procedures"];
+  rijen: { code: string; zijde: "Links" | "Rechts" | null; straal: number | null }[];
+};
+
 // Antwoord van GET /api/ingrepen (zie app/ingrepen.py): de reeds geregistreerde ingrepen.
 export type IngreepProcedure = { procedure_key: string; naam: string | null; zijden: string[]; stralen: number[] };
 export type HistorischeIngreep = {
