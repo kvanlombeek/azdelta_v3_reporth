@@ -10,6 +10,7 @@ from datetime import date, timedelta
 from psycopg.rows import dict_row
 
 from app import db, tarificatie_codes
+from app.cache import gecached
 
 # Enkel recente planningen: de patiënttabel bevat ook heel oude planningen.
 MAX_DAGEN_TERUG = 30
@@ -82,10 +83,12 @@ async def geplande_ingreep(ortho_group: str, patient_id: str, van: date) -> dict
     return rijen[0] if rijen else None
 
 
+@gecached(600)
 async def campussen() -> list[dict]:
     return await _alle(CAMPUSSEN_SQL, {"ziekenhuis": ZIEKENHUIS_CAMPUSSEN})
 
 
+@gecached(300)
 async def assistenten(ortho_group: str, datum: date) -> list[dict]:
     return await _alle(ASSISTENTEN_SQL, {"ortho_group": ortho_group, "datum": datum})
 

@@ -4,15 +4,23 @@ import re
 from datetime import date
 from typing import Literal
 
-from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
-from app import brief, detailformulier, ingrepen, opslag, planning, procedures, tarificatie, tarificatie_codes
+from app import brief, cache, detailformulier, ingrepen, opslag, planning, procedures, tarificatie, tarificatie_codes
 from app.auth import log
-from app.config import ORTHO_GROUP
+from app.config import ORTHO_GROUP, settings
 
-router = APIRouter(prefix="/api")
+
+
+async def cache_modus(request: Request) -> None:
+    """Admins (ADMIN_EMAILS) lezen nooit uit de cache: een wijziging in Contentful of in de keuzelijsten zien ze meteen.
+    (Moet `async` zijn: dan geldt de instelling voor de rest van de aanvraag.)"""
+    cache.omzeilen.set(request.session["user"]["email"].lower() in settings.admin_emails)
+
+
+router = APIRouter(prefix="/api", dependencies=[Depends(cache_modus)])
 
 HASH_RE = re.compile(r"^[0-9a-f]{12}$")
 
@@ -108,8 +116,8 @@ async def catalogus_procedures():
     except Exception as exc:
         log.warning("catalogus niet geladen fout=%s", type(exc).__name__)
         return JSONResponse({"detail": "De database is even niet bereikbaar."}, status_code=503)
-    # De lijst wijzigt zelden: een uur in de browser bijhouden volstaat.
-    return JSONResponse(data, headers={"Cache-Control": "private, max-age=3600"})
+    # De lijst wijzigt zelden: een uur in de browser bijhouden volstaat (admins niet: die willen wijzigingen meteen zien).
+    return JSONResponse(data, headers={"Cache-Control": "no-store" if cache.omzeilen.get() else "private, max-age=3600"})
 
 
 @router.get("/procedures")

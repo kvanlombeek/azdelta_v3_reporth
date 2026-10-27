@@ -9,6 +9,7 @@ from datetime import date
 from psycopg.rows import dict_row
 
 from app import db
+from app.cache import gecached
 from app.config import settings
 from app.tarificatie import LATERALITEIT, leeftijd
 
@@ -72,6 +73,7 @@ async def _alle(sql: str, params: dict) -> list[dict]:
         return await cur.fetchall()
 
 
+@gecached(300)  # artsenlijst: bij elke API-aanroep nodig voor de toegangscontrole
 async def artsen(ortho_group: str) -> list[dict]:
     return await _alle(ARTSEN_SQL, {"ortho_group": ortho_group})
 

@@ -8,10 +8,10 @@ Voorlopig bewust niet: de geboortedatum gaat ongewijzigd mee.
 """
 
 import asyncio
-import time
 
 from app import brief_parsers as parsers, brief_voorbeelden as voorbeelden, db, detailformulier
 from app.brief_instructies import CORRECTIES_INSTRUCTIE, INSTRUCTIES
+from app.cache import gecached
 from app.config import ORTHO_GROUP, settings
 from app.tarificatie import _alle
 
@@ -64,7 +64,6 @@ class BriefFout(Exception):
     """Een fout die de arts mag lezen (de tekst bevat nooit patiëntgegevens)."""
 
 
-_algemeen: tuple[float, dict] | None = None
 _gemini = None
 
 
@@ -73,15 +72,10 @@ async def ingreep(ingreep_id: int) -> dict | None:
     return rijen[0] if rijen else None
 
 
+@gecached(CACHE_SECONDEN)
 async def algemene_velden() -> dict[str, dict]:
-    """Keuzelijsten van de `CA_*`-velden (alle domeinen), tien minuten in het geheugen."""
-    global _algemeen
-    nu = time.monotonic()
-    if _algemeen and nu - _algemeen[0] < CACHE_SECONDEN:
-        return _algemeen[1]
-    velden = parsers.algemene_velden(await _alle(detailformulier.ALGEMENE_VELDEN_SQL, {}))
-    _algemeen = (nu, velden)
-    return velden
+    """Keuzelijsten van de `CA_*`-velden (alle domeinen)."""
+    return parsers.algemene_velden(await _alle(detailformulier.ALGEMENE_VELDEN_SQL, {}))
 
 
 def blok(sleutel: str, titel: str, tag: str, tekst: str, **extra) -> dict:

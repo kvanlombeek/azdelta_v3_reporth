@@ -10,6 +10,7 @@ import re
 from psycopg.rows import dict_row
 
 from app import db
+from app.cache import gecached
 from app.config import settings
 
 EMBED_MODEL = "gemini-embedding-001"
@@ -357,6 +358,7 @@ async def nomenclatuur_info(cur, alle: list[str], gips: list[dict]) -> dict[str,
     return nomenclatuur
 
 
+@gecached(600)
 async def catalogus() -> dict:
     """Alle procedures met hun codes (hoofd A/H, extra, gips, beeldvorming), de keuzelijsten voor radioscopie en gips,
     en per code de omschrijving, N-waarde, het verblijf en de partnercode (A <-> H)."""

@@ -19,3 +19,15 @@ os.environ.update(
         "DATABASE_URL": "postgresql://test:test@127.0.0.1:1/test?connect_timeout=1",
     }
 )
+
+
+import pytest  # noqa: E402
+
+
+@pytest.fixture(autouse=True)
+def lege_cache():
+    """Elke test start met een lege cache (app/cache.py), anders beïnvloeden tests elkaar."""
+    from app import cache
+
+    cache.leegmaken()
+    cache.omzeilen.set(False)

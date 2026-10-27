@@ -11,6 +11,7 @@ from zoneinfo import ZoneInfo
 from psycopg.rows import dict_row
 
 from app import db
+from app.cache import gecached
 from app.tarificatie import PLANNING_HASH_SQL
 
 TZ = ZoneInfo("Europe/Brussels")
@@ -52,6 +53,7 @@ WHERE p.ortho_group = %(ortho_group)s
 """
 
 
+@gecached(300)
 async def artsen(ortho_group: str) -> list[dict]:
     async with db.pool.connection(timeout=5) as conn:
         cur = conn.cursor(row_factory=dict_row)

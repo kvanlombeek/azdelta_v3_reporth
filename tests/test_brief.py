@@ -186,7 +186,6 @@ def test_selflearning_en_correcties_filteren_op_arts_en_groep(monkeypatch):
 
 
 def mock_contentful(monkeypatch, handler):
-    v._contentful.clear()
     monkeypatch.setattr(settings, "contentful_token", "geheim-token")
     echt = httpx.AsyncClient
     monkeypatch.setattr(v.httpx, "AsyncClient", lambda **kw: echt(transport=httpx.MockTransport(handler), **kw))

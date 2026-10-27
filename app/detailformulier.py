@@ -1,8 +1,7 @@
 """Detailformulieren (stap 2 van de registratie), nu voor de knie-TKP (`_3KnieTKP`). Opslaan zit in app/opslag.py."""
 
-import time
-
 from app import prefills, tarificatie
+from app.cache import gecached
 
 FORMULIER_KNIE_TKP = "_3KnieTKP"
 DOMEIN_KNIE_TKP = "knieprothese"  # curated_form_fields.thptkp.domein
@@ -87,21 +86,13 @@ def cementen_json(rijen: list[dict]) -> dict[str, list[dict]]:
     return uit
 
 
-_cache: tuple[float, dict] | None = None
-
-
+@gecached(CACHE_SECONDEN)
 async def opties_knie_tkp() -> dict:
-    """Keuzelijsten, een paar minuten in het geheugen bewaard (de data is voor alle ziekenhuizen gelijk)."""
-    global _cache
-    nu = time.monotonic()
-    if _cache and nu - _cache[0] < CACHE_SECONDEN:
-        return _cache[1]
+    """Keuzelijsten (de data is voor alle ziekenhuizen gelijk)."""
     velden = await tarificatie._alle(VELDEN_SQL, {"domein": DOMEIN_KNIE_TKP})
     algemeen = await tarificatie._alle(ALGEMENE_VELDEN_SQL, {})
     cementen = await tarificatie._alle(CEMENTEN_SQL, {"lijsten": list(CEMENT_LIJSTEN)})
-    opties = {"velden": velden_json(velden), "algemeen": algemene_opties(algemeen), "cementen": cementen_json(cementen)}
-    _cache = (nu, opties)
-    return opties
+    return {"velden": velden_json(velden), "algemeen": algemene_opties(algemeen), "cementen": cementen_json(cementen)}
 
 
 async def prefills_knie_tkp(ingreep: dict, groep_emails: list[str]) -> dict[str, dict]:

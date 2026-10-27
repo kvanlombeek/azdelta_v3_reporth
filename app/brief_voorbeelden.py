@@ -6,12 +6,12 @@ Alles wat van de arts komt, wordt in SQL gefilterd op de arts én op de groep (a
 """
 
 import random
-import time
 
 import httpx
 from diff_match_patch import diff_match_patch
 
 from app.brief_instructies import STANDAARD_STIJLBRIEF
+from app.cache import gecached
 from app.config import CONTENTFUL_ENVIRONMENT, CONTENTFUL_SPACE_ID, settings
 from app.tarificatie import _alle
 
@@ -20,7 +20,7 @@ MAX_SELFLEARNING = 4
 MAX_CORRECTIE_BRIEVEN = 25
 MAX_CONTENTFUL_WILLEKEURIG = 5
 CORRECTIE_CONTEXT = 40  # tekens rond een wijziging
-CONTENTFUL_CACHE_SECONDEN = 600
+CONTENTFUL_CACHE_SECONDS = 600  # de hoofdarts past de brieven zelden aan; admins zien wijzigingen meteen (cache.py)
 
 STIJLBRIEF_SQL = """
 SELECT brief
@@ -122,9 +122,6 @@ async def correcties(arts_email: str, ortho_group: str, domein: str | None, ingr
 
 # --- Contentful: de medische referentiebrieven (content type `voorbeeldBrief`) ---
 
-_contentful: dict[str, tuple[float, list[dict]]] = {}
-
-
 class ContentfulFout(Exception):
     """Contentful niet bereikbaar of niet ingesteld; zonder referentiebrieven schrijven we geen brief."""
 
@@ -142,13 +139,11 @@ def brief_uit_entry(entry: dict) -> dict:
     }
 
 
+@gecached(CONTENTFUL_CACHE_SECONDS)
 async def contentful_brieven(domein: str) -> list[dict]:
-    """Alle voorbeeldbrieven van een domein, tien minuten in het geheugen bewaard (de hoofdarts past ze zelden aan)."""
+    """Alle voorbeeldbrieven van een domein."""
     if not settings.contentful_token:
         raise ContentfulFout("geen token")
-    nu = time.monotonic()
-    if domein in _contentful and nu - _contentful[domein][0] < CONTENTFUL_CACHE_SECONDEN:
-        return _contentful[domein][1]
     url = f"https://cdn.contentful.com/spaces/{CONTENTFUL_SPACE_ID}/environments/{CONTENTFUL_ENVIRONMENT}/entries"
     try:
         async with httpx.AsyncClient(timeout=10) as client:
@@ -160,9 +155,7 @@ async def contentful_brieven(domein: str) -> list[dict]:
             items = antwoord.json().get("items", [])
     except (httpx.HTTPError, ValueError) as fout:
         raise ContentfulFout(type(fout).__name__) from fout
-    brieven = [b for b in map(brief_uit_entry, items) if b["tekst"].strip() and domein.lower() in (d.lower() for d in b["domeinen"])]
-    _contentful[domein] = (nu, brieven)
-    return brieven
+    return [b for b in map(brief_uit_entry, items) if b["tekst"].strip() and domein.lower() in (d.lower() for d in b["domeinen"])]
 
 
 def kies_referentiebrieven(brieven: list[dict], procedure_key: str | None, ingreep_id: int) -> list[dict]:

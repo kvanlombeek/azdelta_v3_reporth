@@ -94,7 +94,6 @@ def test_opties_worden_gecachet(monkeypatch):
         return []
 
     monkeypatch.setattr(tarificatie, "_alle", alle)
-    monkeypatch.setattr(detailformulier, "_cache", None)
     eerste = asyncio.run(detailformulier.opties_knie_tkp())
     assert asyncio.run(detailformulier.opties_knie_tkp()) is eerste
     assert len(oproepen) == 3  # één keer ophalen
