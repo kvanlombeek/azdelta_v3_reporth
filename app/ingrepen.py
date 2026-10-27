@@ -22,7 +22,7 @@ WHERE ortho_group = %(ortho_group)s AND email IS NOT NULL AND email <> ''
 ORDER BY naam
 """
 
-# Assistenten (actief op de opgegeven datum) mogen alle artsen van de groep zien.
+# Assistenten (actief op de opgegeven datum) horen bij de groep.
 ASSISTENT_SQL = """
 SELECT 1
 FROM procedures_production.assistenten
@@ -83,7 +83,7 @@ async def is_assistent(ortho_group: str, email: str, vandaag: date) -> bool:
 
 
 def mag_alle_artsen(email: str, assistent: bool) -> bool:
-    """Admins (ADMIN_EMAILS) en actieve assistenten zien alle artsen van de groep; een arts enkel zichzelf."""
+    """Admins (ADMIN_EMAILS) en actieve assistenten horen ook bij de groep, zonder zelf arts te zijn."""
     return assistent or email.lower() in settings.admin_emails
 
 

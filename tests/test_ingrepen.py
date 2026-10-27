@@ -45,13 +45,14 @@ def test_zonder_sessie_401():
     assert TestClient(app).get("/api/ingrepen").status_code == 401
 
 
-def test_arts_ziet_enkel_zichzelf_ook_met_arts_parameter(monkeypatch):
+def test_arts_ziet_alle_artsen_van_de_groep(monkeypatch):
     gezien = fake(monkeypatch)
-    r = login(monkeypatch).get("/api/ingrepen?arts=andere@azdelta.be")  # genegeerd
+    r = login(monkeypatch).get("/api/ingrepen")
     assert r.status_code == 200
-    assert gezien["zoek"][0] == ["dr.test@azdelta.be"] and gezien["groep"] == "AZDelta"
-    assert r.json()["mag_alle_artsen"] is False
-    assert r.json()["artsen"] == [{"email": "dr.test@azdelta.be", "naam": "dr. Test"}]  # enkel zichzelf
+    assert gezien["zoek"][0] == ["dr.test@azdelta.be", "andere@azdelta.be"] and gezien["groep"] == "AZDelta"
+    assert len(r.json()["artsen"]) == 2
+    login(monkeypatch).get("/api/ingrepen?arts=andere@azdelta.be")
+    assert gezien["zoek"][0] == ["andere@azdelta.be"]
 
 
 def test_gebruiker_buiten_de_groep_403(monkeypatch):
@@ -64,12 +65,12 @@ def test_gebruiker_buiten_de_groep_403(monkeypatch):
     assert login(monkeypatch).get("/api/ingrepen").status_code == 403
 
 
-def test_assistent_kiest_arts_of_ziet_alle_artsen_van_de_groep(monkeypatch):
+def test_assistent_hoort_bij_de_groep(monkeypatch):
     gezien = fake(monkeypatch, assistent=True)
     c = login(monkeypatch)
     r = c.get("/api/ingrepen")
     assert gezien["zoek"][0] == ["dr.test@azdelta.be", "andere@azdelta.be"]
-    assert r.json()["mag_alle_artsen"] is True and len(r.json()["artsen"]) == 2
+    assert len(r.json()["artsen"]) == 2
     c.get("/api/ingrepen?arts=Andere@azdelta.be&regio=Knie&q=kruisband&patient=2014126260&van=2026-01-01&tot=2026-02-01&pagina=2")
     assert gezien["zoek"] == (["andere@azdelta.be"], "Knie", date(2026, 1, 1), date(2026, 2, 1), "kruisband", "2014126260", 2)
     assert c.get("/api/ingrepen?arts=vreemd@ander.be").status_code == 422  # enkel artsen uit de eigen groep
@@ -210,9 +211,9 @@ def test_bestaande_tarificatie_toont_opgeslagen_codes_ongewijzigd(monkeypatch):
     assert o["rijen"][0]["procedure"] == "Eerste" and o["rijen"][0]["label"] == "Hoofd"
 
 
-def test_bestaande_tarificatie_andere_arts_404(monkeypatch):
+def test_bestaande_tarificatie_andere_arts_van_de_groep_mag(monkeypatch):
     fake_bestaand(monkeypatch, ingreep={**INGREEP, "arts_email": "andere@azdelta.be"})
-    assert login(monkeypatch).get(URL_BESTAAND).status_code == 404  # gewone arts: enkel eigen ingrepen
+    assert login(monkeypatch).get(URL_BESTAAND).status_code == 200
 
 
 def test_bestaande_tarificatie_assistent_mag_andere_arts(monkeypatch):

@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
-from app import brief, cache, detailformulier, ingrepen, opslag, planning, procedures, tarificatie, tarificatie_codes
+from app import brief, brieven_overzicht, cache, detailformulier, ingrepen, opslag, planning, procedures, tarificatie, tarificatie_codes
 from app.auth import log
 from app.config import ORTHO_GROUP, settings
 
@@ -172,20 +172,15 @@ async def bereken_tarificatie(verzoek: BerekenVerzoek):
     )
 
 
-async def _toegang(request: Request) -> tuple[bool, dict[str, str], list[str]]:
-    """Wie mag welke ingrepen zien? (alle artsen?, {e-mail: naam} van de groep, toegelaten e-mails).
-
-    Een arts ziet enkel de eigen ingrepen. Admins (ADMIN_EMAILS) en actieve assistenten zien alle artsen van de groep.
-    Wie geen van beide is, krijgt 403.
-    """
+async def _groep(request: Request) -> dict[str, str]:
+    """De artsen van de groep ({e-mail: naam}); alle artsen van de groep mogen elkaars ingrepen, detailformulieren en
+    brieven zien en bewerken. Alleen de ortho_group telt. Wie niet tot de groep hoort (geen arts, geen actieve assistent,
+    geen admin), krijgt 403."""
     email = request.session["user"]["email"].lower()
     namen = {a["email"].lower(): a["naam"] for a in await ingrepen.artsen(ORTHO_GROUP)}
-    alle = ingrepen.mag_alle_artsen(email, await ingrepen.is_assistent(ORTHO_GROUP, email, planning.vandaag()))
-    if alle:
-        return True, namen, list(namen)
-    if email in namen:
-        return False, namen, [email]
-    raise HTTPException(403, "Geen toegang tot de historiek.")
+    if email not in namen and not ingrepen.mag_alle_artsen(email, await ingrepen.is_assistent(ORTHO_GROUP, email, planning.vandaag())):
+        raise HTTPException(403, "Geen toegang tot de historiek.")
+    return namen
 
 
 @router.get("/ingrepen")
@@ -195,7 +190,7 @@ async def historiek(
 ):
     """Reeds geregistreerde ingrepen, nieuwste eerst, met filters.
 
-    `arts` (leeg = alle) kan enkel bij admins en assistenten; een gewone arts ziet altijd enkel de eigen ingrepen.
+    `arts` (leeg = alle artsen van de groep) filtert op één arts.
     """
     if regio and regio not in tarificatie.LICHAAMSREGIOS:
         raise HTTPException(422, "Onbekende lichaamsregio.")
@@ -204,11 +199,10 @@ async def historiek(
     except ValueError:
         raise HTTPException(422, "Ongeldige datum.")
     try:
-        alle, namen, emails = await _toegang(request)
-        if alle and arts:
-            if arts.lower() not in namen:
-                raise HTTPException(422, "Onbekende arts.")
-            emails = [arts.lower()]
+        namen = await _groep(request)
+        if arts and arts.lower() not in namen:
+            raise HTTPException(422, "Onbekende arts.")
+        emails = [arts.lower()] if arts else list(namen)
         resultaat = await ingrepen.zoek(emails, regio or None, datums[0], datums[1], q, patient, pagina)
     except HTTPException:
         raise
@@ -220,11 +214,34 @@ async def historiek(
         "totaal": resultaat["totaal"],
         "pagina": pagina,
         "per_pagina": ingrepen.PER_PAGINA,
-        "mag_alle_artsen": alle,
-        # De keuzelijst toont altijd wie bekeken wordt; een gewone arts heeft enkel zichzelf (niet te wijzigen).
-        "artsen": [{"email": e, "naam": namen[e]} for e in (namen if alle else emails)],
+        "artsen": [{"email": e, "naam": n} for e, n in namen.items()],
         "regios": tarificatie.LICHAAMSREGIOS,
         "ingrepen": [ingrepen.ingreep_json(r, resultaat["procedures"], namen) for r in resultaat["rijen"]],
+    }
+
+
+@router.get("/brieven-overzicht")
+async def overzicht_brieven(
+    request: Request, arts: str = "", procedure_key: str = Query("", max_length=40), domein: str = Query("", max_length=60)
+):
+    """De 50 recentste AI-brieven van de groep met de correcties van de artsen."""
+    try:
+        namen = await _groep(request)
+        if arts and arts.lower() not in namen:
+            raise HTTPException(422, "Onbekende arts.")
+        rijen = await brieven_overzicht.brieven(list(namen), arts.lower() or None, procedure_key.strip() or None, domein or None)
+        domeinen = await brieven_overzicht.domeinen(list(namen))
+    except HTTPException:
+        raise
+    except Exception as exc:
+        log.warning("brievenoverzicht niet geladen fout=%s", type(exc).__name__)
+        return JSONResponse({"detail": "De database is even niet bereikbaar."}, status_code=503)
+    return {
+        "artsen": [{"email": e, "naam": n} for e, n in sorted(namen.items(), key=lambda x: x[1])],
+        "domeinen": domeinen,
+        "brieven": [
+            brieven_overzicht.brief_json(r, namen) for r in rijen
+        ],
     }
 
 
@@ -232,15 +249,14 @@ async def historiek(
 async def bestaande_tarificatie(ingreep_id: int, request: Request):
     """Een reeds opgeslagen ingreep in dezelfde vorm als de nieuwe tarificatie, plus wat er opgeslagen staat.
 
-    De opgeslagen codes worden getoond zoals ze zijn en niet opnieuw berekend. 404: onbekend of niet toegelaten
-    (ook voor ingrepen van andere artsen, zodat het bestaan niet verraden wordt).
+    De opgeslagen codes worden getoond zoals ze zijn en niet opnieuw berekend. 404: onbekend of van een andere groep.
     """
     if not 0 < ingreep_id < 2**31:
         raise HTTPException(404)
     try:
-        alle, namen, emails = await _toegang(request)
+        namen = await _groep(request)
         ingreep = await tarificatie.bestaande_ingreep(ingreep_id)
-        if ingreep is None or (ingreep["arts_email"] or "").lower() not in emails:
+        if ingreep is None or (ingreep["arts_email"] or "").lower() not in namen:
             raise HTTPException(404)
         procedure_rijen, tarief = await tarificatie.opgeslagen_rijen(ingreep_id)
         sleutels = list(dict.fromkeys(r["procedure_key"] for r in procedure_rijen))
@@ -293,9 +309,9 @@ async def detailformulier_knie_tkp(ingreep_id: int, request: Request):
     if not 0 < ingreep_id < 2**31:
         raise HTTPException(404)
     try:
-        _, namen, emails = await _toegang(request)
+        namen = await _groep(request)
         ingreep = await detailformulier.ingreep_met_details(ingreep_id)
-        if ingreep is None or (ingreep["arts_email"] or "").lower() not in emails:
+        if ingreep is None or (ingreep["arts_email"] or "").lower() not in namen:
             raise HTTPException(404)
         if not await detailformulier.hoort_bij_knie_tkp(ingreep):
             raise HTTPException(404)
@@ -398,9 +414,9 @@ async def bestaande_tarificatie_opslaan(ingreep_id: int, verzoek: TarificatieOps
         raise HTTPException(404)
     gebruiker = request.session["user"]["email"].lower()
     try:
-        _, _, emails = await _toegang(request)
+        namen = await _groep(request)
         ingreep = await tarificatie.bestaande_ingreep(ingreep_id)
-        if ingreep is None or (ingreep["arts_email"] or "").lower() not in emails:
+        if ingreep is None or (ingreep["arts_email"] or "").lower() not in namen:
             raise HTTPException(404)
         rijen = await opslag.voorbereiden(ORTHO_GROUP, _opslag_invoer(verzoek), gebruiker)
         await opslag.bewaar(ingreep_id, rijen)
@@ -428,9 +444,9 @@ async def detailformulier_knie_tkp_opslaan(ingreep_id: int, verzoek: KnieTkpOpsl
         raise HTTPException(404)
     try:
         details = opslag.valideer_details_knie_tkp(verzoek.details)
-        _, _, emails = await _toegang(request)
+        namen = await _groep(request)
         ingreep = await detailformulier.ingreep_met_details(ingreep_id)
-        if ingreep is None or (ingreep["arts_email"] or "").lower() not in emails:
+        if ingreep is None or (ingreep["arts_email"] or "").lower() not in namen:
             raise HTTPException(404)
         if not await detailformulier.hoort_bij_knie_tkp(ingreep):
             raise HTTPException(404)
@@ -451,9 +467,9 @@ async def _brief_ingreep(ingreep_id: int, request: Request) -> tuple[dict, dict[
     """De ingreep voor de brief, of 404 (onbekend of van een andere arts)."""
     if not 0 < ingreep_id < 2**31:
         raise HTTPException(404)
-    _, namen, emails = await _toegang(request)
+    namen = await _groep(request)
     ingreep = await brief.ingreep(ingreep_id)
-    if ingreep is None or (ingreep["arts_email"] or "").lower() not in emails:
+    if ingreep is None or (ingreep["arts_email"] or "").lower() not in namen:
         raise HTTPException(404)
     return ingreep, namen
 
@@ -525,14 +541,13 @@ async def brief_opslaan(ingreep_id: int, verzoek: BriefOpslaan, request: Request
 
 @router.delete("/ingrepen/{ingreep_id}")
 async def verwijder_ingreep(ingreep_id: int, request: Request):
-    """Verwijdert een ingreep definitief. Zelfde toegang als bij lezen: een arts enkel de eigen ingrepen, admins en
-    assistenten alle artsen van de groep. Andere ingrepen geven 404."""
+    """Verwijdert een ingreep definitief. Alle artsen van de groep mogen dit; ingrepen van een andere groep geven 404."""
     if not 0 < ingreep_id < 2**31:
         raise HTTPException(404)
     try:
-        _, _, emails = await _toegang(request)
+        namen = await _groep(request)
         ingreep = await tarificatie.bestaande_ingreep(ingreep_id)
-        if ingreep is None or (ingreep["arts_email"] or "").lower() not in emails:
+        if ingreep is None or (ingreep["arts_email"] or "").lower() not in namen:
             raise HTTPException(404)
         await opslag.verwijder(ingreep_id)
     except HTTPException:

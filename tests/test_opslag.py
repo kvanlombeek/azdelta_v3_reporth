@@ -328,9 +328,9 @@ def test_bestaande_tarificatie_bijwerken(monkeypatch):
     assert gezien["bewaar"][0] == 7 and gezien["bewaar"][1]["ingreep"]["patient_id"] is None  # patiënt blijft ongemoeid
 
 
-def test_bestaande_tarificatie_van_andere_arts_404(monkeypatch):
+def test_bestaande_tarificatie_van_andere_groep_404(monkeypatch):
     gezien = fake_api(monkeypatch)
-    fake_bestaande(monkeypatch, arts_email="andere@azdelta.be")
+    fake_bestaande(monkeypatch, arts_email="vreemd@ander.be")
     assert login(monkeypatch).put("/api/tarificatie/ingreep/7", json=VERZOEK).status_code == 404
     assert "bewaar" not in gezien
 
@@ -350,7 +350,7 @@ def test_details_opslaan_ongeldige_sleutel_422(monkeypatch):
     assert "details" not in gezien
 
 
-@pytest.mark.parametrize("kwargs", [{"arts_email": "andere@azdelta.be"}, {"formulier": "_1HeupTHP"}, {"heeft": False}])
+@pytest.mark.parametrize("kwargs", [{"arts_email": "vreemd@ander.be"}, {"formulier": "_1HeupTHP"}, {"heeft": False}])
 def test_details_opslaan_404(monkeypatch, kwargs):
     gezien = fake_api(monkeypatch)
     fake_bestaande(monkeypatch, **kwargs)
@@ -382,8 +382,8 @@ def test_eigen_ingreep_verwijderen(monkeypatch):
     assert r.status_code == 200 and gezien["verwijderd"] == 7
 
 
-def test_ingreep_van_andere_arts_niet_verwijderen(monkeypatch):
-    gezien = fake_verwijder(monkeypatch, arts_email="andere@azdelta.be")
+def test_ingreep_van_andere_groep_niet_verwijderen(monkeypatch):
+    gezien = fake_verwijder(monkeypatch, arts_email="vreemd@ander.be")
     assert login(monkeypatch).delete("/api/ingrepen/7").status_code == 404
     assert "verwijderd" not in gezien
 

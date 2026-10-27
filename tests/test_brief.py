@@ -329,8 +329,8 @@ def test_voorbereiden_geeft_kop_en_prompt(monkeypatch):
     assert r.json()["prompt"] == "PROMPT" and r.json()["ingreep"]["datum"] == "2026-10-01" and r.json()["ingreep"]["arts"] == "dr. Test"
 
 
-def test_ingreep_van_andere_arts_404_op_alle_briefendpoints(monkeypatch):
-    fake_api(monkeypatch, ingreep=sample_ingreep(arts_email="andere@azdelta.be"))
+def test_ingreep_van_andere_groep_404_op_alle_briefendpoints(monkeypatch):
+    fake_api(monkeypatch, ingreep=sample_ingreep(arts_email="vreemd@ander.be"))
     client = login(monkeypatch)
     assert client.get(URL).status_code == 404
     assert client.post(URL + "/genereren").status_code == 404

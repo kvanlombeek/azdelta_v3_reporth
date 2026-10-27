@@ -144,10 +144,8 @@ export function Ingrepen() {
       <form onSubmit={(e) => e.preventDefault()} className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-6" role="search">
         <div className="lg:col-span-2">
           <label htmlFor="f-arts" className={veld}>Arts</label>
-          {/* Een gewone arts ziet enkel de eigen ingrepen: de keuze staat vast. Assistenten en admins kiezen vrij. */}
-          <select id="f-arts" value={data?.mag_alle_artsen ? filters.arts : (data?.artsen[0]?.email ?? "")} disabled={!data?.mag_alle_artsen}
-            onChange={(e) => zet("arts", e.target.value)} className={`mt-1 ${INPUT} disabled:bg-surface disabled:text-muted`}>
-            {data?.mag_alle_artsen && <option value="">Alle artsen</option>}
+          <select id="f-arts" value={filters.arts} onChange={(e) => zet("arts", e.target.value)} className={`mt-1 ${INPUT}`}>
+            <option value="">Alle artsen</option>
             {(data?.artsen ?? []).map((a) => <option key={a.email} value={a.email}>{a.naam}</option>)}
           </select>
         </div>
@@ -195,7 +193,7 @@ export function Ingrepen() {
                 <th className="px-3 py-2 font-medium">Datum</th>
                 <th className="px-3 py-2 font-medium">Patiënt</th>
                 <th className="px-3 py-2 font-medium">Procedures</th>
-                {data.mag_alle_artsen && <th className="px-3 py-2 font-medium">Arts</th>}
+                <th className="px-3 py-2 font-medium">Arts</th>
                 <th className="px-3 py-2 font-medium">Regio</th>
                 <th className="px-3 py-2"><span className="sr-only">Openen</span></th>
                 <th className="w-8 py-2 pr-3"><span className="sr-only">Verwijderen</span></th>
@@ -224,7 +222,7 @@ export function Ingrepen() {
                     ))}
                     {i.procedures.length === 0 && i.lateraliteit && <span className="text-xs text-muted">{i.lateraliteit}</span>}
                   </td>
-                  {data.mag_alle_artsen && <td className="px-3 py-2.5">{i.arts ?? "–"}</td>}
+                  <td className="px-3 py-2.5">{i.arts ?? "–"}</td>
                   <td className="whitespace-nowrap px-3 py-2.5">{i.regio ?? "–"}</td>
                   <td className="px-3 py-2.5"><Stappen ingreep={i} /></td>
                   <td className="py-2 pr-3 text-right">

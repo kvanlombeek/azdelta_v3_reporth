@@ -49,8 +49,13 @@ def test_eigen_ingreep_geeft_details(monkeypatch):
     assert r.json()["ingreep"]["datum"] == "2026-10-01"
 
 
-def test_ingreep_van_andere_arts_404(monkeypatch):
+def test_ingreep_van_andere_arts_van_de_groep_mag(monkeypatch):
     fake(monkeypatch, ingreep={**INGREEP, "arts_email": "andere@azdelta.be"})
+    assert login(monkeypatch).get(URL).status_code == 200
+
+
+def test_ingreep_van_andere_groep_404(monkeypatch):
+    fake(monkeypatch, ingreep={**INGREEP, "arts_email": "vreemd@ander.be"})
     assert login(monkeypatch).get(URL).status_code == 404
 
 

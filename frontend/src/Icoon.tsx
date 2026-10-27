@@ -9,6 +9,22 @@ export const IcoonVolgende = () => (
   <svg {...basis}><path d="M5 12h14M13 6l6 6-6 6" /></svg>
 );
 
+export const IcoonKalender = () => (
+  <svg {...basis}><rect x="3" y="4" width="18" height="18" rx="2" /><path d="M16 2v4M8 2v4M3 10h18" /></svg>
+);
+
+export const IcoonTabel = () => (
+  <svg {...basis}><rect x="3" y="3" width="18" height="18" rx="2" /><path d="M3 9h18M3 15h18M9 3v18" /></svg>
+);
+
+export const IcoonZoeken = () => (
+  <svg {...basis}><circle cx="11" cy="11" r="7" /><path d="M21 21l-4.3-4.3" /></svg>
+);
+
+export const IcoonRapporten = () => (
+  <svg {...basis}><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" /></svg>
+);
+
 export const KNOP_ACCENT =
   "inline-flex items-center gap-2 rounded-lg bg-accent px-5 py-2.5 text-sm font-semibold text-accent-ink hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:brightness-100 focus:outline-none focus-visible:ring-4 focus-visible:ring-primary/30";
 

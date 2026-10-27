@@ -38,15 +38,16 @@ Taal: code, commentaar, UI, logs en docs in het **Nederlands**, ook domein-ident
 |---|---|
 | `app/main.py` | App, `/health`, security headers, middleware, serveert `app/web` |
 | `app/auth.py` | Login, callback, logout, dev-login, issuer-validatie, `LoginRequiredMiddleware` |
-| `app/api.py` | JSON-API: `/api/planning`, `/api/tarificatie/{nieuw/{patient_id}/{hash} \| berekenen \| ingreep/{id}}`, `/api/ingrepen`, `/api/procedures`, `/api/detailformulier/knie-tkp/{id}` (GET en PUT), `POST /api/tarificatie/opslaan`, `PUT /api/tarificatie/ingreep/{id}`, `DELETE /api/ingrepen/{id}` (harde delete; kindrijen en brieven verdwijnen via ON DELETE CASCADE), `GET /api/brief/{id}` (bestaande brief + volledige prompt, roept Gemini niet aan), `POST /api/brief/{id}/genereren`, `PUT /api/brief/{id}` |
+| `app/api.py` | JSON-API: `/api/planning`, `/api/tarificatie/{nieuw/{patient_id}/{hash} \| berekenen \| ingreep/{id}}`, `/api/ingrepen`, `/api/procedures`, `/api/detailformulier/knie-tkp/{id}` (GET en PUT), `POST /api/tarificatie/opslaan`, `PUT /api/tarificatie/ingreep/{id}`, `DELETE /api/ingrepen/{id}` (harde delete; kindrijen en brieven verdwijnen via ON DELETE CASCADE), `GET /api/brieven-overzicht` (50 recentste AI-brieven van de groep met de correcties van de artsen, diff als segmenten), `GET /api/brief/{id}` (bestaande brief + volledige prompt, roept Gemini niet aan), `POST /api/brief/{id}/genereren`, `PUT /api/brief/{id}` |
 | `app/planning.py` | Weekplanning: queries, groepering per dag en zaal |
 | `app/tarificatie.py` | Queries en voorinvulling van de tarificatie (stap 1) |
 | `app/tarificatie_codes.py` | Voorstel RIZIV-codes (hoofdcode, extra, gips, A/H-partner). Bewaart niets |
 | `app/opslag.py` | Opslaan: `voorbereiden()` (controle, rijen uit de database) en `bewaar()` (één transactie). Nieuwe ingreep krijgt `imported = true` (dev-registraties later makkelijk te verwijderen); updates raken `imported` niet aan |
 | `app/procedures.py` | Procedures zoeken (Gemini-embedding + trigram + RIZIV-code) |
-| `app/ingrepen.py` | Historiek met filters. Arts ziet enkel zichzelf; `ADMIN_EMAILS` en actieve assistenten zien alle artsen van de groep |
+| `app/ingrepen.py` | Historiek met filters. Alle artsen van de groep zien elkaars ingrepen (filter op arts optioneel) |
 | `app/brief.py` | AI-brief: prompt als lijst blokken (`bouw_blokken`, `bouw_prompt`), Gemini-aanroep, bewaren in `aibrieven_ingrepen`. Dezelfde blokken gaan naar het model én naar het inspectiescherm |
 | `app/brief_parsers.py` | Zuivere functies die codes uit `ingrepen.details` vertalen naar tekst; elke rij heeft status `ok`/`onvertaald`/`genegeerd` |
+| `app/brieven_overzicht.py` | Overzicht van de recente AI-brieven met de correcties van de artsen (diff via `diff_match_patch`, als segmenten `gelijk`/`toegevoegd`/`verwijderd`; de frontend rendert ze als tekst) |
 | `app/brief_voorbeelden.py` | Stijlbrief, recente brieven en correcties van de arts (SQL, gefilterd op arts en groep, enkel `ingreep_id > 4917`), Contentful-referentiebrieven |
 | `app/brief_instructies.py` | Instructies voor het model en standaardstijlbrief, letterlijk uit Retool |
 | `app/detailformulier.py` | Ingreep + opgeslagen `details` en gecachte keuzelijsten (`thptkp`, `algemene_velden`, `cementen`) |
@@ -55,7 +56,9 @@ Taal: code, commentaar, UI, logs en docs in het **Nederlands**, ook domein-ident
 | `tests/` | pytest; `conftest.py` zet test-env vóór import van `app.config` |
 | `deploy.sh`, `cloudbuild.yaml`, `Dockerfile` | Build en deploy |
 
-Frontend-routes: `/`, `/aanmelden`, `/afgemeld`, `/fout`, `/ingrepen`, `/tarificatie/nieuw/...`, `/tarificatie/ingreep/{id}`, `/detailformulier/knie-tkp/{id}`, `/brief/{id}`. Auth-endpoints: `/auth/login`, `/auth/callback`, `/auth/me`, `/auth/logout`, `/auth/logged-out`, `/auth/dev` (enkel lokaal).
+Navigatie: `MENU` in `frontend/src/Kader.tsx` (losse links en uitklapmenu's, bv. Tabellen > AI-brieven).
+
+Frontend-routes: `/`, `/aanmelden`, `/afgemeld`, `/fout`, `/ingrepen`, `/tarificatie/nieuw/...`, `/tarificatie/ingreep/{id}`, `/detailformulier/knie-tkp/{id}`, `/brief/{id}`, `/brieven-overzicht`. Auth-endpoints: `/auth/login`, `/auth/callback`, `/auth/me`, `/auth/logout`, `/auth/logged-out`, `/auth/dev` (enkel lokaal).
 
 ## Frontend
 
@@ -101,7 +104,7 @@ python -m pytest
 - **Middleware-volgorde** (`main.py`): de laatst toegevoegde draait eerst. `SessionMiddleware` moet als laatste worden toegevoegd. Uitvoering: Session → SecurityHeaders → LoginRequired → routes (frontend-mount laatst).
 - **Issuer-validatie** is eigen code (`is_valid_issuer`): `iss` moet exact `https://login.microsoftonline.com/{tid}/v2.0` zijn én `tid` in `ENTRA_ALLOWED_TENANTS`. Niet vervangen door de Authlib-standaard.
 - **Identiteit** op `tid` + `oid`, niet op e-mail. **`SameSite=lax`** op de sessiecookie is nodig (top-level navigatie terug van Microsoft).
-- **Arts-autorisatie**: `/api/planning`, historiek en detailformulier tonen enkel ingrepen van de eigen arts (admins/assistenten: alle artsen van de groep). Ingrepen van anderen geven 404, zodat het bestaan niet verraden wordt. Behoud dit bij wijzigingen.
+- **Toegang = enkel de `ortho_group` (bewuste beslissing van Kasper, okt 2026)**: alle artsen binnen dezelfde ortho_group mogen elkaars ingrepen, tarificatie, detailformulieren en brieven zien én bewerken (ook verwijderen). Er is **géén** restrictie per arts: bouw er geen (geen "enkel eigen ingrepen", geen 404 voor andermans ingrepen binnen de groep). De enige grens is de groep: `api._groep()` geeft de artsen van de groep terug en geeft 403 aan wie er niet toe hoort (geen arts, geen actieve assistent, geen admin); een ingreep van een arts buiten de groep geeft 404. Dit geldt ook voor nieuwe endpoints. Verfijning per ziekenhuis volgt pas via principe 2.
 - **Datumfilter in SQL** vergelijkt de ISO-tekst (`geplande_procedure->>'date_procedure'`) zodat `idx_patient_date_procedure` bruikbaar blijft. Niet casten in de `WHERE`.
 - **Cache** (`app/cache.py`): `@gecached(seconden)` enkel op referentiedata zonder `ingreep_id`/`patient_id` in de argumenten (Contentful, keuzelijsten, artsenlijst, campussen, assistenten, procedurecatalogus). Gedeeld over gebruikers per serverinstantie; bij een fout krijg je het oude resultaat. **Admins (`ADMIN_EMAILS`) omzeilen de cache** (`api.cache_modus`) en zien wijzigingen meteen; hun resultaten verversen de cache voor iedereen. Resultaten zijn gedeeld: niet wijzigen. Nooit cachen: planning, historiek, ingreepdetails, brieven, eigen brieven/correcties/stijlbrief van de arts. Tests starten met een lege cache (`conftest.py`).
 - **Gerapporteerd** = er bestaat een ingreep voor die patiënt tot 1 dag voor of na de geplande datum. Tijdzone `Europe/Brussels` (`planning.TZ`).
@@ -112,7 +115,7 @@ python -m pytest
 ## Tests
 
 - pytest + FastAPI `TestClient`. Tests raken nooit de echte database (`DATABASE_URL` wijst naar een dode poort) en doen geen netwerkcalls naar Microsoft of Gemini: mocken.
-- Verplicht: issuer-validatie, 401 zonder sessie op `/api/*`, arts-autorisatie, en zodra van toepassing isolatie tussen ziekenhuizen, anonimisering vóór AI-calls, Transfile golden files.
+- Verplicht: issuer-validatie, 401 zonder sessie op `/api/*`, groepstoegang (403 buiten de groep, 404 voor ingrepen van een andere groep), en zodra van toepassing isolatie tussen ziekenhuizen, anonimisering vóór AI-calls, Transfile golden files.
 - Frontend heeft geen testrunner: gebruik `npm run build`.
 - Draai de tests tot ze slagen voordat je een taak afrondt.
 

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { ApiFout, haalBestaandeTarificatie, haalNieuweTarificatie } from "./api";
 import { Afgemeld, Aanmelden, Fout } from "./Aanmelding";
 import { BriefPagina } from "./Brief";
+import { BrievenOverzicht } from "./BrievenOverzicht";
 import { Ingrepen } from "./Ingrepen";
 import { KnieTkpPagina } from "./KnieTkpFormulier";
 import { Kader } from "./Kader";
@@ -28,12 +29,24 @@ export default function App() {
   const pad = window.location.pathname;
   if (pad === "/") return <Planning />;
   if (pad === "/ingrepen") return <Ingrepen />;
+  if (pad === "/patienten") return <ZoekPatiënt />;
+  if (pad === "/brieven-overzicht") return <BrievenOverzicht />;
   if (pad === "/aanmelden") return <Aanmelden />;
   if (pad === "/afgemeld") return <Afgemeld />;
   if (pad === "/fout") return <Fout />;
   if (/^\/detailformulier\/knie-tkp\/\d{1,10}\/?$/.test(pad)) return <KnieTkpPagina id={Number(pad.split("/")[3])} />;
   if (/^\/brief\/\d{1,10}\/?$/.test(pad)) return <BriefPagina id={Number(pad.split("/")[2])} />;
   return <Tarificatie />;
+}
+
+// Tijdelijk: de menu-ingang staat er al, de pagina zelf volgt.
+function ZoekPatiënt() {
+  return (
+    <Kader>
+      <h1 className="text-2xl font-semibold tracking-tight text-primary">Zoek patiënt</h1>
+      <p className="mt-2 text-sm text-muted">Deze pagina is nog in opbouw. Ingrepen van een patiënt vind je ondertussen via Ingrepen, met het filter op patiënt-id.</p>
+    </Kader>
+  );
 }
 
 function Tarificatie() {

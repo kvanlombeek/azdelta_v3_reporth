@@ -159,7 +159,6 @@ export type IngrepenAntwoord = {
   totaal: number;
   pagina: number;
   per_pagina: number;
-  mag_alle_artsen: boolean;
   artsen: { email: string; naam: string }[];
   regios: string[];
   ingrepen: HistorischeIngreep[];
@@ -189,3 +188,22 @@ export type BriefAntwoord = {
   kan_genereren: boolean;
   bestaande_brief: { tekst: string; origineel: string | null; datum: string } | null;
 };
+
+export type DiffSegment = { soort: "gelijk" | "toegevoegd" | "verwijderd"; tekst: string };
+export type OverzichtBrief = {
+  ingreep_id: number;
+  patient_id: string | null;
+  procedure_key: string | null;
+  procedure_naam: string | null;
+  domein: string | null;
+  arts_email: string | null;
+  arts: string | null;
+  datum: string | null;
+  user: string | null;
+  type_ai_brief: string | null;
+  detailformulier: string | null;
+  bewaarde_brief: string;
+  diff: DiffSegment[];
+  aantal_correcties: number;
+};
+export type BrievenOverzichtAntwoord = { artsen: { email: string; naam: string }[]; domeinen: string[]; brieven: OverzichtBrief[] };

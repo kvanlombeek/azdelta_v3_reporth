@@ -1,4 +1,4 @@
-import type { BerekenVerzoek, BriefAntwoord, OpslagVerzoek, Catalogus, IngrepenAntwoord, KnieTkpAntwoord, PlanningAntwoord, ProcedureAntwoord, TarificatieAntwoord, Voorstel } from "./types";
+import type { BerekenVerzoek, BrievenOverzichtAntwoord, BriefAntwoord, OpslagVerzoek, Catalogus, IngrepenAntwoord, KnieTkpAntwoord, PlanningAntwoord, ProcedureAntwoord, TarificatieAntwoord, Voorstel } from "./types";
 
 export class ApiFout extends Error {
   constructor(public status: number, message: string) {
@@ -76,3 +76,6 @@ export const genereerBrief = (ingreepId: number) =>
 
 export const bewaarBrief = (ingreepId: number, tekst: string, origineel: string | null) =>
   haal<{ ingreep_id: number }>(`/api/brief/${ingreepId}`, undefined, { tekst, origineel }, "PUT");
+
+export const haalBrievenOverzicht = (filters: Record<string, string>, signal: AbortSignal) =>
+  haal<BrievenOverzichtAntwoord>(`/api/brieven-overzicht?${new URLSearchParams(Object.entries(filters).filter(([, w]) => w))}`, signal);
