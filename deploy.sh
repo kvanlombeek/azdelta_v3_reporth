@@ -25,6 +25,8 @@ ENTRA_CLIENT_ID=d9a501a1-7c73-4c19-98dc-2a9b6d35f3c3
 ENTRA_AUTHORITY=de5dcc4b-b4d4-4eca-8851-2cb8bdd62c7b  # Reporth-tenant (gasten); terug naar "organizations" na admin consent van ziekenhuizen
 ENTRA_ALLOWED_TENANTS=de5dcc4b-b4d4-4eca-8851-2cb8bdd62c7b,0d2411fc-02b6-455e-86db-122a475d9273
 ENTRA_ALLOWED_EMAILS=
+# Admins: zien alle artsen van de groep in de historiek en omzeilen de cache. Komma-gescheiden (kleine letters).
+ADMIN_EMAILS=paul.gunst@azdelta.be
 
 IMAGE="${REGION}-docker.pkg.dev/${PROJECT_ID}/${REPO}/${SERVICE}:$(date +%Y%m%d-%H%M%S)"
 
@@ -89,7 +91,7 @@ gcloud run deploy "${SERVICE}" \
   --memory 512Mi \
   --min-instances 0 \
   --max-instances 2 \
-  --set-env-vars "^;^ENTRA_CLIENT_ID=${ENTRA_CLIENT_ID};ENTRA_AUTHORITY=${ENTRA_AUTHORITY};ENTRA_REDIRECT_URI=${BASE_URL}/auth/callback;ENTRA_POST_LOGOUT_URI=${BASE_URL}/auth/logged-out;ENTRA_ALLOWED_TENANTS=${ENTRA_ALLOWED_TENANTS};ENTRA_ALLOWED_EMAILS=${ENTRA_ALLOWED_EMAILS};SESSION_HTTPS_ONLY=true" \
+  --set-env-vars "^;^ENTRA_CLIENT_ID=${ENTRA_CLIENT_ID};ENTRA_AUTHORITY=${ENTRA_AUTHORITY};ENTRA_REDIRECT_URI=${BASE_URL}/auth/callback;ENTRA_POST_LOGOUT_URI=${BASE_URL}/auth/logged-out;ENTRA_ALLOWED_TENANTS=${ENTRA_ALLOWED_TENANTS};ENTRA_ALLOWED_EMAILS=${ENTRA_ALLOWED_EMAILS};ADMIN_EMAILS=${ADMIN_EMAILS};SESSION_HTTPS_ONLY=true" \
   --set-secrets "ENTRA_CLIENT_SECRET=${SECRET_CLIENT}:latest,SESSION_SECRET=${SECRET_SESSION}:latest,DATABASE_URL=${SECRET_DB}:latest"
 
 echo "==> Service-URL"
