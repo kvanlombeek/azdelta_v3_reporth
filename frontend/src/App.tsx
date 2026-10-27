@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { ApiFout, haalBestaandeTarificatie, haalNieuweTarificatie } from "./api";
 import { Afgemeld, Aanmelden, Fout } from "./Aanmelding";
+import { BriefPagina } from "./Brief";
 import { Ingrepen } from "./Ingrepen";
 import { KnieTkpPagina } from "./KnieTkpFormulier";
 import { Kader } from "./Kader";
@@ -31,6 +32,7 @@ export default function App() {
   if (pad === "/afgemeld") return <Afgemeld />;
   if (pad === "/fout") return <Fout />;
   if (/^\/detailformulier\/knie-tkp\/\d{1,10}\/?$/.test(pad)) return <KnieTkpPagina id={Number(pad.split("/")[3])} />;
+  if (/^\/brief\/\d{1,10}\/?$/.test(pad)) return <BriefPagina id={Number(pad.split("/")[2])} />;
   return <Tarificatie />;
 }
 

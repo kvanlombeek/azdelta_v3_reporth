@@ -12,7 +12,7 @@ RIJ = {
     "ingreep_id": 7, "date_procedure": date(2026, 10, 1), "patient_id": "P1", "arts_email": "andere@azdelta.be",
     "domein": "Knie", "lateraliteit": "Links", "campus_naam": "Roeselare", "ambulant_gehospitaliseerd": "Ambulant",
     "detailformulier": "", "hoofd_key": "H1", "hoofd_naam": "Hoofdnaam", "geslacht": "man", "geboortedatum": date(1970, 10, 2),
-    "totaal": 120,
+    "heeft_brief": True, "totaal": 120,
 }
 
 
@@ -98,6 +98,7 @@ def test_antwoord_vorm_en_terugval_op_hoofdprocedure(monkeypatch):
     assert i["leeftijd"] == 55 and i["arts"] == "dr. Andere" and "geboortedatum" not in i
     assert i["procedures"] == [{"procedure_key": "H1", "naam": "Hoofdnaam", "zijden": [], "stralen": []}]  # geen kindrijen
     assert i["detailformulier"] is None
+    assert i["heeft_brief"] is True
 
 
 def test_zonder_database_503(monkeypatch):

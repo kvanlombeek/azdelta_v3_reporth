@@ -8,7 +8,7 @@ from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
-from app import detailformulier, ingrepen, opslag, planning, procedures, tarificatie, tarificatie_codes
+from app import brief, detailformulier, ingrepen, opslag, planning, procedures, tarificatie, tarificatie_codes
 from app.auth import log
 from app.config import ORTHO_GROUP
 
@@ -436,6 +436,82 @@ async def detailformulier_knie_tkp_opslaan(ingreep_id: int, verzoek: KnieTkpOpsl
     except Exception as exc:
         log.warning("detailformulier niet opgeslagen fout=%s", type(exc).__name__)
         return JSONResponse({"detail": "Opslaan is mislukt. Er is niets bewaard."}, status_code=503)
+    return {"ingreep_id": ingreep_id}
+
+
+async def _brief_ingreep(ingreep_id: int, request: Request) -> tuple[dict, dict[str, str]]:
+    """De ingreep voor de brief, of 404 (onbekend of van een andere arts)."""
+    if not 0 < ingreep_id < 2**31:
+        raise HTTPException(404)
+    _, namen, emails = await _toegang(request)
+    ingreep = await brief.ingreep(ingreep_id)
+    if ingreep is None or (ingreep["arts_email"] or "").lower() not in emails:
+        raise HTTPException(404)
+    return ingreep, namen
+
+
+def _ingreep_kop(ingreep: dict, namen: dict[str, str]) -> dict:
+    return {
+        "ingreep_id": ingreep["ingreep_id"], "patient_id": ingreep["patient_id"], "datum": ingreep["date_procedure"].isoformat(),
+        "arts": namen.get((ingreep["arts_email"] or "").lower()), "domein": ingreep["domein"], "detailformulier": ingreep["detailformulier"],
+    }
+
+
+@router.get("/brief/{ingreep_id}")
+async def brief_voorbereiden(ingreep_id: int, request: Request):
+    """De bestaande brief (indien er een is) en alles wat het AI-model zou krijgen, om te inspecteren. Roept Gemini niet aan."""
+    try:
+        ingreep, namen = await _brief_ingreep(ingreep_id, request)
+        voorbereid = await brief.voorbereiden(ingreep)
+    except HTTPException:
+        raise
+    except Exception as exc:
+        log.warning("brief niet voorbereid fout=%s", type(exc).__name__)
+        return JSONResponse({"detail": "De database is even niet bereikbaar."}, status_code=503)
+    return {"ingreep": _ingreep_kop(ingreep, namen), **voorbereid}
+
+
+@router.post("/brief/{ingreep_id}/genereren")
+async def brief_genereren(ingreep_id: int, request: Request):
+    """Laat het AI-model een brief schrijven. De prompt wordt hier opnieuw opgebouwd (nooit van de client overgenomen) en
+    teruggegeven, zodat te zien is wat er verstuurd werd. De brief wordt pas bewaard met PUT."""
+    try:
+        ingreep, _ = await _brief_ingreep(ingreep_id, request)
+        voorbereid = await brief.voorbereiden(ingreep)
+        if not voorbereid["kan_genereren"]:
+            return JSONResponse({"detail": " ".join(voorbereid["waarschuwingen"])}, status_code=503)
+        tekst = await brief.genereer(voorbereid["prompt"])
+    except HTTPException:
+        raise
+    except brief.BriefFout as fout:
+        log.warning("brief niet gegenereerd")
+        return JSONResponse({"detail": str(fout)}, status_code=503)
+    except Exception as exc:
+        log.warning("brief niet gegenereerd fout=%s", type(exc).__name__)
+        return JSONResponse({"detail": "De brief kon niet worden gemaakt. Probeer het zo meteen opnieuw."}, status_code=503)
+    log.info("brief gegenereerd tekens=%d", len(tekst))
+    return {"brief": tekst, "prompt": voorbereid["prompt"]}
+
+
+class BriefOpslaan(BaseModel):
+    tekst: str = Field(min_length=1, max_length=brief.MAX_BRIEF)
+    origineel: str | None = Field(None, max_length=brief.MAX_BRIEF)  # de AI-tekst bij een nieuw gegenereerde brief
+
+
+@router.put("/brief/{ingreep_id}")
+async def brief_opslaan(ingreep_id: int, verzoek: BriefOpslaan, request: Request):
+    """Bewaart de brief (zoals de arts hem nalas). Met `origineel` wordt ook de AI-versie bewaard, anders blijft die ongewijzigd."""
+    try:
+        ingreep, _ = await _brief_ingreep(ingreep_id, request)
+        await brief.bewaar(ingreep, verzoek.tekst, verzoek.origineel)
+    except HTTPException:
+        raise
+    except brief.BriefFout as fout:
+        raise HTTPException(422, str(fout))
+    except Exception as exc:
+        log.warning("brief niet opgeslagen fout=%s", type(exc).__name__)
+        return JSONResponse({"detail": "Opslaan is mislukt. Er is niets bewaard."}, status_code=503)
+    log.info("brief opgeslagen")
     return {"ingreep_id": ingreep_id}
 
 

@@ -80,14 +80,15 @@ export function Tarificatie({ gekozen, verblijf, regio, kop, opgeslagen, onOpsla
     }
   };
 
-  // Na het opslaan naar het detailformulier als een gekozen procedure er een heeft (enkel knie-TKP bestaat al), anders naar de historiek.
+  // Na het opslaan: naar het detailformulier (enkel knie-TKP bestaat al), zonder detailformulier rechtstreeks naar de brief.
+  // Een procedure met een nog niet gebouwd detailformulier gaat naar de historiek: een brief zou die gegevens missen.
   const bewaar = () => {
     setBezig(true);
     setOpslagFout(null);
     onOpslaan(rijen)
       .then((id) => {
-        const knie = gekozen.some((g) => catalogus.procedures.find((p) => p.procedure_key === g.procedure.procedure_key)?.detail_formulier === "_3KnieTKP");
-        window.location.assign(knie ? `/detailformulier/knie-tkp/${id}` : "/ingrepen");
+        const formulieren = gekozen.map((g) => catalogus.procedures.find((p) => p.procedure_key === g.procedure.procedure_key)?.detail_formulier).filter(Boolean);
+        window.location.assign(formulieren.includes("_3KnieTKP") ? `/detailformulier/knie-tkp/${id}` : formulieren.length ? "/ingrepen" : `/brief/${id}`);
       })
       .catch((e: unknown) => {
         console.warn(e);

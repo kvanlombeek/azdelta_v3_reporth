@@ -152,6 +152,7 @@ export type HistorischeIngreep = {
   campus: string | null;
   verblijf: string | null;
   detailformulier: string | null;
+  heeft_brief: boolean; // er is een brief bewaard
   procedures: IngreepProcedure[];
 };
 export type IngrepenAntwoord = {
@@ -173,4 +174,18 @@ export type KnieTkpAntwoord = {
   velden: Record<string, { label: string | null; verplicht: string | null; opties: Keuze[] }>;
   algemeen: Record<string, Keuze[]>;
   cementen: Record<string, Keuze[]>;
+};
+
+// AI-brief: wat het model krijgt (blokken van de prompt) en de bestaande brief.
+export type BriefRij = { veld: string; label: string; ruw: string; ai: string; status: "ok" | "onvertaald" | "genegeerd" };
+export type BriefItem = { ingreep_id?: number; datum?: string | null; titel?: string | null; reden?: string; tekst?: string; vervangen?: string; door?: string };
+export type BriefBlok = { sleutel: string; titel: string; tag: string; tekst: string; rijen?: BriefRij[]; items?: BriefItem[]; info?: string };
+export type BriefAntwoord = {
+  ingreep: { ingreep_id: number; patient_id: string; datum: string; arts: string | null; domein: string | null; detailformulier: string | null };
+  blokken: BriefBlok[];
+  prompt: string;
+  tekens: number;
+  waarschuwingen: string[];
+  kan_genereren: boolean;
+  bestaande_brief: { tekst: string; origineel: string | null; datum: string } | null;
 };

@@ -86,7 +86,7 @@ function KnieTkpFormulier({ data }: { data: KnieTkpAntwoord }) {
     setBezig(true);
     setOpslagFout(null);
     bewaarKnieTkp(data.ingreep.ingreep_id, naarDetails(waarden, status))
-      .then(() => window.location.assign("/ingrepen"))
+      .then(() => window.location.assign(`/brief/${data.ingreep.ingreep_id}`))
       .catch((e: unknown) => {
         setOpslagFout(e instanceof Error ? e.message : "Opslaan is mislukt.");
         setBezig(false);

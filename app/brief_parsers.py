@@ -1,0 +1,247 @@
+"""Vertaalt de opgeslagen gegevens van een ingreep naar tekst die het AI-model begrijpt.
+
+In `ingrepen.details` staan codes (`_3KnieTKP_CD_IMPLANT: '466873001'`); het model heeft er niets aan. Elke functie hier is zuiver
+(geen database): de gegevens en keuzelijsten komen als argument binnen. Het resultaat is een lijst rijen die zowel de tekst voor het
+model als de ruwe bron voor het inspectiescherm bevat:
+
+    {"veld", "label", "ruw", "ai", "status"}   status: ok | onvertaald | genegeerd
+
+- `onvertaald`: de tekst voor het model bevat nog een code of technische naam (de vertaling ontbreekt).
+- `genegeerd`: het veld heeft een waarde maar wordt niet naar het model gestuurd.
+"""
+
+import json
+import re
+from datetime import date, datetime
+
+from app.tarificatie import ZIJDE_VAN_SNOMED
+
+OK, ONVERTAALD, GENEGEERD = "ok", "onvertaald", "genegeerd"
+
+# Het keuzeveld "Andere": de vrije tekst staat in het veld met `_OTH` erachter.
+ANDERE = "74964007"
+
+# Detailformulieren die vertaald kunnen worden: formulier -> (voorvoegsel van de sleutels in `details`, tag in de prompt).
+DETAILFORMULIEREN = {"_3KnieTKP": ("_3KnieTKP_", "knie_tkp_details")}
+
+# Velden die niet in `curated_form_fields.thptkp` staan maar wel in het knie-TKP-formulier (zelfde labels als het formulier).
+EXTRA_LABELS = {
+    "TX_DIAGS_OTH": "Andere diagnose", "TX_KNEE_TKP_NAME_OTH": "Andere prothese", "EXTRA_INFO_DIAGNOSE": "Extra informatie diagnose",
+    "TX_ExtraInfo": "Extra informatie", "TX_OPDETAILS_OTH": "Extra details operatie", "TX_TPE_ROBOT_OTH": "Ander type robot",
+    "TX_FEMO_SIZE_OTH": "Andere maat femoraal", "TX_TIB_SIZE_OTH": "Andere maat tibiaal", "TX_PTR_SIZE_OTH": "Andere maat patellair",
+}
+
+# Patiënt: enkel deze kolommen, in deze volgorde. BMI alleen waar het voor de ingreep telt.
+PATIENT_VELDEN = ("date_of_birth", "gewicht", "lengte", "postcode", "bmi", "geslacht", "asa_klasse")
+BMI_DOMEINEN = {"Knie", "Rug", "Heup"}
+
+# Ingreep: alles behalve deze kolommen (interne ID's, e-mail, technische velden).
+INGREEP_NIET = {
+    "cd_ltrlty", "campus_code", "date_entry", "patient_id", "procedure_id", "ingreep_id", "opname_id", "cd_comorb", "procedures",
+    "details", "arts_email", "imported", "user_retool", "tarificatie", "arts_riziv_nummer", "assistent_interne_nummer",
+    "tmp_uuid", "detailformulier", "procedure_key",
+}
+
+
+def rij(veld: str, label: str, ruw, ai: str, status: str = OK) -> dict:
+    return {"veld": veld, "label": label, "ruw": tekst(ruw), "ai": ai, "status": status}
+
+
+def tekst(waarde) -> str:
+    """Een waarde als tekst: lijsten komma-gescheiden, objecten als JSON, True/False als ja/nee."""
+    if waarde is None:
+        return ""
+    if isinstance(waarde, bool):
+        return "ja" if waarde else "nee"
+    if isinstance(waarde, (list, tuple)):
+        return ", ".join(tekst(w) for w in waarde)
+    if isinstance(waarde, (dict, set)):
+        return json.dumps(waarde, ensure_ascii=False, default=str)
+    if isinstance(waarde, datetime):
+        return waarde.date().isoformat()  # YYYY-MM-DD; het tijdstip doet er niet toe
+    if isinstance(waarde, date):
+        return waarde.isoformat()
+    return str(waarde).strip()
+
+
+def leeg(waarde) -> bool:
+    """Niets ingevuld: ontbrekend, leeg, enkel spaties, of een lijst zonder ingevulde waarden (`['']`)."""
+    if isinstance(waarde, (list, tuple)):
+        return all(leeg(w) for w in waarde)
+    return waarde is None or waarde is False or waarde == {} or (isinstance(waarde, str) and not waarde.strip())
+
+
+def regels(rijen: list[dict]) -> str:
+    """De tekst voor het model: één regel `label: waarde` per rij die gestuurd wordt."""
+    return "\n".join(f"{r['label']}: {r['ai']}" for r in rijen if r["status"] != GENEGEERD and r["ai"] != "")
+
+
+# --- Patiënt en ingreep ---
+
+
+def patient_rijen(patient: dict | None, domein: str | None, datum: date | None) -> list[dict]:
+    if not patient:
+        return []
+    rijen = []
+    for veld in PATIENT_VELDEN:
+        waarde = patient.get(veld)
+        if leeg(waarde) or (veld == "bmi" and domein not in BMI_DOMEINEN):
+            continue
+        rijen.append(rij(veld, veld, waarde, tekst(waarde)))
+    geboorte = patient.get("date_of_birth")
+    if geboorte and datum:
+        geboorte = geboorte.date() if hasattr(geboorte, "date") else geboorte
+        jaren = datum.year - geboorte.year - ((datum.month, datum.day) < (geboorte.month, geboorte.day))
+        rijen.append(rij("leeftijd", "leeftijd", jaren, str(jaren)))
+    return rijen
+
+
+def ingreep_rijen(ingreep: dict) -> list[dict]:
+    rijen = []
+    for veld, waarde in ingreep.items():
+        if veld in INGREEP_NIET or leeg(waarde):
+            continue
+        # Een aantal ja/nee-kolommen zijn tekst ('false', 'Nee'): "nee" is geen informatie voor het model.
+        if str(waarde).strip().lower() in ("false", "nee"):
+            continue
+        ai = "ja" if str(waarde).strip().lower() == "true" else tekst(waarde)
+        rijen.append(rij(veld, veld, waarde, ai))
+    return rijen
+
+
+def procedure_rijen(procedures: list[dict]) -> list[dict]:
+    """`1. naam - omschrijving | Snomed: code | Links | Stralen: straal3`, zoals in Retool."""
+    uit = []
+    for n, p in enumerate(procedures, 1):
+        delen = [f"{n}. {p['procedure_name'] or 'Onbekende procedure'}"]
+        if p.get("description_snomed"):
+            delen[0] += f" - {p['description_snomed']}"
+        if p.get("snomed_code_main"):
+            delen.append(f"Snomed: {p['snomed_code_main']}")
+        zijden = ZIJDE_VAN_SNOMED.get(p.get("lateraliteit") or "", [])
+        delen += [z for z in zijden if z != "Geen"]
+        if p.get("stralen"):
+            delen.append(f"Stralen: {p['stralen']}")
+        uit.append(rij(p["procedure_key"], f"procedure {n}", p["procedure_key"], " | ".join(delen)))
+    return uit
+
+
+def tarificatie_rijen(tarieven: list[dict]) -> list[dict]:
+    uit = []
+    for n, t in enumerate(tarieven, 1):
+        zijde = t.get("lateraliteit") or ""
+        zijde = " en ".join(ZIJDE_VAN_SNOMED[zijde]) if zijde in ZIJDE_VAN_SNOMED else zijde
+        delen = [t["nomenclatuur"], t.get("n_waarde"), t.get("label_short_nl"), zijde, t.get("straal")]
+        uit.append(rij(t["nomenclatuur"], f"tarificatie {n}", t["nomenclatuur"], f"{n}. " + " ".join(str(d) for d in delen if d)))
+    return uit
+
+
+def ingreep_tekst(rijen: list[dict], procedures: list[dict], tarieven: list[dict]) -> str:
+    """Ingreepvelden, dan `Procedures:` en `Tarificaties:` als genummerde lijsten."""
+    uit = regels(rijen) + "\n\nProcedures:\n"
+    uit += "\n".join(p["ai"] for p in procedures) if procedures else "Geen procedures gevonden."
+    if tarieven:
+        uit += "\n\nTarificaties:\n" + "\n".join(t["ai"] for t in tarieven)
+    return uit
+
+
+# --- Vertaling van codes ---
+
+
+def opties_map(opties: list[dict]) -> dict[str, str]:
+    """[{label, waarde}] -> {waarde: label}; de eerste vermelding wint."""
+    uit: dict[str, str] = {}
+    for o in opties:
+        if o.get("waarde") not in (None, "") and o.get("label") is not None:
+            uit.setdefault(str(o["waarde"]), str(o["label"]).strip())
+    return uit
+
+
+def vertaal(waarde, opties: dict[str, str], andere: str = "") -> tuple[str, bool]:
+    """(tekst voor het model, alles vertaald?). Zonder keuzelijst (`opties` leeg) is het vrije tekst: ongewijzigd en in orde."""
+    delen = waarde if isinstance(waarde, list) else [waarde]
+    if not opties:
+        return tekst(delen), True
+    uit, volledig = [], True
+    for d in delen:
+        d = tekst(d)
+        if d == ANDERE and andere:
+            uit.append(andere)
+        elif d in opties:
+            uit.append(opties[d])
+        else:
+            uit.append(d)
+            volledig = False
+    return ", ".join(uit), volledig
+
+
+def schoon_label(label: str | None) -> str:
+    """`3.2 | Toegangsweg` -> `Toegangsweg`."""
+    return re.sub(r"\s+", " ", re.sub(r"^\d+(\.\d+)*", "", (label or "").replace("|", " "))).strip(" .")
+
+
+def algemene_velden(rijen: list[dict]) -> dict[str, dict]:
+    """curated_form_fields.algemene_velden -> {veldnaam: {label, opties: {waarde: label}}}."""
+    uit: dict[str, dict] = {}
+    for r in rijen:
+        if not r["fieldname"]:
+            continue
+        veld = uit.setdefault(r["fieldname"], {"label": r["fieldlabel"], "opties": {}})
+        if r["optionvalue"] not in (None, "") and r["optionlabel"] is not None:
+            veld["opties"].setdefault(str(r["optionvalue"]), str(r["optionlabel"]).strip())
+    return uit
+
+
+def _algemene_rij(sleutel: str, naam: str, waarde, details: dict, velden: dict[str, dict], vrije_tekst: dict[str, str]) -> dict:
+    if naam in vrije_tekst:
+        return rij(sleutel, vrije_tekst[naam], waarde, tekst(waarde))
+    veld = velden.get(naam)
+    if veld is None:
+        return rij(sleutel, naam, waarde, "", GENEGEERD)  # veld uit een ander domein: onbekend in de lijst
+    ai, volledig = vertaal(waarde, veld["opties"], tekst(details.get(sleutel + "_OTH")))
+    return rij(sleutel, veld["label"] or naam, waarde, ai, OK if volledig else ONVERTAALD)
+
+
+def algemene_rijen(details: dict, velden: dict[str, dict], *, postop: bool) -> list[dict]:
+    """De `CA_*`-velden (anesthesie, incisie, postoperatieve instructies…): de peroperatieve of de postoperatieve (`CA_POSTOP*`).
+
+    De sleutel in `details` heeft een voorvoegsel per formulier (`_3KnieTKP_CA_ANESTESIE`); de veldnaam begint bij `CA_`.
+    """
+    vrije_tekst = {"CA_POSTOP_INSTRUCTIES_GP_OTH": "Extra postop informatie"} if postop else {"CA_PROCEDURE_DETAILS": "Extra details"}
+    uit = []
+    for sleutel, waarde in details.items():
+        if leeg(waarde) or "CA_" not in sleutel or ("CA_POSTOP" in sleutel) != postop:
+            continue
+        naam = re.sub(r"2$", "", sleutel[sleutel.find("CA_"):])
+        r = _algemene_rij(sleutel, naam, waarde, details, velden, vrije_tekst)
+        if r["status"] == GENEGEERD and naam.endswith("_OTH"):
+            continue  # de vrije tekst bij "Andere" zit al in het hoofdveld
+        uit.append(r)
+    return uit
+
+
+def detail_rijen(formulier: str | None, details: dict, velden: dict[str, dict], cementen: dict[str, list[dict]]) -> list[dict]:
+    """Het detailformulier (`_3KnieTKP`): `velden` = {technische naam: {label, opties}} uit thptkp, `cementen` = {lijst: [{label, waarde}]}."""
+    if formulier not in DETAILFORMULIEREN:
+        return []
+    voorvoegsel = DETAILFORMULIEREN[formulier][0]
+    uit = []
+    for sleutel, waarde in details.items():
+        if not sleutel.startswith(voorvoegsel) or leeg(waarde):
+            continue
+        naam = sleutel[len(voorvoegsel):]
+        if naam.startswith("CA_"):
+            continue  # anesthesie e.d.: staan bij de algemene velden
+        veld = velden.get(naam)
+        opties = opties_map(veld["opties"]) if veld else {}
+        if naam.endswith("_CEM_NO_AB"):
+            opties = opties_map(cementen.get("CEMENT_NAME_83", [])) or opties
+        elif naam.endswith("_CEM_AB"):
+            opties = opties_map(cementen.get("CEMENT_NAME_81", [])) or opties
+        label = schoon_label(veld["label"]) if veld and veld.get("label") else EXTRA_LABELS.get(naam)
+        ai, volledig = vertaal(waarde, opties)
+        if label is None:  # onbekend veld: het model krijgt de technische naam
+            uit.append(rij(naam, naam, waarde, ai, ONVERTAALD))
+        else:
+            uit.append(rij(naam, label, waarde, ai, OK if volledig else ONVERTAALD))
+    return uit

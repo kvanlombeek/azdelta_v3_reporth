@@ -36,6 +36,8 @@ INGREPEN_SQL = """
 SELECT g.ingreep_id, g.date_procedure, g.patient_id, g.arts_email, g.domein, g.lateraliteit, g.campus_naam,
        g.ambulant_gehospitaliseerd, g.detailformulier, g.procedure_key AS hoofd_key,
        h.procedure_name AS hoofd_naam, p.geslacht, p.date_of_birth::date AS geboortedatum,
+       EXISTS (SELECT 1 FROM procedures_production.aibrieven_ingrepen b
+               WHERE b.ingreep_id = g.ingreep_id AND btrim(b.aibrief) <> '') AS heeft_brief,
        count(*) OVER () AS totaal
 FROM procedures_production.ingrepen g
 LEFT JOIN procedures_production.patient p ON p.patient_id = g.patient_id
@@ -136,5 +138,6 @@ def ingreep_json(r: dict, procs: dict[int, list[dict]], arts_namen: dict[str, st
         "campus": r["campus_naam"],
         "verblijf": r["ambulant_gehospitaliseerd"],
         "detailformulier": r["detailformulier"] or None,
+        "heeft_brief": r["heeft_brief"],
         "procedures": lijst,
     }

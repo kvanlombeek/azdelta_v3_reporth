@@ -17,6 +17,10 @@ TENANT_NAMES = {
 # Voorlopig vast. Later per gebruiker (in Retool: current_user.metadata.ortho_group).
 ORTHO_GROUP = "AZDelta"
 
+# Contentful: de hoofdarts beheert daar de medische voorbeeldbrieven (content type `voorbeeldBrief`). Geen geheimen.
+CONTENTFUL_SPACE_ID = "xzjr827esr4k"
+CONTENTFUL_ENVIRONMENT = "master"
+
 REQUIRED = [
     "ENTRA_CLIENT_ID",
     "ENTRA_CLIENT_SECRET",
@@ -47,6 +51,8 @@ class Settings:
     session_https_only: bool
     database_url: str
     gemini_api_key: str  # optioneel: zonder sleutel werkt het zoeken enkel op tekst en code (geen betekenis)
+    gemini_brief_model: str  # model dat de brieven schrijft
+    contentful_token: str  # Content Delivery API (enkel lezen); zonder token geen voorbeeldbrieven en dus geen brieven
     frontend_url: str  # waar de gebruiker na het inloggen landt; productie: '/' (zelfde domein)
     dev_login_email: str  # enkel lokaal; leeg = dev-login uit
 
@@ -84,6 +90,8 @@ def load_settings() -> Settings:
         session_https_only=session_https_only,
         database_url=os.environ["DATABASE_URL"].strip(),
         gemini_api_key=os.getenv("GEMINI_API_KEY", "").strip(),
+        gemini_brief_model=os.getenv("GEMINI_BRIEF_MODEL", "gemini-3-flash-preview").strip(),
+        contentful_token=os.getenv("CONTENTFUL_ACCESS_TOKEN", "").strip(),
         frontend_url=os.getenv("FRONTEND_URL", "/").strip() or "/",
         dev_login_email=dev_login_email,
     )

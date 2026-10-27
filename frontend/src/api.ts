@@ -1,4 +1,4 @@
-import type { BerekenVerzoek, OpslagVerzoek, Catalogus, IngrepenAntwoord, KnieTkpAntwoord, PlanningAntwoord, ProcedureAntwoord, TarificatieAntwoord, Voorstel } from "./types";
+import type { BerekenVerzoek, BriefAntwoord, OpslagVerzoek, Catalogus, IngrepenAntwoord, KnieTkpAntwoord, PlanningAntwoord, ProcedureAntwoord, TarificatieAntwoord, Voorstel } from "./types";
 
 export class ApiFout extends Error {
   constructor(public status: number, message: string) {
@@ -67,3 +67,12 @@ export const bewaarKnieTkp = (ingreepId: number, details: Record<string, string 
   haal<{ ingreep_id: number }>(`/api/detailformulier/knie-tkp/${ingreepId}`, undefined, { details }, "PUT");
 
 export const verwijderIngreep = (ingreepId: number) => haal<{ ingreep_id: number }>(`/api/ingrepen/${ingreepId}`, undefined, undefined, "DELETE");
+
+// Brief: GET geeft de bestaande brief en de volledige prompt (zonder het model aan te roepen); POST laat het model schrijven; PUT bewaart.
+export const haalBrief = (ingreepId: number) => haal<BriefAntwoord>(`/api/brief/${ingreepId}`);
+
+export const genereerBrief = (ingreepId: number) =>
+  haal<{ brief: string; prompt: string }>(`/api/brief/${ingreepId}/genereren`, undefined, {}, "POST");
+
+export const bewaarBrief = (ingreepId: number, tekst: string, origineel: string | null) =>
+  haal<{ ingreep_id: number }>(`/api/brief/${ingreepId}`, undefined, { tekst, origineel }, "PUT");
