@@ -1,0 +1,21 @@
+// Kleine inline iconen voor knoppen (geen externe bibliotheek); ze nemen de tekstkleur over.
+const basis = { width: 18, height: 18, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true } as const;
+
+export const IcoonOpslaan = () => (
+  <svg {...basis}><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z" /><path d="M17 21v-8H7v8M7 3v5h8" /></svg>
+);
+
+export const IcoonVolgende = () => (
+  <svg {...basis}><path d="M5 12h14M13 6l6 6-6 6" /></svg>
+);
+
+export const KNOP_ACCENT =
+  "inline-flex items-center gap-2 rounded-lg bg-accent px-5 py-2.5 text-sm font-semibold text-accent-ink hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:brightness-100 focus:outline-none focus-visible:ring-4 focus-visible:ring-primary/30";
+
+// Sectiestatus: groen vinkje als de sectie in orde is, anders een lege cirkel (zoals de kaarten in de tarificatie).
+export const Vinkje = ({ ok, klein }: { ok: boolean; klein?: boolean }) => (
+  <span role="img" aria-label={ok ? "In orde" : "Onvolledig"}
+    className={`inline-flex flex-none items-center justify-center rounded-full align-middle ${klein ? "h-4 w-4 text-[10px]" : "h-6 w-6 text-sm"} ${ok ? "bg-accent text-accent-ink" : "ring-2 ring-inset ring-line"}`}>
+    {ok && "✓"}
+  </span>
+);

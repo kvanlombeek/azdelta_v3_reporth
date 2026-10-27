@@ -3,6 +3,7 @@ import { berekenTarificatie } from "./api";
 import { useCatalogus } from "./catalogus";
 import type { Opgeslagen, Rij, Voorstel } from "./types";
 import { selecties, type Gekozen } from "./zijden";
+import { IcoonOpslaan, KNOP_ACCENT } from "./Icoon";
 
 const FOCUS = "focus:outline-none focus-visible:ring-4 focus-visible:ring-accent";
 
@@ -184,8 +185,8 @@ export function Tarificatie({ gekozen, verblijf, regio, kop, opgeslagen, onOpsla
 
         <div className="flex flex-wrap items-center gap-4 border-t border-line pt-5">
           <button type="button" disabled={rijen.length === 0 || bezig} onClick={bewaar}
-            className="rounded-lg bg-accent px-5 py-2.5 text-sm font-semibold text-accent-ink hover:brightness-95 disabled:opacity-40 disabled:hover:brightness-100 focus:outline-none focus-visible:ring-4 focus-visible:ring-primary/30">
-            {bezig ? "Opslaan…" : "Tarificatie opslaan"}
+            className={KNOP_ACCENT}>
+            <IcoonOpslaan />{bezig ? "Opslaan…" : "Tarificatie opslaan"}
           </button>
           {opslagFout && <p role="alert" className="text-sm text-red-700">{opslagFout}</p>}
         </div>

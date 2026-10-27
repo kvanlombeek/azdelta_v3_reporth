@@ -5,6 +5,7 @@ import { Tarificatie } from "./Tarificatie";
 import { INPUT, Keuzerondjes, Uitklapknop, Veld } from "./velden";
 import type { Rij, TarificatieAntwoord } from "./types";
 import { foutmelding, nieuweKeuze, selecties, type Gekozen, type Zijde } from "./zijden";
+import { IcoonVolgende, KNOP_ACCENT } from "./Icoon";
 
 type Hulp = "geen" | "assistent" | "collega";
 
@@ -204,8 +205,8 @@ export function TarificatieFormulier({ antwoord }: { antwoord: TarificatieAntwoo
           </div>
 
             <div className="flex flex-wrap items-center gap-4">
-              <button type="submit" className="rounded-lg bg-accent px-5 py-2.5 text-sm font-semibold text-accent-ink hover:brightness-95 focus:outline-none focus-visible:ring-4 focus-visible:ring-primary/30">
-                Volgende: procedures
+              <button type="submit" className={KNOP_ACCENT}>
+                Volgende: procedures<IcoonVolgende />
               </button>
               <a href="/" className="text-sm text-muted hover:text-primary">Annuleren</a>
             </div>

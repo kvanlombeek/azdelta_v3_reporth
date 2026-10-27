@@ -2,7 +2,7 @@
 
 import time
 
-from app import tarificatie
+from app import prefills, tarificatie
 
 FORMULIER_KNIE_TKP = "_3KnieTKP"
 DOMEIN_KNIE_TKP = "knieprothese"  # curated_form_fields.thptkp.domein
@@ -12,7 +12,7 @@ CEMENT_LIJSTEN = ("CEMENT_NAME_81", "CEMENT_NAME_83")  # met resp. zonder antibi
 CACHE_SECONDEN = 600  # de keuzelijsten veranderen zelden
 
 INGREEP_DETAILS_SQL = """
-SELECT ingreep_id, patient_id, date_procedure, arts_email, detailformulier, details
+SELECT ingreep_id, patient_id, date_procedure, arts_email, detailformulier, details, procedure_key
 FROM procedures_production.ingrepen
 WHERE ingreep_id = %(ingreep_id)s
 """
@@ -102,6 +102,15 @@ async def opties_knie_tkp() -> dict:
     opties = {"velden": velden_json(velden), "algemeen": algemene_opties(algemeen), "cementen": cementen_json(cementen)}
     _cache = (nu, opties)
     return opties
+
+
+async def prefills_knie_tkp(ingreep: dict, groep_emails: list[str]) -> dict[str, dict]:
+    """Voorgestelde waarden voor een nog leeg formulier; leeg zodra er al details bewaard zijn."""
+    if details_json(ingreep["details"]):
+        return {}
+    return await prefills.voor_formulier(
+        ingreep["procedure_key"], ingreep["arts_email"] or "", groep_emails, FORMULIER_KNIE_TKP + "_", f"{FORMULIER_KNIE_TKP}_CD_IMPLANT"
+    )
 
 
 def details_json(details) -> dict:

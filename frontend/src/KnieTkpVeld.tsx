@@ -7,9 +7,9 @@ import { INPUT, Keuzerondjes } from "./velden";
 
 const FOCUS = "focus:outline-none focus-visible:ring-4 focus-visible:ring-accent";
 
-export function KnieTkpVeld({ code, label, waarde, status, opties, aangeraakt, onChange }: {
+export function KnieTkpVeld({ code, label, waarde, status, opties, aangeraakt, voorgesteld, onChange }: {
   code: string; label: string; waarde: Waarde | undefined; status?: VeldStatus;
-  opties: Keuze[]; aangeraakt: boolean; onChange: (w: Waarde) => void;
+  opties: Keuze[]; aangeraakt: boolean; voorgesteld?: "arts" | "groep"; onChange: (w: Waarde) => void;
 }) {
   const uit = status?.disabled ?? false;
   const verplicht = status?.verplicht ?? false;
@@ -59,5 +59,10 @@ export function KnieTkpVeld({ code, label, waarde, status, opties, aangeraakt, o
       </div>
     );
   }
-  return <fieldset disabled={uit} className={`min-w-0 border-0 p-0 ${uit ? "opacity-50" : ""}`}>{veld}</fieldset>;
+  return (
+    <fieldset disabled={uit} className={`min-w-0 border-0 p-0 ${uit ? "opacity-50" : ""}`}>
+      {veld}
+      {voorgesteld && !uit && <p className="mt-1 text-xs text-muted">Voorgesteld op basis van {voorgesteld === "arts" ? "je eerdere ingrepen" : "de groep"}.</p>}
+    </fieldset>
+  );
 }

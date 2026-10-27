@@ -4,6 +4,7 @@ import type { Procedure, ProcedureAntwoord } from "./types";
 import { foutmelding, nieuweKeuze, type Gekozen } from "./zijden";
 import { Uitklapknop } from "./velden";
 import { Zijdekeuze } from "./Zijdekeuze";
+import { IcoonVolgende, KNOP_ACCENT } from "./Icoon";
 
 const FOCUS = "focus:outline-none focus-visible:ring-4 focus-visible:ring-accent";
 
@@ -200,9 +201,9 @@ export function Procedures({ startzoek, gematcht, regio, verblijf, lateraliteit,
         <div className="flex flex-wrap items-center gap-4 border-t border-line pt-5">
           <button
             type="button" disabled={gekozen.length === 0} onClick={verder}
-            className="rounded-lg bg-accent px-5 py-2.5 text-sm font-semibold text-accent-ink hover:brightness-95 disabled:opacity-40 disabled:hover:brightness-100 focus:outline-none focus-visible:ring-4 focus-visible:ring-primary/30"
+            className={KNOP_ACCENT}
           >
-            Volgende: tarificatie
+            Volgende: tarificatie<IcoonVolgende />
           </button>
         </div>
       </div>

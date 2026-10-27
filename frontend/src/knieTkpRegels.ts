@@ -3,7 +3,7 @@
 // Sleutels zijn de technische namen zonder `_3KnieTKP_`; dat voorvoegsel blijft enkel in de opslag.
 // Per veld staat op één plaats: wanneer het uitgeschakeld of verplicht is en wat een wijziging automatisch aanpast.
 
-import { SECTIE_CODES } from "./knieTkpIndeling";
+import { KOP, SECTIE_CODES } from "./knieTkpIndeling";
 
 export type Waarde = string | string[];
 export type Waarden = Record<string, Waarde>;
@@ -232,4 +232,23 @@ export function naarDetails(w: Waarden, status = velden(w)): Record<string, Waar
       .filter(([c, v]) => !status[c]?.disabled && !isLeeg(v))
       .map(([c, v]) => [VOORVOEGSEL + c, v]),
   );
+}
+
+export type Voorstellen = Record<string, { waarde: Waarde; bron: "arts" | "groep" }>;
+
+// Voorstellen uit eerdere ingrepen invullen in de volgorde van het formulier, via dezelfde regels als bij een handmatige keuze
+// (zo ontstaan geen uitgeschakelde of tegenstrijdige velden). `voorgesteld`: de velden die zo ingevuld zijn en nog zo staan.
+export function metVoorstellen(voorstellen: Voorstellen): { waarden: Waarden; voorgesteld: Record<string, "arts" | "groep"> } {
+  let w: Waarden = {};
+  const gekozen: Record<string, "arts" | "groep"> = {};
+  for (const code of SECTIE_CODES.flat()) {
+    const v = voorstellen[VOORVOEGSEL + code];
+    if (!v || code.startsWith(KOP) || velden(w)[code]?.disabled) continue;
+    w = wijzig(w, code, v.waarde);
+    gekozen[code] = v.bron;
+  }
+  const voorgesteld = Object.fromEntries(
+    Object.entries(gekozen).filter(([c]) => JSON.stringify(w[c]) === JSON.stringify(voorstellen[VOORVOEGSEL + c].waarde)),
+  );
+  return { waarden: w, voorgesteld };
 }

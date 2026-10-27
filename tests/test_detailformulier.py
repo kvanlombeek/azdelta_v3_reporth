@@ -16,7 +16,7 @@ def fake(monkeypatch, ingreep=INGREEP, formulier="_3KnieTKP", details=None):
         return False
 
     async def ingreep_details(ingreep_id):
-        return {**ingreep, "detailformulier": formulier, "details": details if details is not None else {"_3KnieTKP_CD_DIAGS": "x"}}
+        return {**ingreep, "procedure_key": "K1", "detailformulier": formulier, "details": details if details is not None else {"_3KnieTKP_CD_DIAGS": "x"}}
 
     async def rijen(ingreep_id):
         return [{"procedure_key": "K1", "procedure_name": "TKP"}], []

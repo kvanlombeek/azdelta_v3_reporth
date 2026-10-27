@@ -2,11 +2,12 @@ import { useEffect, useMemo, useState } from "react";
 import { ApiFout, bewaarKnieTkp, haalKnieTkp } from "./api";
 import { Kader } from "./Kader";
 import { LABELS, SECTIES, SECTIE_CODES, KOP } from "./knieTkpIndeling";
-import { isLeeg, naarDetails, sectiesOk, uitDetails, velden as bereken, wijzig } from "./knieTkpRegels";
+import { isLeeg, metVoorstellen, naarDetails, sectiesOk, uitDetails, velden as bereken, wijzig } from "./knieTkpRegels";
 import type { Waarde, Waarden } from "./knieTkpRegels";
 import type { KnieTkpAntwoord, Keuze } from "./types";
 import { KnieTkpVeld } from "./KnieTkpVeld";
 import { Uitklapknop } from "./velden";
+import { IcoonOpslaan, KNOP_ACCENT, Vinkje } from "./Icoon";
 
 const FOCUS = "focus:outline-none focus-visible:ring-4 focus-visible:ring-accent";
 const datum = (iso: string) => iso.split("-").reverse().join("/");
@@ -47,7 +48,15 @@ export function KnieTkpPagina({ id }: { id: number }) {
 }
 
 function KnieTkpFormulier({ data }: { data: KnieTkpAntwoord }) {
-  const [waarden, setWaarden] = useState<Waarden>(() => uitDetails(data.details));
+  // Een nog leeg formulier start met de voorstellen uit eerdere ingrepen; al bewaarde details blijven ongemoeid.
+  const [start] = useState(() => {
+    const bewaard = uitDetails(data.details);
+    return Object.keys(bewaard).length === 0 && Object.keys(data.prefills ?? {}).length > 0
+      ? metVoorstellen(data.prefills)
+      : { waarden: bewaard, voorgesteld: {} as Record<string, "arts" | "groep"> };
+  });
+  const [waarden, setWaarden] = useState<Waarden>(start.waarden);
+  const [voorgesteld, setVoorgesteld] = useState(start.voorgesteld);
   const [open, setOpen] = useState<boolean[]>(SECTIES.map(() => true));
   const [aangeraakt, setAangeraakt] = useState<Set<string>>(new Set());
   const [bezig, setBezig] = useState(false);
@@ -86,6 +95,7 @@ function KnieTkpFormulier({ data }: { data: KnieTkpAntwoord }) {
   const zet = (c: string, w: Waarde) => {
     setWaarden((oud) => wijzig(oud, c, w));
     setAangeraakt((a) => new Set(a).add(c));
+    setVoorgesteld(({ [c]: _weg, ...rest }) => rest);
   };
 
   return (
@@ -101,11 +111,18 @@ function KnieTkpFormulier({ data }: { data: KnieTkpAntwoord }) {
         {data.procedures.map((p) => `${p.procedure_key} ${p.naam ?? ""}`.trim()).join(", ") || "–"}
       </p>
 
+      {Object.keys(start.voorgesteld).length > 0 && (
+        <p role="status" className="mt-3 rounded-lg bg-surface px-3 py-2 text-sm ring-1 ring-line">
+          Het formulier is voorgesteld op basis van {Object.values(start.voorgesteld).includes("arts") ? "je eerdere ingrepen met deze procedure" : "de ingrepen van de groep"}
+          {Object.values(start.voorgesteld).includes("arts") && Object.values(start.voorgesteld).includes("groep") && " (waar nodig aangevuld met de groep)"}. Controleer alles en pas aan waar nodig.
+        </p>
+      )}
+
       <nav aria-label="Secties" className="sticky top-0 z-10 -mx-1 mt-4 flex gap-1 overflow-x-auto border-b border-line bg-white/95 px-1 py-2 backdrop-blur">
         {SECTIES.map((sectie, i) => (
           <button key={sectie.titel} type="button" disabled={!zichtbaar(i)} onClick={() => naarSectie(i)}
-            className={`flex-none rounded-full px-3 py-1 text-xs font-medium text-primary ring-1 ring-line hover:bg-surface disabled:cursor-not-allowed disabled:opacity-40 ${FOCUS}`}>
-            {i < SECTIES.length - 1 && (ok[i] ? "🟢 " : "🔴 ")}{sectie.titel}
+            className={`inline-flex flex-none items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium text-primary ring-1 ring-line hover:bg-surface disabled:cursor-not-allowed disabled:opacity-40 ${FOCUS}`}>
+            {i < SECTIES.length - 1 && <Vinkje ok={ok[i]} klein />}{sectie.titel}
           </button>
         ))}
       </nav>
@@ -117,8 +134,8 @@ function KnieTkpFormulier({ data }: { data: KnieTkpAntwoord }) {
           return (
             <section key={sectie.titel} id={`sectie-${i}`} className="scroll-mt-14 rounded-xl border border-line bg-white p-4">
               <div className="flex items-center justify-between gap-3">
-                <h2 className="text-base font-semibold">
-                  {!laatste && <span aria-label={ok[i] ? "In orde" : "Onvolledig"}>{ok[i] ? "🟢" : "🔴"} </span>}
+                <h2 className="flex items-center gap-2 text-base font-semibold">
+                  {!laatste && <Vinkje ok={ok[i]} />}
                   {sectie.titel}
                 </h2>
                 <Uitklapknop open={open[i]} label={sectie.titel} onClick={() => setOpen((o) => o.map((v, j) => (j === i ? !v : v)))} />
@@ -137,7 +154,7 @@ function KnieTkpFormulier({ data }: { data: KnieTkpAntwoord }) {
                             <h3 key={c} className="border-t border-line pt-3 text-xs font-semibold uppercase tracking-wide text-muted first:border-0 first:pt-0">{c.slice(2)}</h3>
                           ) : (
                             <KnieTkpVeld key={c} code={c} label={LABELS[c] ?? data.velden[c]?.label ?? c} waarde={waarden[c]}
-                              status={status[c]} opties={opties(c)} aangeraakt={aangeraakt.has(c)} onChange={(w) => zet(c, w)} />
+                              status={status[c]} opties={opties(c)} voorgesteld={voorgesteld[c]} aangeraakt={aangeraakt.has(c)} onChange={(w) => zet(c, w)} />
                           ))}
                         </div>
                       ))}
@@ -152,8 +169,8 @@ function KnieTkpFormulier({ data }: { data: KnieTkpAntwoord }) {
 
       <div className="mt-6 flex items-center gap-3">
         <button type="button" disabled={!kanOpslaan || bezig} onClick={bewaar}
-          className={`rounded-lg bg-primary px-4 py-2 text-sm font-medium text-white hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40 ${FOCUS}`}>
-          {bezig ? "Opslaan…" : "Opslaan"}
+          className={KNOP_ACCENT}>
+          <IcoonOpslaan />{bezig ? "Opslaan…" : "Opslaan"}
         </button>
         {!kanOpslaan && <span className="text-xs text-muted">Sectie 3.1 t/m 3.5 moeten in orde zijn om op te slaan.</span>}
         {opslagFout && <span role="alert" className="text-sm text-red-700">{opslagFout}</span>}

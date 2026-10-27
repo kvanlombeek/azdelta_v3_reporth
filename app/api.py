@@ -299,6 +299,12 @@ async def detailformulier_knie_tkp(ingreep_id: int, request: Request):
         log.warning("detailformulier knie-tkp niet geladen fout=%s", type(exc).__name__)
         return JSONResponse({"detail": "De database is even niet bereikbaar."}, status_code=503)
 
+    try:
+        voorstellen = await detailformulier.prefills_knie_tkp(ingreep, list(namen))  # groep = artsen van ORTHO_GROUP
+    except Exception as exc:  # zonder voorstellen blijft het formulier bruikbaar
+        log.warning("prefills knie-tkp niet berekend fout=%s", type(exc).__name__)
+        voorstellen = {}
+
     return {
         "ingreep": {
             "ingreep_id": ingreep_id,
@@ -308,6 +314,7 @@ async def detailformulier_knie_tkp(ingreep_id: int, request: Request):
         },
         "procedures": [{"procedure_key": r["procedure_key"], "naam": r["procedure_name"]} for r in procedure_rijen],
         "details": detailformulier.details_json(ingreep["details"]),
+        "prefills": voorstellen,
         **opties,
     }
 
