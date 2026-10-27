@@ -148,3 +148,13 @@ export type IngrepenAntwoord = {
   regios: string[];
   ingrepen: HistorischeIngreep[];
 };
+
+export type Keuze = { label: string | null; waarde: string | null };
+export type KnieTkpAntwoord = {
+  ingreep: { ingreep_id: number; patient_id: string; datum: string; arts: string | null };
+  procedures: { procedure_key: string; naam: string | null }[];
+  details: Record<string, unknown>;
+  velden: Record<string, { label: string | null; verplicht: string | null; opties: Keuze[] }>;
+  algemeen: Record<string, Keuze[]>;
+  cementen: Record<string, Keuze[]>;
+};

@@ -8,7 +8,7 @@ from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
-from app import ingrepen, planning, procedures, tarificatie, tarificatie_codes
+from app import detailformulier, ingrepen, planning, procedures, tarificatie, tarificatie_codes
 from app.auth import log
 from app.config import ORTHO_GROUP
 
@@ -275,4 +275,40 @@ async def bestaande_tarificatie(ingreep_id: int, request: Request):
             "procedures": tarificatie.opgeslagen_procedures(procedure_rijen, gevonden),
             "rijen": tarificatie.opgeslagen_codes(tarief, gekozen, nomenclatuur),
         },
+    }
+
+
+@router.get("/detailformulier/knie-tkp/{ingreep_id}")
+async def detailformulier_knie_tkp(ingreep_id: int, request: Request):
+    """Het opgeslagen knie-TKP-detailformulier (enkel lezen) met de keuzelijsten.
+
+    404: onbekend, niet toegelaten (andere arts) of een ingreep met een ander detailformulier.
+    """
+    if not 0 < ingreep_id < 2**31:
+        raise HTTPException(404)
+    try:
+        _, namen, emails = await _toegang(request)
+        ingreep = await detailformulier.ingreep_met_details(ingreep_id)
+        if ingreep is None or (ingreep["arts_email"] or "").lower() not in emails:
+            raise HTTPException(404)
+        if ingreep["detailformulier"] != detailformulier.FORMULIER_KNIE_TKP:
+            raise HTTPException(404)
+        procedure_rijen, _ = await tarificatie.opgeslagen_rijen(ingreep_id)
+        opties = await detailformulier.opties_knie_tkp()
+    except HTTPException:
+        raise
+    except Exception as exc:
+        log.warning("detailformulier knie-tkp niet geladen fout=%s", type(exc).__name__)
+        return JSONResponse({"detail": "De database is even niet bereikbaar."}, status_code=503)
+
+    return {
+        "ingreep": {
+            "ingreep_id": ingreep_id,
+            "patient_id": ingreep["patient_id"],
+            "datum": ingreep["date_procedure"].isoformat(),
+            "arts": namen.get((ingreep["arts_email"] or "").lower()),
+        },
+        "procedures": [{"procedure_key": r["procedure_key"], "naam": r["procedure_name"]} for r in procedure_rijen],
+        "details": detailformulier.details_json(ingreep["details"]),
+        **opties,
     }

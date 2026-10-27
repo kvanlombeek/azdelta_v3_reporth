@@ -15,14 +15,17 @@ function procedureDetail(p: IngreepProcedure): string {
   return [zijden, stralen].filter(Boolean).join(" · ");
 }
 
-// De drie vervolgstappen van een ingreep. Het detailformulier en de brief bestaan nog niet: tot dan uitgeschakelde knoppen.
+// De drie vervolgstappen van een ingreep. Het detailformulier bestaat enkel voor knie-TKP; de brief nog niet: uitgeschakelde knoppen.
 const KNOP = "rounded-md px-2 py-1 text-xs font-medium text-primary ring-1 ring-line";
 
 function Stappen({ ingreep }: { ingreep: HistorischeIngreep }) {
   return (
     <div className="flex flex-wrap justify-end gap-1.5">
       <a href={`/tarificatie/ingreep/${ingreep.ingreep_id}`} className={`${KNOP} hover:bg-surface ${FOCUS}`}>Tarificatie</a>
-      {["Detailformulier", "Brief"].map((naam) => (
+      {ingreep.detailformulier === "_3KnieTKP" && (
+        <a href={`/detailformulier/knie-tkp/${ingreep.ingreep_id}`} className={`${KNOP} hover:bg-surface ${FOCUS}`}>Detailformulier</a>
+      )}
+      {[...(ingreep.detailformulier === "_3KnieTKP" ? [] : ["Detailformulier"]), "Brief"].map((naam) => (
         <button key={naam} type="button" disabled title="Nog niet beschikbaar" aria-label={`${naam} van ingreep ${ingreep.ingreep_id}`}
           className={`${KNOP} disabled:cursor-not-allowed disabled:opacity-40`}>
           {naam}

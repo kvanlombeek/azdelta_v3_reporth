@@ -1,4 +1,4 @@
-import type { BerekenVerzoek, Catalogus, IngrepenAntwoord, PlanningAntwoord, ProcedureAntwoord, TarificatieAntwoord, Voorstel } from "./types";
+import type { BerekenVerzoek, Catalogus, IngrepenAntwoord, KnieTkpAntwoord, PlanningAntwoord, ProcedureAntwoord, TarificatieAntwoord, Voorstel } from "./types";
 
 export class ApiFout extends Error {
   constructor(public status: number, message: string) {
@@ -8,7 +8,7 @@ export class ApiFout extends Error {
 
 const FOUTTEKSTEN: Record<number, string> = {
   403: "Je hebt geen toegang tot deze pagina.",
-  404: "Deze ingreep werd niet gevonden, of is te oud om te tarificeren.",
+  404: "Deze ingreep werd niet gevonden, of je hebt er geen toegang toe.",
   409: "De planning is ondertussen gewijzigd. Ga terug naar de planning en open de ingreep opnieuw.",
   503: "De database is even niet bereikbaar. Probeer het zo meteen opnieuw.",
 };
@@ -48,3 +48,5 @@ export const berekenTarificatie = (verzoek: BerekenVerzoek, signal: AbortSignal)
 
 export const haalIngrepen = (filters: Record<string, string>, signal: AbortSignal) =>
   haal<IngrepenAntwoord>(`/api/ingrepen?${new URLSearchParams(Object.entries(filters).filter(([, w]) => w))}`, signal);
+
+export const haalKnieTkp = (ingreepId: number) => haal<KnieTkpAntwoord>(`/api/detailformulier/knie-tkp/${ingreepId}`);
