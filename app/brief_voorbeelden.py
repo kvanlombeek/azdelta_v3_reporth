@@ -17,7 +17,8 @@ from app.tarificatie import _alle
 
 EERSTE_NIEUWE_BRIEF = 4917  # enkel brieven van ingrepen met een hoger ingreep_id
 MAX_SELFLEARNING = 4
-MAX_CORRECTIE_BRIEVEN = 25
+MAX_CORRECTIES = 50  # de nieuwste correcties; veel zijn ruis, en elke correctie maakt de prompt langer
+MAX_CORRECTIE_BRIEVEN = 50  # zoveel bewerkte brieven worden hoogstens bekeken om aan MAX_CORRECTIES te komen
 MAX_CONTENTFUL_WILLEKEURIG = 5
 CORRECTIE_CONTEXT = 40  # tekens rond een wijziging
 CONTENTFUL_CACHE_SECONDS = 600  # de hoofdarts past de brieven zelden aan; admins zien wijzigingen meteen (cache.py)
@@ -113,11 +114,12 @@ async def correcties(arts_email: str, ortho_group: str, domein: str | None, ingr
         "arts_email": arts_email, "ortho_group": ortho_group, "domein": domein or "", "ingreep_id": ingreep_id,
         "vanaf": EERSTE_NIEUWE_BRIEF, "limiet": MAX_CORRECTIE_BRIEVEN,
     })
-    return [
+    alle = [
         {"ingreep_id": r["ingreep_id"], "datum": r["datum"].isoformat() if r["datum"] else None, **c}
-        for r in rijen
+        for r in rijen  # nieuwste brief eerst
         for c in correcties_van(r["aibrief_origineel"], r["aibrief"])
     ]
+    return alle[:MAX_CORRECTIES]
 
 
 # --- Contentful: de medische referentiebrieven (content type `voorbeeldBrief`) ---

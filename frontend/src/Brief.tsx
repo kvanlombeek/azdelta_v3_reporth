@@ -266,7 +266,7 @@ function Voorbeelden({ blokken }: { blokken: BriefBlok[] }) {
       </div>
       <div>
         <h3 className="text-sm font-semibold text-primary">Correcties van de arts ({correcties.length})</h3>
-        <p className="text-sm text-muted">Wat de arts aanpaste in de laatste 25 bewerkte brieven van dit domein.</p>
+        <p className="text-sm text-muted">De nieuwste 50 aanpassingen van de arts in bewerkte brieven van dit domein.</p>
         {correcties.length === 0 ? (
           <p className="mt-1 text-sm text-muted">Geen correcties.</p>
         ) : (

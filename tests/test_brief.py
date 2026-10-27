@@ -402,3 +402,17 @@ def test_opslaan(monkeypatch):
 def test_bewaar_weigert_ingreep_zonder_hoofdprocedure():
     with pytest.raises(brief.BriefFout):
         asyncio.run(brief.bewaar(sample_ingreep(procedure_key=None), "Brief", None))
+
+
+def test_correcties_beperkt_tot_de_nieuwste_50(monkeypatch):
+    async def alle(sql, params):
+        # 30 brieven (nieuwste eerst) met elk twee aanpassingen = 60 correcties
+        return [
+            {"ingreep_id": 1000 - n, "datum": date(2026, 10, 1), "aibrief_origineel": f"Aaa {n} bbb ccc ddd eee fff ggg", "aibrief": f"Xxx {n} bbb ccc ddd eee fff Yyy"}
+            for n in range(30)
+        ]
+
+    monkeypatch.setattr(v, "_alle", alle)
+    uit = asyncio.run(v.correcties("dr.test@azdelta.be", "AZDelta", "Knie", 7))
+    assert len(uit) == v.MAX_CORRECTIES == 50
+    assert uit[0]["ingreep_id"] == 1000  # de nieuwste eerst

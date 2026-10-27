@@ -161,22 +161,33 @@ async def voorbereiden(ingreep: dict) -> dict:
     """Alles wat het model zou krijgen, zonder Gemini aan te roepen."""
     ingreep_id, arts = ingreep["ingreep_id"], ingreep["arts_email"] or ""
     id_ = {"ingreep_id": ingreep_id}
-    patient = (await _alle(PATIENT_SQL, {"patient_id": ingreep["patient_id"]}) or [None])[0]
-    procedures = await _alle(PROCEDURES_SQL, id_)
-    tarieven = await _alle(TARIEVEN_SQL, id_)
-    algemeen = await algemene_velden()
-    detail = await detailformulier.opties_knie_tkp() if ingreep["detailformulier"] == detailformulier.FORMULIER_KNIE_TKP else {}
-    stijl = await voorbeelden.stijlbrief(arts)
-    leer = await voorbeelden.selflearning_brieven(arts, ORTHO_GROUP, ingreep["procedure_key"], ingreep["domein"], ingreep_id)
-    corr = await voorbeelden.correcties(arts, ORTHO_GROUP, ingreep["domein"], ingreep_id)
-    contentful_fout = False
-    try:
-        referenties = voorbeelden.kies_referentiebrieven(await voorbeelden.contentful_brieven(ingreep["domein"] or ""), ingreep["procedure_key"], ingreep_id)
-    except voorbeelden.ContentfulFout:
-        referenties, contentful_fout = [], True
+    domein = ingreep["domein"]
+    opties = detailformulier.opties_knie_tkp() if ingreep["detailformulier"] == detailformulier.FORMULIER_KNIE_TKP else asyncio.sleep(0, {})
+    # Alles is onafhankelijk van elkaar: tegelijk ophalen (de verbindingspool regelt de wachtrij).
+    patient_r, procedures, tarieven, algemeen, detail, stijl, leer, corr, contentful, bestaand_r = await asyncio.gather(
+        _alle(PATIENT_SQL, {"patient_id": ingreep["patient_id"]}),
+        _alle(PROCEDURES_SQL, id_),
+        _alle(TARIEVEN_SQL, id_),
+        algemene_velden(),
+        opties,
+        voorbeelden.stijlbrief(arts),
+        voorbeelden.selflearning_brieven(arts, ORTHO_GROUP, ingreep["procedure_key"], domein, ingreep_id),
+        voorbeelden.correcties(arts, ORTHO_GROUP, domein, ingreep_id),
+        voorbeelden.contentful_brieven(domein or ""),
+        _alle(BRIEF_SQL, id_),
+        return_exceptions=True,
+    )
+    for resultaat in (patient_r, procedures, tarieven, algemeen, detail, stijl, leer, corr, bestaand_r):
+        if isinstance(resultaat, BaseException):
+            raise resultaat  # een databasefout: de route meldt "database niet bereikbaar"
+    patient = (patient_r or [None])[0]
+    bestaand = (bestaand_r or [None])[0]
+    contentful_fout = isinstance(contentful, voorbeelden.ContentfulFout)
+    if isinstance(contentful, BaseException) and not contentful_fout:
+        raise contentful
+    referenties = [] if contentful_fout else voorbeelden.kies_referentiebrieven(contentful, ingreep["procedure_key"], ingreep_id)
     blokken = bouw_blokken(ingreep, patient, procedures, tarieven, algemeen, detail, stijl, leer, corr, referenties)
     prompt = bouw_prompt(blokken)
-    bestaand = (await _alle(BRIEF_SQL, id_) or [None])[0]
     return {
         "blokken": blokken,
         "prompt": prompt,
