@@ -27,6 +27,9 @@ def ingreep(datum, starttijd, zaal="M OK zaal 1", gerapporteerd=False, beschrijv
     }
 
 
+ONTBREKEND_CALLS: list = []
+
+
 def login(monkeypatch):
     client = TestClient(app, follow_redirects=False)
     fake_token(monkeypatch, user())
@@ -34,8 +37,9 @@ def login(monkeypatch):
     return client
 
 
-def fake_db(monkeypatch, rows):
+def fake_db(monkeypatch, rows, ontbrekend=None):
     calls = []
+    ONTBREKEND_CALLS.clear()  # apart van `calls`, zodat bestaande asserts blijven kloppen
 
     async def artsen(ortho_group):
         return ARTSEN
@@ -44,8 +48,13 @@ def fake_db(monkeypatch, rows):
         calls.append((ortho_group, arts_email, maandag))
         return rows
 
+    async def ontbrekende(ortho_group, arts_email, vandaag):
+        ONTBREKEND_CALLS.append((ortho_group, arts_email, vandaag))
+        return ontbrekend or []
+
     monkeypatch.setattr(planning, "artsen", artsen)
     monkeypatch.setattr(planning, "geplande_ingrepen", geplande_ingrepen)
+    monkeypatch.setattr(planning, "ontbrekende", ontbrekende)
     monkeypatch.setattr(planning, "vandaag", lambda: date(2026, 10, 23))
     return calls
 
@@ -103,6 +112,17 @@ def test_api_planning_week_van_aangemelde_arts(monkeypatch):
     assert (d["overzicht"]["gerapporteerd"], d["overzicht"]["totaal"]) == (1, 2)
     i = d["overzicht"]["dagen"][4]["zalen"][0]["ingrepen"][0]
     assert (i["tijd"], i["patient_id"], i["planning_hash"]) == ("7:45", "P1", "abcdef123456")
+
+
+def test_api_planning_ontbrekende_rapportages(monkeypatch):
+    rij = ingreep(date(2026, 10, 20), "7:45")
+    fake_db(monkeypatch, [], ontbrekend=[rij])
+    d = login(monkeypatch).get("/api/planning?week=2026-11-30").json()
+    assert ONTBREKEND_CALLS == [("AZDelta", "dr.test@azdelta.be", date(2026, 10, 23))]  # onafhankelijk van de gekozen week
+    assert d["ontbrekend"] == [
+        {"tijd": "7:45", "beschrijving": "Knie: Artroscopie knie", "geslacht": "man", "geboortedatum": "1970-05-05",
+         "patient_id": "P1", "planning_hash": "abcdef123456", "datum": "2026-10-20"}
+    ]
 
 
 def test_api_planning_andere_arts_en_week(monkeypatch):

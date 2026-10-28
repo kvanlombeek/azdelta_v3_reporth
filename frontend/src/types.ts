@@ -52,6 +52,7 @@ export type PlanningDag = {
   aantal_open: number;
   zalen: { zaal: string | null; ingrepen: PlanningIngreep[] }[];
 };
+export type OntbrekendeIngreep = Omit<PlanningIngreep, "tijd"> & { tijd: string; datum: string };
 export type PlanningAntwoord = {
   vandaag: string;
   maandag: string;
@@ -60,6 +61,7 @@ export type PlanningAntwoord = {
   arts_email: string | null;
   dag_index: number;
   overzicht: { totaal: number; gerapporteerd: number; dagen: PlanningDag[] } | null;
+  ontbrekend: OntbrekendeIngreep[];
 };
 
 export type Procedure = {

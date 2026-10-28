@@ -28,8 +28,15 @@ ORDER BY naam
 # Een geplande ingreep telt als gerapporteerd (getarificeerd) als er voor die patiënt
 # een ingreep bestaat tot 1 dag voor of na de geplande datum.
 # De datumfilter vergelijkt de ISO-tekst, zodat de index idx_patient_date_procedure bruikbaar is.
-WEEK_SQL = f"""
-SELECT
+GERAPPORTEERD_SQL = """EXISTS (
+        SELECT 1
+        FROM procedures_production.ingrepen i
+        WHERE i.patient_id = p.patient_id
+          AND i.date_procedure BETWEEN (p.geplande_procedure->>'date_procedure')::date - 1
+                                   AND (p.geplande_procedure->>'date_procedure')::date + 1
+    )"""
+
+PLANNING_KOLOMMEN = f"""
     p.patient_id,
     {PLANNING_HASH_SQL} AS planning_hash,
     p.geslacht,
@@ -38,19 +45,34 @@ SELECT
     p.geplande_procedure->>'geplande_start_tijd' AS starttijd,
     p.geplande_procedure->>'operatie_zaal' AS zaal,
     p.geplande_procedure->>'beschrijving' AS beschrijving,
-    EXISTS (
-        SELECT 1
-        FROM procedures_production.ingrepen i
-        WHERE i.patient_id = p.patient_id
-          AND i.date_procedure BETWEEN (p.geplande_procedure->>'date_procedure')::date - 1
-                                   AND (p.geplande_procedure->>'date_procedure')::date + 1
-    ) AS gerapporteerd
+    {GERAPPORTEERD_SQL} AS gerapporteerd"""
+
+WEEK_SQL = f"""
+SELECT {PLANNING_KOLOMMEN}
 FROM procedures_production.patient p
 WHERE p.ortho_group = %(ortho_group)s
   AND lower(p.geplande_procedure->>'arts_email') = %(arts_email)s
   AND p.geplande_procedure->>'date_procedure' >= %(van)s
   AND p.geplande_procedure->>'date_procedure' < %(tot)s
 """
+
+# Ontbrekende rapportages: geplande ingrepen vanaf de startdatum tot gisteren zonder ingreep.
+# Zelfde datumfilter op ISO-tekst; de NOT EXISTS gebeurt in de subquery zodat enkel open rijen terugkomen.
+ONTBREKEND_SQL = f"""
+SELECT * FROM (
+    SELECT {PLANNING_KOLOMMEN}
+    FROM procedures_production.patient p
+    WHERE p.ortho_group = %(ortho_group)s
+      AND lower(p.geplande_procedure->>'arts_email') = %(arts_email)s
+      AND p.geplande_procedure->>'date_procedure' >= %(van)s
+      AND p.geplande_procedure->>'date_procedure' < %(tot)s
+) t
+WHERE NOT t.gerapporteerd
+ORDER BY t.datum DESC, t.starttijd
+"""
+
+# Retool keek ook vanaf 1 januari 2026.
+ONTBREKEND_VANAF = date(2026, 1, 1)
 
 
 @gecached(300)
@@ -71,6 +93,19 @@ async def geplande_ingrepen(ortho_group: str, arts_email: str, maandag: date) ->
     async with db.pool.connection(timeout=5) as conn:
         cur = conn.cursor(row_factory=dict_row)
         await cur.execute(WEEK_SQL, params)
+        return await cur.fetchall()
+
+
+async def ontbrekende(ortho_group: str, arts_email: str, vandaag: date) -> list[dict]:
+    params = {
+        "ortho_group": ortho_group,
+        "arts_email": arts_email.lower(),
+        "van": ONTBREKEND_VANAF.isoformat(),
+        "tot": vandaag.isoformat(),  # exclusief: enkel verleden ingrepen
+    }
+    async with db.pool.connection(timeout=5) as conn:
+        cur = conn.cursor(row_factory=dict_row)
+        await cur.execute(ONTBREKEND_SQL, params)
         return await cur.fetchall()
 
 
@@ -105,6 +140,10 @@ def _ingreep_json(r: dict) -> dict:
         "patient_id": r["patient_id"],
         "planning_hash": r["planning_hash"],
     }
+
+
+def ontbrekend_json(rows: list[dict]) -> list[dict]:
+    return [{**_ingreep_json(r), "datum": r["datum"].isoformat()} for r in rows]
 
 
 def weekoverzicht(rows: list[dict], maandag: date) -> dict:

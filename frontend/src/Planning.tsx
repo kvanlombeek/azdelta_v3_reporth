@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { ApiFout, haalPlanning } from "./api";
 import { Kader } from "./Kader";
 import { INPUT } from "./velden";
+import { OntbrekendeRapportages } from "./OntbrekendeRapportages";
 import type { PlanningAntwoord, PlanningDag } from "./types";
 
 const DAGEN = ["Maandag", "Dinsdag", "Woensdag", "Donderdag", "Vrijdag", "Zaterdag", "Zondag"];
@@ -123,6 +124,7 @@ export function Planning() {
             })}
           </div>
           <div className="mt-4"><Dagpaneel dag={data.overzicht.dagen[huidigeDag]} naam={DAGEN[huidigeDag]} /></div>
+          <OntbrekendeRapportages rijen={data.ontbrekend} />
         </>
       )}
     </Kader>

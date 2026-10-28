@@ -40,9 +40,11 @@ async def weekplanning(request: Request, week: str = "", arts: str = ""):
         emails = {a["email"].lower() for a in artsen if a["email"]}
         arts_email = next((e for e in (arts.lower(), user["email"]) if e in emails), None)
         overzicht = None
+        ontbrekend: list[dict] = []
         if arts_email:
             rows = await planning.geplande_ingrepen(ORTHO_GROUP, arts_email, maandag)
             overzicht = planning.weekoverzicht(rows, maandag)
+            ontbrekend = planning.ontbrekend_json(await planning.ontbrekende(ORTHO_GROUP, arts_email, vandaag))
     except Exception as exc:
         log.warning("planning niet geladen fout=%s", type(exc).__name__)
         return JSONResponse({"detail": "De database is even niet bereikbaar."}, status_code=503)
@@ -55,6 +57,7 @@ async def weekplanning(request: Request, week: str = "", arts: str = ""):
         "arts_email": arts_email,
         "dag_index": planning.standaard_dag(vandaag, maandag, overzicht),
         "overzicht": overzicht,
+        "ontbrekend": ontbrekend,
     }
 
 

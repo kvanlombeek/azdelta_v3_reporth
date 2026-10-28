@@ -39,7 +39,7 @@ Taal: code, commentaar, UI, logs en docs in het **Nederlands**, ook domein-ident
 | `app/main.py` | App, `/health`, security headers, middleware, serveert `app/web` |
 | `app/auth.py` | Login, callback, logout, dev-login, issuer-validatie, `LoginRequiredMiddleware` |
 | `app/api.py` | JSON-API: `/api/planning`, `/api/tarificatie/{nieuw/{patient_id}/{hash} \| berekenen \| ingreep/{id}}`, `/api/ingrepen`, `/api/procedures`, `/api/detailformulier/{formulier}/{id}` (GET en POST; één generiek endpoint, 404 voor een onbekend formulier), `POST /api/tarificatie/opslaan`, `PUT /api/tarificatie/ingreep/{id}`, `DELETE /api/ingrepen/{id}` (harde delete; kindrijen en brieven verdwijnen via ON DELETE CASCADE), `GET /api/brieven-overzicht` (50 recentste AI-brieven van de groep met de correcties van de artsen, diff als segmenten), `GET /api/brief/{id}` (bestaande brief + volledige prompt, roept Gemini niet aan), `POST /api/brief/{id}/genereren`, `PUT /api/brief/{id}` |
-| `app/planning.py` | Weekplanning: queries, groepering per dag en zaal |
+| `app/planning.py` | Weekplanning: queries, groepering per dag en zaal; `ontbrekende()` = geplande ingrepen van 1 jan 2026 tot gisteren zonder ingreep (zelfde "gerapporteerd"-regel, geen vlag), als `ontbrekend` in `/api/planning` (frontend `OntbrekendeRapportages.tsx`; annuleren nog niet gebouwd) |
 | `app/tarificatie.py` | Queries en voorinvulling van de tarificatie (stap 1) |
 | `app/tarificatie_codes.py` | Voorstel RIZIV-codes (hoofdcode, extra, gips, A/H-partner). Bewaart niets |
 | `app/opslag.py` | Opslaan: `voorbereiden()` (controle, rijen uit de database) en `bewaar()` (één transactie). Nieuwe ingreep krijgt `imported = true` (dev-registraties later makkelijk te verwijderen); updates raken `imported` niet aan |
