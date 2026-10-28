@@ -167,7 +167,7 @@ export type IngrepenAntwoord = {
 export type { Antwoord as DetailformulierAntwoord, Keuze } from "./formulieren/types";
 
 // AI-brief: wat het model krijgt (blokken van de prompt) en de bestaande brief.
-export type BriefRij = { veld: string; label: string; ruw: string; ai: string; status: "ok" | "onvertaald" | "genegeerd" };
+export type BriefRij = { veld: string; label: string; ruw: string; ai: string; status: "ok" | "onvertaald" | "onbekend" };
 export type BriefItem = { ingreep_id?: number; datum?: string | null; titel?: string | null; reden?: string; tekst?: string; vervangen?: string; door?: string };
 export type BriefBlok = { sleutel: string; titel: string; tag: string; tekst: string; rijen?: BriefRij[]; items?: BriefItem[]; info?: string };
 export type BriefAntwoord = {

@@ -1,3 +1,4 @@
+import type { GenAntwoord } from "./formulieren/generiek";
 import type { BerekenVerzoek, DetailformulierAntwoord, BrievenOverzichtAntwoord, BriefAntwoord, OpslagVerzoek, Catalogus, IngrepenAntwoord, PlanningAntwoord, ProcedureAntwoord, TarificatieAntwoord, Voorstel } from "./types";
 
 export class ApiFout extends Error {
@@ -65,6 +66,12 @@ export const bewaarBestaandeTarificatie = (verzoek: OpslagVerzoek, ingreepId: nu
 
 export const bewaarDetailformulier = (formulier: string, ingreepId: number, details: Record<string, string | string[]>) =>
   haal<{ ingreep_id: number }>(`/api/detailformulier/${formulier}/${ingreepId}`, undefined, { details }, "POST");
+
+// Generiek detailformulier: de velden komen per procedure uit de database.
+export const haalGeneriekFormulier = (ingreepId: number) => haal<GenAntwoord>(`/api/generic-formulier/${ingreepId}`);
+
+export const bewaarGeneriekFormulier = (ingreepId: number, details: Record<string, string | string[] | boolean | number>) =>
+  haal<{ ingreep_id: number }>(`/api/generic-formulier/${ingreepId}`, undefined, { details }, "POST");
 
 export const verwijderIngreep = (ingreepId: number) => haal<{ ingreep_id: number }>(`/api/ingrepen/${ingreepId}`, undefined, undefined, "DELETE");
 

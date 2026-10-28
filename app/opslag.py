@@ -232,7 +232,7 @@ def valideer_details(formulier: detailformulier.Formulier, details: dict[str, An
     return schoon
 
 
-async def bewaar_details(ingreep_id: int, formulier: str, details: dict[str, str | list[str]]) -> None:
+async def bewaar_details(ingreep_id: int, formulier: str, details: dict[str, Any]) -> None:
     async with db.pool.connection(timeout=5) as conn:
         cur = conn.cursor()
         await cur.execute(UPDATE_DETAILS_SQL, {"ingreep_id": ingreep_id, "formulier": formulier, "details": Jsonb(details)})

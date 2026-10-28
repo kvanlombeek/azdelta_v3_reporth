@@ -7,6 +7,8 @@ import { FORMULIEREN } from "./formulieren";
 import { KOP } from "./formulieren/types";
 import type { Antwoord, FormulierConfig, Keuze, Waarde, Waarden } from "./formulieren/types";
 import { DetailVeld } from "./DetailVeld";
+import { GENERIEK } from "./formulieren/generiek";
+import { GeneriekFormulierPagina } from "./GeneriekFormulier";
 import { Uitklapknop } from "./velden";
 import { IcoonOpslaan, KNOP_ACCENT, Vinkje } from "./Icoon";
 
@@ -18,6 +20,12 @@ const KOLOMMEN = ["", "", "md:grid-cols-2", "md:grid-cols-3"];
 type Toestand = { soort: "laden" } | { soort: "fout"; bericht: string } | { soort: "klaar"; data: Antwoord };
 
 export function DetailformulierPagina({ naam, id }: { naam: string; id: number }) {
+  // Het generieke formulier heeft geen vaste configuratie: de velden komen per procedure uit de database.
+  if (naam === GENERIEK) return <GeneriekFormulierPagina id={id} />;
+  return <VasteDetailformulierPagina naam={naam} id={id} />;
+}
+
+function VasteDetailformulierPagina({ naam, id }: { naam: string; id: number }) {
   const [toestand, setToestand] = useState<Toestand>({ soort: "laden" });
   const [poging, setPoging] = useState(0);
 

@@ -142,8 +142,8 @@ const alleRijen = (blokken: BriefBlok[]): BriefRij[] => blokken.flatMap((b) => b
 function Inspectie({ data, prompt }: { data: BriefAntwoord; prompt: string }) {
   const rijen = alleRijen(data.blokken);
   const onvertaald = rijen.filter((r) => r.status === "onvertaald").length;
-  const genegeerd = rijen.filter((r) => r.status === "genegeerd").length;
-  const problemen = onvertaald + genegeerd;
+  const onbekend = rijen.filter((r) => r.status === "onbekend").length;
+  const problemen = onvertaald + onbekend;
   const [open, setOpen] = useState(problemen > 0);
   const [tab, setTab] = useState<Tab>("Gegevens");
   const blok = (sleutel: string) => data.blokken.find((b) => b.sleutel === sleutel);
@@ -156,7 +156,7 @@ function Inspectie({ data, prompt }: { data: BriefAntwoord; prompt: string }) {
           <h2 className="text-base font-semibold">Controleer wat het AI-model krijgt</h2>
           <p className="mt-0.5 text-sm text-muted">
             {problemen > 0
-              ? <span className="font-medium text-red-700">{onvertaald} niet vertaald · {genegeerd} niet verstuurd</span>
+              ? <span className="font-medium text-red-700">{onvertaald} niet vertaald · {onbekend} onbekend veld</span>
               : "Alle gegevens zijn vertaald."}
             {" · "}{data.tekens.toLocaleString("nl-BE")} tekens · {aantal("selflearning")} eigen brieven · {aantal("correcties")} correcties · {aantal("voorbeelden")} referentiebrieven
           </p>
@@ -189,7 +189,7 @@ function Inspectie({ data, prompt }: { data: BriefAntwoord; prompt: string }) {
 const STATUS: Record<BriefRij["status"], { rij: string; tekst?: string }> = {
   ok: { rij: "" },
   onvertaald: { rij: "bg-red-50", tekst: "niet vertaald: het model ziet nog een code" },
-  genegeerd: { rij: "bg-amber-50", tekst: "niet verstuurd: onbekend in de keuzelijsten" },
+  onbekend: { rij: "bg-amber-50", tekst: "onbekend veld: het model krijgt de technische naam en de ruwe waarde" },
 };
 
 function Gegevens({ blokken }: { blokken: BriefBlok[] }) {

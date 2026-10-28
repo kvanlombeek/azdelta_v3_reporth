@@ -86,9 +86,9 @@ def test_algemene_velden_andere_en_onbekend_veld():
     rijen = p.algemene_rijen(details, ALGEMEEN, postop=False)
     assert [(r["veld"], r["ai"], r["status"]) for r in rijen] == [
         ("_3KnieTKP_CA_ANESTESIE", "Spinaal", p.OK),
-        ("_3KnieTKP_CA_VREEMD", "", p.GENEGEERD),  # niet in de keuzelijsten: gaat niet naar het model
+        ("_3KnieTKP_CA_VREEMD", "x", p.ONBEKEND),  # niet in de keuzelijsten: het model krijgt de technische naam
     ]
-    assert "VREEMD" not in p.regels(rijen)
+    assert p.regels(rijen) == "Type anesthesie: Spinaal\nCA_VREEMD: x"  # alles gaat mee
 
 
 def test_oude_code_is_onvertaald_maar_blijft_zichtbaar():
@@ -276,7 +276,7 @@ def test_waarschuwingen_tellen_onvertaalde_velden():
     blokken = brief.bouw_blokken(ingreep, None, [], [], ALGEMEEN, {"velden": THPTKP, "cementen": CEMENTEN}, {"tekst": "s", "bron": "standaard"}, [], [], [])
     w = brief.waarschuwingen_van(ingreep, blokken, contentful_fout=False, referenties=[])
     assert any(t.startswith("1 veld(en) zijn niet vertaald") for t in w)
-    assert any(t.startswith("1 veld(en) hebben een waarde maar gaan niet") for t in w)
+    assert any(t.startswith("1 veld(en) horen niet bij de keuzelijsten") for t in w)
     assert any("geen medische referentiebrieven" in t for t in w)
     assert "Genereren is uitgeschakeld" in " ".join(brief.waarschuwingen_van(ingreep, blokken, True, []))
 
@@ -416,3 +416,128 @@ def test_correcties_beperkt_tot_de_nieuwste_50(monkeypatch):
     uit = asyncio.run(v.correcties("dr.test@azdelta.be", "AZDelta", "Knie", 7))
     assert len(uit) == v.MAX_CORRECTIES == 50
     assert uit[0]["ingreep_id"] == 1000  # de nieuwste eerst
+
+
+# --- Generiek detailformulier ---
+
+GEN_VELDEN = [
+    {"sleutel": "CD_DIAGNOSIS", "label": "AO-classificatie", "sectie": "diagnose", "opties_sleutel": "AO"},
+    {"sleutel": "CD_CAUSE", "label": " Oorzaak ", "sectie": "diagnose", "opties_sleutel": "CAUSE"},
+    {"sleutel": "CD_FIXATION", "label": "Fixatie", "sectie": "techniek", "opties_sleutel": "FIX"},
+    {"sleutel": "TX_TECHNIEK", "label": "Aanvullende technische gegevens", "sectie": "techniek", "opties_sleutel": None},
+    {"sleutel": "CD_SWITCH", "label": "Cerclage", "sectie": "techniek", "opties_sleutel": None},
+    {"sleutel": "CD_WB", "label": "Steunname", "sectie": "postop", "opties_sleutel": "WB"},
+]
+GEN_LABELS = {"AO": {"31A2": "Instabiel pertrochanter"}, "CAUSE": {"fall": "Val van hoogte"}, "FIX": {"plate": "Plaat", "screw": "Schroef"}, "WB": {"full": "Volledige steunname"}}
+VRIJ = "_3GenericDetail_T_ExtraInfo"
+
+
+def gen(details):
+    return p.generic_rijen(details, GEN_VELDEN, GEN_LABELS, VRIJ)
+
+
+def test_generiek_vertaalt_codes_met_sectie_en_label():
+    rijen = gen({"CD_DIAGNOSIS": "31A2", "CD_CAUSE": "fall", "CD_FIXATION": ["plate", "screw"], "TX_TECHNIEK": "vrije tekst", "CD_WB": "full", "CD_SWITCH": True})
+    assert p.regels(rijen) == (
+        "diagnose AO-classificatie: Instabiel pertrochanter\n"
+        "diagnose Oorzaak: Val van hoogte\n"
+        "techniek Fixatie: Plaat, Schroef\n"
+        "techniek Aanvullende technische gegevens: vrije tekst\n"
+        "techniek Cerclage: ja\n"
+        "postop Steunname: Volledige steunname"
+    )
+    assert all(r["status"] == p.OK for r in rijen)
+
+
+def test_generiek_volgorde_is_die_van_het_formulier_en_niet_van_de_details():
+    assert [r["veld"] for r in gen({"CD_WB": "full", "CD_DIAGNOSIS": "31A2"})] == ["CD_DIAGNOSIS", "CD_WB"]
+
+
+def test_generiek_vrije_tekst_gaat_ongewijzigd_mee_op_het_einde():
+    rijen = gen({VRIJ: "  Patiënt kreeg 3 weken geleden: ‘x’ <b>  ", "CD_WB": "full"})
+    assert p.regels(rijen).endswith("Extra info: Patiënt kreeg 3 weken geleden: ‘x’ <b>")
+    assert rijen[-1]["status"] == p.OK
+
+
+def test_generiek_onbekende_code_is_onvertaald_maar_blijft_zichtbaar():
+    r = gen({"CD_DIAGNOSIS": "ONBEKEND", "CD_FIXATION": ["plate", "x"]})
+    assert [(x["ai"], x["status"]) for x in r] == [("ONBEKEND", p.ONVERTAALD), ("Plaat, x", p.ONVERTAALD)]
+
+
+def test_generiek_sleutel_zonder_veld_gaat_mee_met_zijn_technische_naam():
+    rijen = gen({"CD_VERDWENEN": "1", "CD_WB": "full"})
+    assert p.regels(rijen) == "postop Steunname: Volledige steunname\nCD_VERDWENEN: 1"  # alles gaat mee, onbekende velden met hun technische naam
+    assert [(r["veld"], r["status"]) for r in rijen] == [("CD_WB", p.OK), ("CD_VERDWENEN", p.ONBEKEND)]
+    assert gen({"CA_ANESTESIE": "x", "_3Fractuur_CD_X": "1"}) == [{"veld": "_3Fractuur_CD_X", "label": "_3Fractuur_CD_X", "ruw": "1", "ai": "1", "status": p.ONBEKEND}]  # CA_ is voor de algemene vertaling
+
+
+def test_generiek_lege_waarden_en_uitgezette_schakelaar_vallen_weg():
+    assert gen({"CD_DIAGNOSIS": "", "CD_FIXATION": [], "CD_SWITCH": False, "TX_TECHNIEK": "  ", VRIJ: " "}) == []
+
+
+def test_generiek_getal_en_waarde_zonder_keuzelijst():
+    velden = [{"sleutel": "N", "label": "Aantal", "sectie": "techniek", "opties_sleutel": None}, {"sleutel": "K", "label": "Keuze", "sectie": "techniek", "opties_sleutel": "ONTBREEKT"}]
+    assert p.regels(p.generic_rijen({"N": 3, "K": "code"}, velden, {}, VRIJ)) == "techniek Aantal: 3\ntechniek Keuze: code"
+
+
+def generiek_blokken(details, **extra):
+    ingreep = sample_ingreep(detailformulier="_3GenericDetailForm", details=details, **extra)
+    detail = {"velden": GEN_VELDEN, "labels": GEN_LABELS, "vrije_tekst": VRIJ}
+    return ingreep, brief.bouw_blokken(ingreep, None, [], [], ALGEMEEN, detail, {"tekst": "s", "bron": "standaard"}, [], [], [])
+
+
+def test_generiek_prompt_heeft_eigen_tag_en_vertaalt_ca_velden_apart():
+    ingreep, blokken = generiek_blokken({"CD_DIAGNOSIS": "31A2", "CD_WB": "full", "CA_ANESTESIE": ["27372005"], "CA_POSTOP_WB": "wb_full", VRIJ: "vrij"})
+    prompt = brief.bouw_prompt(blokken)
+    assert "<generic_form_details>\ndiagnose AO-classificatie: Instabiel pertrochanter\npostop Steunname: Volledige steunname\nExtra info: vrij\n</generic_form_details>" in prompt
+    assert "<peroperatieve_details>\nType anesthesie: Locoregionaal\n</peroperatieve_details>" in prompt  # zoals in Retool, voor elk formulier
+    assert "<postoperatieve_instructies>\nBelasting: Volledig belasten\n</postoperatieve_instructies>" in prompt
+    assert "knie_tkp_details" not in prompt
+    assert "31A2" not in prompt and "27372005" not in prompt and "wb_full" not in prompt  # geen codes naar het model
+    assert [b["sleutel"] for b in blokken if b["sleutel"] in ("detail", "perop", "postop")] == ["perop", "detail", "postop"]
+
+
+def test_generiek_ca_veld_dat_het_formulier_zelf_kent_staat_niet_dubbel():
+    velden = [*GEN_VELDEN, {"sleutel": "CA_ANESTESIE", "label": "Anesthesie", "sectie": "techniek", "opties_sleutel": "AN"}]
+    ingreep = sample_ingreep(detailformulier="_3GenericDetailForm", details={"CA_ANESTESIE": "x"})
+    detail = {"velden": velden, "labels": {"AN": {"x": "Spinaal"}}, "vrije_tekst": VRIJ}
+    prompt = brief.bouw_prompt(brief.bouw_blokken(ingreep, None, [], [], ALGEMEEN, detail, {"tekst": "s", "bron": "standaard"}, [], [], []))
+    assert prompt.count("Spinaal") == 1 and "techniek Anesthesie: Spinaal" in prompt and "Type anesthesie" not in prompt
+
+
+def test_generiek_waarschuwingen_geen_nog_niet_vertaalbaar_maar_wel_onvertaald_en_onbekend():
+    ingreep, blokken = generiek_blokken({"CD_DIAGNOSIS": "FOUT", "CD_VERDWENEN": "1"})
+    w = brief.waarschuwingen_van(ingreep, blokken, False, [BRIEVEN[0]])
+    assert not any("nog niet vertalen" in t for t in w)
+    assert any(t.startswith("1 veld(en) zijn niet vertaald") for t in w) and any(t.startswith("1 veld(en) horen niet bij de keuzelijsten") for t in w)
+
+
+def test_bouw_labels_actieve_opties_van_de_procedure_gaan_voor_maar_oude_blijven_vertaalbaar():
+    rijen = [
+        {"options_key": "K", "label": "uit andere procedure", "value": "1", "procedure_key": "ANDER", "enabled": "true"},
+        {"options_key": "K", "label": "uitgeschakeld", "value": "2", "procedure_key": None, "enabled": "false"},
+        {"options_key": "K", "label": "actief", "value": "1", "procedure_key": "A, B", "enabled": "true"},
+        {"options_key": "K", "label": None, "value": "3", "procedure_key": None, "enabled": "true"},
+    ]
+    from app import generic_formulier
+
+    assert generic_formulier.bouw_labels(rijen, "A") == {"K": {"1": "actief", "2": "uitgeschakeld"}}
+
+
+def test_vertaalgegevens_zonder_procedure_key_en_gecachet(monkeypatch):
+    from app import generic_formulier, tarificatie
+
+    assert asyncio.run(generic_formulier.vertaalgegevens(None)) == {"velden": [], "labels": {}, "vrije_tekst": VRIJ}
+    oproepen = []
+
+    async def alle(sql, params):
+        oproepen.append(sql)
+        if "generic_proc" in sql:
+            return [{"fields": "L", "technical_names": "A", "order": 1, "field_type": "single_select", "required": "N", "options_key": "K", "section": "diagnose", "default_value": None,
+                     "visible_if": None, "required_if": None, "layout_column": 1, "options_parent_technical_name": None, "subsection": None, "subsection_order": None}]
+        return [{"options_key": "K", "label": "Ja", "value": "1", "procedure_key": None, "enabled": "true", "order": "1", "parent_value": None, "extra_info": None, "image_url": None}]
+
+    monkeypatch.setattr(tarificatie, "_alle", alle)
+    uit = asyncio.run(generic_formulier.vertaalgegevens("K9"))
+    assert uit["labels"] == {"K": {"1": "Ja"}} and [v["sleutel"] for v in uit["velden"]] == ["A"]
+    assert asyncio.run(generic_formulier.vertaalgegevens("K9")) is uit

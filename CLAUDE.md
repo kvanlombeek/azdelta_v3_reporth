@@ -46,10 +46,12 @@ Taal: code, commentaar, UI, logs en docs in het **Nederlands**, ook domein-ident
 | `app/procedures.py` | Procedures zoeken (Gemini-embedding + trigram + RIZIV-code) |
 | `app/ingrepen.py` | Historiek met filters. Alle artsen van de groep zien elkaars ingrepen (filter op arts optioneel) |
 | `app/brief.py` | AI-brief: prompt als lijst blokken (`bouw_blokken`, `bouw_prompt`), Gemini-aanroep, bewaren in `aibrieven_ingrepen`. Dezelfde blokken gaan naar het model én naar het inspectiescherm |
-| `app/brief_parsers.py` | Zuivere functies die codes uit `ingrepen.details` vertalen naar tekst; elke rij heeft status `ok`/`onvertaald`/`genegeerd` |
+| `app/brief_parsers.py` | Zuivere functies die codes uit `ingrepen.details` vertalen naar tekst; elke rij heeft status `ok`/`onvertaald`/`onbekend`; alles wat ingevuld is gaat naar het model, de status toont enkel waar de vertaling ontbreekt |
 | `app/brieven_overzicht.py` | Overzicht van de recente AI-brieven met de correcties van de artsen (diff via `diff_match_patch`, als segmenten `gelijk`/`toegevoegd`/`verwijderd`; de frontend rendert ze als tekst) |
 | `app/brief_voorbeelden.py` | Stijlbrief, recente brieven en correcties van de arts (SQL, gefilterd op arts en groep, enkel `ingreep_id > 4917`), Contentful-referentiebrieven |
 | `app/brief_instructies.py` | Instructies voor het model en standaardstijlbrief, letterlijk uit Retool |
+| `app/generic_formulier.py` | Generiek detailformulier `_3GenericDetailForm`: velden en keuzelijsten per `procedure_key` uit `curated_form_fields.generic_proc` en `generic_options`, genormaliseerd (`required`, `field_type`, `default_value`, opties) en gecachet; bij opslaan `valideer()` (types, onbekende sleutels, verplicht, verborgen velden en niet-toegelaten keuzes weglaten). `GET`/`POST /api/generic-formulier/{ingreep_id}`. Rijen met `email_adres` worden overgeslagen |
+| `app/generic_regels.py` | Zuivere parser voor `visible_if`/`required_if` (meerdere schrijfwijzen, haakjes, AND/OR) naar een boom, en `is_waar` om hem te evalueren. Geen `eval` |
 | `app/detailformulier.py` | Register `FORMULIEREN` (per formulier: voorvoegsel, bronnentabellen in `curated_form_fields`, algemeen domein, cementen, postop), ingreep + opgeslagen `details` en gecachte keuzelijsten |
 | `app/config.py`, `app/db.py` | Env vars, `TENANT_NAMES`, `ORTHO_GROUP`; async pool (app start ook zonder DB) |
 | `frontend/` | `npm run dev` lokaal; `npm run build` bouwt naar `app/web` (gitignored) |
@@ -70,6 +72,8 @@ Businesslogica die de server moet afdwingen (groeperen, autorisatie) blijft in P
 - Opties komen uit `curated_form_fields.thptkp` (`domein='knieprothese'`, veld = `technical_names`), `algemene_velden` (anesthesie) en `cementen` (hoofdlettercolommen; `CEMENT_NAME_81` met antibiotica, `CEMENT_NAME_83` zonder).
 - Secties 3.1 t/m 3.5 moeten in orde zijn om te kunnen opslaan; sectie N+1 verschijnt pas als N in orde is.
 
+**Generiek formulier** (`frontend/src/GeneriekFormulier.tsx`, `formulieren/generiek.ts`): geen config per formulier, de velden komen van `/api/generic-formulier/{id}`. `generiek.ts` is de spiegel van `generic_formulier.py`/`generic_regels.py` (live feedback; de server is doorslaggevend): pas je het ene aan, pas het andere aan. Opslagsleutels zijn de kale `technical_names`; waarden van verborgen velden worden bij opslaan weggelaten; `required`/`required_if` worden afgedwongen. Wat NIET werkt: persoonlijke aanpassingen (`email_adres`) en de brief-vertaling (volgt).
+
 Een nieuw detailformulier = één config in `frontend/src/formulieren/<naam>.ts` (secties, labels, soorten, regels; engine in `engine.ts`, gedeelde blokken `postop.ts`/`perop.ts`), registratie in `formulieren/index.ts` en één `Formulier(...)` in `app/detailformulier.py`. Het postoperatieve en peroperatieve blok zijn afgeleid uit de opgeslagen data omdat de Retool-modules ontbreken in de export. `_3IngreepDetails` bevat enkel het gemeenschappelijke deel (peroperatief, beschrijving, postop); de domeinmodules (fractuur, voorvoet, duim CMC, enkelartroscopie) zijn niet nagebouwd.
 
 ## AI-brief
@@ -78,7 +82,7 @@ Een nieuw detailformulier = één config in `frontend/src/formulieren/<naam>.ts`
 - De prompt wordt altijd op de server opgebouwd, nooit van de client overgenomen. "Willekeurige" Contentful-brieven zijn vast per ingreep (zaad = `ingreep_id`), zodat preview en verzonden prompt gelijk zijn.
 - Zonder bereikbaar Contentful wordt niet gegenereerd. Contentful-`domein` is een lijst.
 - Opslag in `procedures_production.aibrieven_ingrepen`: `aibrief` (bewerkt), `aibrief_origineel` (AI), `type_ai_brief = 'selfLearning'`. Een nieuwe generatie stuurt `origineel` mee; anders blijft het bestaande origineel staan. Schema ongewijzigd (Retool en Metabase lezen mee).
-- Vertaling: alleen `_3KnieTKP` wordt vertaald (parsers voor de andere formulieren volgen later); voor andere detailformulieren toont het scherm een waarschuwing. Oude `CA_*`-codes (kine, wondzorg, DVT) zijn soms onvertaald: dat is echte data en staat rood in het scherm.
+- Vertaling: `_3KnieTKP` en `_3GenericDetailForm` worden vertaald (parsers voor de andere formulieren volgen later); voor andere detailformulieren toont het scherm een waarschuwing. Het generieke formulier gaat in de tag `<generic_form_details>` met regels `sectie label: waarde` (labels uit `generic_proc`/`generic_options`, ook uitgeschakelde opties, zodat oude waarden vertaalbaar blijven) en de vrije tekst `_3GenericDetail_T_ExtraInfo` ongewijzigd als `Extra info: …`. Bewaarde sleutels zonder veld bij de procedure (en onbekende `CA_*`-velden) gaan toch mee, met hun technische naam en de ruwe waarde, en staan `onbekend` op het inspectiescherm (bewuste keuze van Kasper: liever een code dan niets; Retool liet ze weg). `CA_*` blijft via de algemene vertaling lopen. Oude `CA_*`-codes (kine, wondzorg, DVT) zijn soms onvertaald: dat is echte data en staat rood in het scherm.
 - Model via `GEMINI_BRIEF_MODEL` (standaard `gemini-3-flash-preview`; het Retool-model is onbekend). `topP 0.1`, `thinkingLevel low`, 3 pogingen.
 - **Open**: de geboortedatum wordt nog niet gemaskeerd vóór de Gemini-call (TODO in `app/brief.py`). Doen vóór een tweede ziekenhuis of bredere uitrol.
 

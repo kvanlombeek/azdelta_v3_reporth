@@ -9,7 +9,7 @@ Voorlopig bewust niet: de geboortedatum gaat ongewijzigd mee.
 
 import asyncio
 
-from app import brief_parsers as parsers, brief_voorbeelden as voorbeelden, db, detailformulier
+from app import brief_parsers as parsers, brief_voorbeelden as voorbeelden, db, detailformulier, generic_formulier
 from app.brief_instructies import CORRECTIES_INSTRUCTIE, INSTRUCTIES
 from app.cache import gecached
 from app.config import ORTHO_GROUP, settings
@@ -103,7 +103,11 @@ def bouw_blokken(
     ingreep_r = parsers.ingreep_rijen(ingreep)
     procedure_r = parsers.procedure_rijen(procedures)
     tarief_r = parsers.tarificatie_rijen(tarieven)
-    detail_r = parsers.detail_rijen(formulier, details, detail.get("velden", {}), detail.get("cementen", {}))
+    generiek = formulier == parsers.GENERIEK
+    if generiek:
+        detail_r = parsers.generic_rijen(details, detail["velden"], detail["labels"], detail["vrije_tekst"])
+    else:
+        detail_r = parsers.detail_rijen(formulier, details, detail.get("velden", {}), detail.get("cementen", {}))
     blokken = [blok("instructies", "Instructies voor het AI-model", "instructies", INSTRUCTIES)]
     if correcties:
         blokken += [
@@ -113,15 +117,19 @@ def bouw_blokken(
                 genummerd("correctie", [f"vervangen:\n{c['vervangen']}\n\ndoor:\n{c['door']}" for c in correcties]), items=correcties,
             ),
         ]
-    perop_r = parsers.algemene_rijen(details, algemeen, postop=False)
-    postop_r = parsers.algemene_rijen(details, algemeen, postop=True)
+    # De `CA_*`-velden (anesthesie, incisie, postop…) worden voor elk formulier apart vertaald, zoals in Retool. Velden die het generieke
+    # formulier zelf kent (bv. `CA_RECONSTRUCTION_TYPE`) staan al in het detailblok: niet nog eens.
+    eigen = {v["sleutel"] for v in detail["velden"]} if generiek else set()
+    algemene_details = {k: w for k, w in details.items() if k not in eigen}
+    perop_r = parsers.algemene_rijen(algemene_details, algemeen, postop=False)
+    postop_r = parsers.algemene_rijen(algemene_details, algemeen, postop=True)
     blokken += [
         blok("patient", "Patiënt", "patient_informatie", parsers.regels(patient_r), rijen=patient_r),
         blok("ingreep", "Ingreep, procedures en tarificatie", "ingreep_informatie", parsers.ingreep_tekst(ingreep_r, procedure_r, tarief_r), rijen=ingreep_r + procedure_r + tarief_r),
         blok("perop", "Peroperatieve details", "peroperatieve_details", parsers.regels(perop_r), rijen=perop_r),
     ]
-    if formulier in parsers.DETAILFORMULIEREN:
-        tag = parsers.DETAILFORMULIEREN[formulier][1]
+    if generiek or formulier in parsers.DETAILFORMULIEREN:
+        tag = parsers.GENERIEK_TAG if generiek else parsers.DETAILFORMULIEREN[formulier][1]
         blokken.append(blok("detail", f"Detailformulier ({formulier})", tag, parsers.regels(detail_r), rijen=detail_r))
     blokken.append(blok("postop", "Postoperatieve instructies", "postoperatieve_instructies", parsers.regels(postop_r), rijen=postop_r))
     if selflearning:
@@ -142,13 +150,13 @@ def waarschuwingen_van(ingreep: dict, blokken: list[dict], contentful_fout: bool
     w = []
     rijen = [r for b in blokken for r in b.get("rijen", [])]
     onvertaald = sum(r["status"] == parsers.ONVERTAALD for r in rijen)
-    genegeerd = sum(r["status"] == parsers.GENEGEERD for r in rijen)
+    onbekend = sum(r["status"] == parsers.ONBEKEND for r in rijen)
     if onvertaald:
         w.append(f"{onvertaald} veld(en) zijn niet vertaald: het model krijgt daar nog een code of technische naam.")
-    if genegeerd:
-        w.append(f"{genegeerd} veld(en) hebben een waarde maar gaan niet naar het model (onbekend in de keuzelijsten).")
+    if onbekend:
+        w.append(f"{onbekend} veld(en) horen niet bij de keuzelijsten van deze procedure: het model krijgt daar de technische naam en de ruwe waarde.")
     formulier = ingreep["detailformulier"]
-    if formulier and formulier not in parsers.DETAILFORMULIEREN:
+    if formulier and formulier not in parsers.DETAILFORMULIEREN and formulier != parsers.GENERIEK:
         w.append(f"Het detailformulier {formulier} kan v3 nog niet vertalen: die gegevens ontbreken in de brief.")
     if contentful_fout:
         w.append("De voorbeeldbrieven uit Contentful konden niet worden opgehaald. Genereren is uitgeschakeld.")
@@ -162,7 +170,12 @@ async def voorbereiden(ingreep: dict) -> dict:
     ingreep_id, arts = ingreep["ingreep_id"], ingreep["arts_email"] or ""
     id_ = {"ingreep_id": ingreep_id}
     domein = ingreep["domein"]
-    opties = detailformulier.opties_knie_tkp() if ingreep["detailformulier"] == detailformulier.FORMULIER_KNIE_TKP else asyncio.sleep(0, {})
+    if ingreep["detailformulier"] == detailformulier.FORMULIER_KNIE_TKP:
+        opties = detailformulier.opties_knie_tkp()
+    elif ingreep["detailformulier"] == parsers.GENERIEK:
+        opties = generic_formulier.vertaalgegevens(ingreep["procedure_key"])
+    else:
+        opties = asyncio.sleep(0, {})
     # Alles is onafhankelijk van elkaar: tegelijk ophalen (de verbindingspool regelt de wachtrij).
     patient_r, procedures, tarieven, algemeen, detail, stijl, leer, corr, contentful, bestaand_r = await asyncio.gather(
         _alle(PATIENT_SQL, {"patient_id": ingreep["patient_id"]}),

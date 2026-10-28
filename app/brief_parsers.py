@@ -4,10 +4,12 @@ In `ingrepen.details` staan codes (`_3KnieTKP_CD_IMPLANT: '466873001'`); het mod
 (geen database): de gegevens en keuzelijsten komen als argument binnen. Het resultaat is een lijst rijen die zowel de tekst voor het
 model als de ruwe bron voor het inspectiescherm bevat:
 
-    {"veld", "label", "ruw", "ai", "status"}   status: ok | onvertaald | genegeerd
+    {"veld", "label", "ruw", "ai", "status"}   status: ok | onvertaald | onbekend
 
 - `onvertaald`: de tekst voor het model bevat nog een code of technische naam (de vertaling ontbreekt).
-- `genegeerd`: het veld heeft een waarde maar wordt niet naar het model gestuurd.
+- `onbekend`: het veld zelf is onbekend (niet in de keuzelijsten van deze procedure): het model krijgt de technische naam en de ruwe waarde.
+
+Alles wat ingevuld is, gaat naar het model; de statussen laten enkel zien waar de vertaling ontbreekt.
 """
 
 import json
@@ -16,13 +18,16 @@ from datetime import date, datetime
 
 from app.tarificatie import ZIJDE_VAN_SNOMED
 
-OK, ONVERTAALD, GENEGEERD = "ok", "onvertaald", "genegeerd"
+OK, ONVERTAALD, ONBEKEND = "ok", "onvertaald", "onbekend"
 
 # Het keuzeveld "Andere": de vrije tekst staat in het veld met `_OTH` erachter.
 ANDERE = "74964007"
 
 # Detailformulieren die vertaald kunnen worden: formulier -> (voorvoegsel van de sleutels in `details`, tag in de prompt).
 DETAILFORMULIEREN = {"_3KnieTKP": ("_3KnieTKP_", "knie_tkp_details")}
+
+# Het generieke formulier (velden uit `generic_proc`): geen voorvoegsel; één tag voor alles, zoals in Retool.
+GENERIEK, GENERIEK_TAG = "_3GenericDetailForm", "generic_form_details"
 
 # Velden die niet in `curated_form_fields.thptkp` staan maar wel in het knie-TKP-formulier (zelfde labels als het formulier).
 EXTRA_LABELS = {
@@ -72,8 +77,8 @@ def leeg(waarde) -> bool:
 
 
 def regels(rijen: list[dict]) -> str:
-    """De tekst voor het model: één regel `label: waarde` per rij die gestuurd wordt."""
-    return "\n".join(f"{r['label']}: {r['ai']}" for r in rijen if r["status"] != GENEGEERD and r["ai"] != "")
+    """De tekst voor het model: één regel `label: waarde` per rij."""
+    return "\n".join(f"{r['label']}: {r['ai']}" for r in rijen if r["ai"] != "")
 
 
 # --- Patiënt en ingreep ---
@@ -197,7 +202,7 @@ def _algemene_rij(sleutel: str, naam: str, waarde, details: dict, velden: dict[s
         return rij(sleutel, vrije_tekst[naam], waarde, tekst(waarde))
     veld = velden.get(naam)
     if veld is None:
-        return rij(sleutel, naam, waarde, "", GENEGEERD)  # veld uit een ander domein: onbekend in de lijst
+        return rij(sleutel, naam, waarde, tekst(waarde), ONBEKEND)  # veld uit een ander domein: het model krijgt de technische naam
     ai, volledig = vertaal(waarde, veld["opties"], tekst(details.get(sleutel + "_OTH")))
     return rij(sleutel, veld["label"] or naam, waarde, ai, OK if volledig else ONVERTAALD)
 
@@ -214,7 +219,7 @@ def algemene_rijen(details: dict, velden: dict[str, dict], *, postop: bool) -> l
             continue
         naam = re.sub(r"2$", "", sleutel[sleutel.find("CA_"):])
         r = _algemene_rij(sleutel, naam, waarde, details, velden, vrije_tekst)
-        if r["status"] == GENEGEERD and naam.endswith("_OTH"):
+        if r["status"] == ONBEKEND and naam.endswith("_OTH"):
             continue  # de vrije tekst bij "Andere" zit al in het hoofdveld
         uit.append(r)
     return uit
@@ -244,4 +249,28 @@ def detail_rijen(formulier: str | None, details: dict, velden: dict[str, dict], 
             uit.append(rij(naam, naam, waarde, ai, ONVERTAALD))
         else:
             uit.append(rij(naam, label, waarde, ai, OK if volledig else ONVERTAALD))
+    return uit
+
+
+def generic_rijen(details: dict, velden: list[dict], labels: dict[str, dict[str, str]], vrije_tekst: str) -> list[dict]:
+    """Het generieke formulier: `sectie label: waarde` per ingevuld veld, in de volgorde van het formulier, dan `Extra info: …`.
+
+    `velden` = de velden van de procedure (sleutel, label, sectie, opties_sleutel), `labels` = {options_key: {waarde: label}}.
+    De vrije tekst gaat ongewijzigd mee. Een sleutel zonder veld bij deze procedure (verouderd, of van een andere module) is `onbekend`: het model krijgt de technische naam en de ruwe waarde.
+    """
+    uit, bekend = [], {vrije_tekst}
+    for veld in velden:
+        sleutel = veld["sleutel"]
+        bekend.add(sleutel)
+        waarde = details.get(sleutel)
+        if leeg(waarde):
+            continue
+        ai, volledig = vertaal(waarde, labels.get(veld["opties_sleutel"] or "", {}))
+        uit.append(rij(sleutel, f"{veld['sectie']} {(veld['label'] or sleutel).strip()}", waarde, ai, OK if volledig else ONVERTAALD))
+    for sleutel, waarde in details.items():
+        # `CA_*` (anesthesie, incisie, postop…) vertaalt `algemene_rijen`, ook voor dit formulier; die meldt zelf wat onbekend is.
+        if sleutel not in bekend and "CA_" not in sleutel and not leeg(waarde):
+            uit.append(rij(sleutel, sleutel, waarde, tekst(waarde), ONBEKEND))
+    if not leeg(details.get(vrije_tekst)):
+        uit.append(rij(vrije_tekst, "Extra info", details[vrije_tekst], tekst(details[vrije_tekst])))
     return uit

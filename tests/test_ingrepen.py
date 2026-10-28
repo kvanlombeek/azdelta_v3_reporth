@@ -26,8 +26,8 @@ def fake(monkeypatch, assistent=False, rijen=(RIJ,), procs=None):
     async def is_assistent(ortho_group, email, vandaag):
         return assistent
 
-    async def zoek(emails, regio, van, tot, q, patient, pagina):
-        gezien["zoek"] = (emails, regio, van, tot, q, patient, pagina)
+    async def zoek(emails, regio, van, tot, q, pagina):
+        gezien["zoek"] = (emails, regio, van, tot, q, pagina)
         return {"totaal": 120, "rijen": list(rijen), "procedures": procs or {}}
 
     monkeypatch.setattr(ingrepen, "artsen", artsen)
@@ -71,8 +71,8 @@ def test_assistent_hoort_bij_de_groep(monkeypatch):
     r = c.get("/api/ingrepen")
     assert gezien["zoek"][0] == ["dr.test@azdelta.be", "andere@azdelta.be"]
     assert len(r.json()["artsen"]) == 2
-    c.get("/api/ingrepen?arts=Andere@azdelta.be&regio=Knie&q=kruisband&patient=2014126260&van=2026-01-01&tot=2026-02-01&pagina=2")
-    assert gezien["zoek"] == (["andere@azdelta.be"], "Knie", date(2026, 1, 1), date(2026, 2, 1), "kruisband", "2014126260", 2)
+    c.get("/api/ingrepen?arts=Andere@azdelta.be&regio=Knie&q=kruisband&van=2026-01-01&tot=2026-02-01&pagina=2")
+    assert gezien["zoek"] == (["andere@azdelta.be"], "Knie", date(2026, 1, 1), date(2026, 2, 1), "kruisband", 2)
     assert c.get("/api/ingrepen?arts=vreemd@ander.be").status_code == 422  # enkel artsen uit de eigen groep
 
 
@@ -232,3 +232,32 @@ def test_bestaande_tarificatie_onbekend_en_ongeldig(monkeypatch):
     assert c.get(URL_BESTAAND).status_code == 404
     assert c.get("/api/tarificatie/ingreep/0").status_code == 404
     assert c.get("/api/tarificatie/ingreep/abc").status_code == 422
+
+
+def test_zoekterm_met_enkel_cijfers_is_ook_een_ingreep_id():
+    assert ingrepen.ingreep_id_uit("11982") == 11982
+    assert ingrepen.ingreep_id_uit("0") == 0
+    assert ingrepen.ingreep_id_uit("2147483647") == 2147483647
+    for geen in ("2147483648", "4411026018", "", "11982a", "TFNA", "-5", "１２３"):  # te groot (patiënt-id), geen cijfers, geen ASCII
+        assert ingrepen.ingreep_id_uit(geen) is None
+
+
+def test_zoek_geeft_ingreep_id_door_aan_de_query(monkeypatch):
+    import asyncio
+
+    gezien = []
+
+    async def alle(sql, params):
+        gezien.append(params)
+        return []
+
+    monkeypatch.setattr(ingrepen, "_alle", alle)
+    asyncio.run(ingrepen.zoek(["a@azdelta.be"], None, None, None, " 11982 ", 1))
+    assert gezien[0]["ingreep_id"] == 11982 and gezien[0]["q"] == "11982"
+    asyncio.run(ingrepen.zoek(["a@azdelta.be"], None, None, None, "tfna", 1))
+    assert gezien[1]["ingreep_id"] is None
+
+
+def test_zoek_sql_heeft_geen_patientfilter_meer_en_zoekt_op_ingreep_id():
+    assert "%(patient)s" not in ingrepen.INGREPEN_SQL
+    assert "g.ingreep_id = %(ingreep_id)s::int" in ingrepen.INGREPEN_SQL

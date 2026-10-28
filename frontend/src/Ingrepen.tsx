@@ -6,7 +6,7 @@ import { formulierPad, heeftFormulier } from "./formulieren";
 import type { HistorischeIngreep, IngrepenAntwoord, IngreepProcedure } from "./types";
 
 const FOCUS = "focus:outline-none focus-visible:ring-4 focus-visible:ring-accent";
-const FILTERS = ["arts", "regio", "q", "patient", "van", "tot"] as const;
+const FILTERS = ["arts", "regio", "q", "van", "tot"] as const;
 
 const datum = (iso: string | null) => (iso ? iso.split("-").reverse().join("/") : "–");
 
@@ -117,7 +117,7 @@ export function Ingrepen() {
 
   const zet = (k: (typeof FILTERS)[number], w: string) => { setFilters((f) => ({ ...f, [k]: w })); setPagina(1); };
   const filtersActief = FILTERS.some((f) => filters[f]);
-  const wis = () => { setZoek(""); setFilters({ arts: "", regio: "", q: "", patient: "", van: "", tot: "" }); setPagina(1); };
+  const wis = () => { setZoek(""); setFilters({ arts: "", regio: "", q: "", van: "", tot: "" }); setPagina(1); };
 
   if (fout) {
     return (
@@ -142,7 +142,12 @@ export function Ingrepen() {
       <h1 className="text-2xl font-semibold tracking-tight text-primary">Ingrepen</h1>
       <p className="mt-1 text-sm text-muted">Je chirurgisch logboek: alle geregistreerde ingrepen, nieuwste eerst.</p>
 
-      <form onSubmit={(e) => e.preventDefault()} className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-6" role="search">
+      <form onSubmit={(e) => e.preventDefault()} className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-5" role="search">
+        <div className="sm:col-span-2 lg:col-span-5">
+          <label htmlFor="f-q" className={veld}>Zoeken</label>
+          <input id="f-q" type="search" autoComplete="off" value={zoek} onChange={(e) => setZoek(e.target.value)}
+            placeholder="Plak of typ een patiënt-id, ingreep-id, opnamenummer of procedure" className={`mt-1 ${INPUT} py-2.5 text-base`} />
+        </div>
         <div className="lg:col-span-2">
           <label htmlFor="f-arts" className={veld}>Arts</label>
           <select id="f-arts" value={filters.arts} onChange={(e) => zet("arts", e.target.value)} className={`mt-1 ${INPUT}`}>
@@ -164,16 +169,6 @@ export function Ingrepen() {
         <div>
           <label htmlFor="f-tot" className={veld}>Tot en met</label>
           <input id="f-tot" type="date" value={filters.tot} min={filters.van || undefined} onChange={(e) => zet("tot", e.target.value)} className={`mt-1 ${INPUT}`} />
-        </div>
-        <div className="lg:col-span-2">
-          <label htmlFor="f-patient" className={veld}>Patiënt-id</label>
-          <input id="f-patient" type="search" autoComplete="off" inputMode="numeric" value={filters.patient}
-            onChange={(e) => zet("patient", e.target.value.trim())} placeholder="Plak een patiënt-id" className={`mt-1 ${INPUT}`} />
-        </div>
-        <div className="sm:col-span-2 lg:col-span-4">
-          <label htmlFor="f-q" className={veld}>Zoeken</label>
-          <input id="f-q" type="search" autoComplete="off" value={zoek} onChange={(e) => setZoek(e.target.value)}
-            placeholder="Procedure, patiënt- of opnamenummer" className={`mt-1 ${INPUT}`} />
         </div>
       </form>
 

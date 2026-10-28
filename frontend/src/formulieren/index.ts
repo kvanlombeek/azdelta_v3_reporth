@@ -14,9 +14,10 @@ import { KNIE_ARTRO } from "./knieArtro";
 import { KNIE_TKP } from "./knieTkp";
 import { KNIE_TKP_R_SPACER } from "./knieTkpRSpacer";
 import { KNIE_TKP_REVISIE } from "./knieTkpRevisie";
+import { GENERIEK } from "./generiek";
 import type { FormulierConfig } from "./types";
 
 export const FORMULIEREN: Record<string, FormulierConfig> = Object.fromEntries([KNIE_TKP, KNIE_TKP_REVISIE, KNIE_TKP_R_SPACER, HEUP_THP, HEUP_THPR, HEUP_THPR_SPACER, HEUP_ARTRO, KNIE_ARTRO, POLS_ARTRO, SCHOUDER_ARTRO, SCHOUDER_INSTABILITEIT, SCHOUDER_TSP, SCHOUDER_TSPR, RUG, INGREEP_DETAILS].map((f) => [f.naam, f]));
 
-export const heeftFormulier = (naam: string | null | undefined): naam is string => !!naam && naam in FORMULIEREN;
+export const heeftFormulier = (naam: string | null | undefined): naam is string => !!naam && (naam in FORMULIEREN || naam === GENERIEK);
 export const formulierPad = (naam: string, ingreepId: number) => `/detailformulier/${naam}/${ingreepId}`;

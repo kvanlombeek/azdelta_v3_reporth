@@ -32,7 +32,7 @@ LIMIT 1
 """
 
 # Filters zijn optioneel (NULL = geen filter) en altijd parameters, nooit in de SQL-tekst.
-# Zoekterm: patiënt- of opnamenummer (begint met), of procedurenaam/-key (bevat).
+# Zoekterm (één veld): ingreep-id (exact), patiënt- of opnamenummer (begint met), of procedurenaam/-key (bevat).
 INGREPEN_SQL = """
 SELECT g.ingreep_id, g.date_procedure, g.patient_id, g.arts_email, g.domein, g.lateraliteit, g.campus_naam,
        g.ambulant_gehospitaliseerd, g.detailformulier, g.procedure_key AS hoofd_key,
@@ -45,10 +45,10 @@ LEFT JOIN procedures_production.patient p ON p.patient_id = g.patient_id
 LEFT JOIN curated_form_fields.procedures h ON h.procedure_key = g.procedure_key
 WHERE g.arts_email = ANY(%(emails)s)
   AND (%(regio)s::text IS NULL OR g.domein = %(regio)s)
-  AND (%(patient)s::text IS NULL OR g.patient_id = %(patient)s)
   AND (%(van)s::date IS NULL OR g.date_procedure >= %(van)s)
   AND (%(tot)s::date IS NULL OR g.date_procedure <= %(tot)s)
   AND (%(q)s::text IS NULL
+       OR g.ingreep_id = %(ingreep_id)s::int
        OR g.patient_id ILIKE %(begint)s OR g.opname_id ILIKE %(begint)s
        OR h.procedure_name ILIKE %(bevat)s OR g.procedure_key ILIKE %(bevat)s
        OR EXISTS (SELECT 1 FROM procedures_production.procedures_ingrepen_autoid i
@@ -109,12 +109,15 @@ def procedures_per_ingreep(rijen: list[dict]) -> dict[int, list[dict]]:
     return {i: list(p.values()) for i, p in per_ingreep.items()}
 
 
-async def zoek(
-    emails: list[str], regio: str | None, van: date | None, tot: date | None, q: str, patient: str, pagina: int
-) -> dict:
+def ingreep_id_uit(q: str) -> int | None:
+    """De zoekterm als ingreep-id, als hij enkel uit cijfers bestaat en in een integer past."""
+    return int(q) if q.isascii() and q.isdigit() and int(q) < 2**31 else None
+
+
+async def zoek(emails: list[str], regio: str | None, van: date | None, tot: date | None, q: str, pagina: int) -> dict:
     q = q.strip()
     params = {
-        "emails": emails, "regio": regio, "patient": patient.strip() or None, "van": van, "tot": tot, "q": q or None,
+        "emails": emails, "regio": regio, "van": van, "tot": tot, "q": q or None, "ingreep_id": ingreep_id_uit(q),
         "begint": like_escape(q) + "%", "bevat": "%" + like_escape(q) + "%",
         "limit": PER_PAGINA, "offset": (pagina - 1) * PER_PAGINA,
     }

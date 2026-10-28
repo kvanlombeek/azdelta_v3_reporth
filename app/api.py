@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
-from app import brief, brieven_overzicht, cache, detailformulier, ingrepen, opslag, planning, procedures, tarificatie, tarificatie_codes
+from app import brief, brieven_overzicht, cache, detailformulier, generic_formulier, ingrepen, opslag, planning, procedures, tarificatie, tarificatie_codes
 from app.auth import log
 from app.config import ORTHO_GROUP, settings
 
@@ -185,12 +185,12 @@ async def _groep(request: Request) -> dict[str, str]:
 
 @router.get("/ingrepen")
 async def historiek(
-    request: Request, arts: str = "", regio: str = "", q: str = Query("", max_length=100), patient: str = Query("", max_length=40),
+    request: Request, arts: str = "", regio: str = "", q: str = Query("", max_length=100),
     van: str = "", tot: str = "", pagina: int = Query(1, ge=1, le=10000),
 ):
     """Reeds geregistreerde ingrepen, nieuwste eerst, met filters.
 
-    `arts` (leeg = alle artsen van de groep) filtert op één arts.
+    `arts` (leeg = alle artsen van de groep) filtert op één arts. `q` is één zoekveld: ingreep-id, patiënt-id, opnamenummer of procedure.
     """
     if regio and regio not in tarificatie.LICHAAMSREGIOS:
         raise HTTPException(422, "Onbekende lichaamsregio.")
@@ -203,7 +203,7 @@ async def historiek(
         if arts and arts.lower() not in namen:
             raise HTTPException(422, "Onbekende arts.")
         emails = [arts.lower()] if arts else list(namen)
-        resultaat = await ingrepen.zoek(emails, regio or None, datums[0], datums[1], q, patient, pagina)
+        resultaat = await ingrepen.zoek(emails, regio or None, datums[0], datums[1], q, pagina)
     except HTTPException:
         raise
     except Exception as exc:
@@ -351,6 +351,74 @@ async def detailformulier_openen(formulier: str, ingreep_id: int, request: Reque
         "prefills": voorstellen,
         **opties,
     }
+
+
+@router.get("/generic-formulier/{ingreep_id}")
+async def generic_formulier_openen(ingreep_id: int, request: Request):
+    """Het generieke detailformulier: de velden en keuzelijsten van de hoofdprocedure van de ingreep, met de opgeslagen waarden.
+
+    404 zoals bij de andere detailformulieren (onbekende ingreep, arts buiten de groep, ingreep met een ander detailformulier).
+    """
+    if not 0 < ingreep_id < 2**31:
+        raise HTTPException(404)
+    try:
+        namen = await _groep(request)
+        ingreep = await detailformulier.ingreep_met_details(ingreep_id)
+        if ingreep is None or (ingreep["arts_email"] or "").lower() not in namen:
+            raise HTTPException(404)
+        if not await detailformulier.hoort_bij_formulier(ingreep, generic_formulier.FORMULIER):
+            raise HTTPException(404)
+        procedure_rijen, _ = await tarificatie.opgeslagen_rijen(ingreep_id)
+        velden = await generic_formulier.formulier(ingreep["procedure_key"]) if ingreep["procedure_key"] else None
+    except HTTPException:
+        raise
+    except Exception as exc:
+        log.warning("generiek formulier niet geladen fout=%s", type(exc).__name__)
+        return JSONResponse({"detail": "De database is even niet bereikbaar."}, status_code=503)
+
+    return {
+        "ingreep": {
+            "ingreep_id": ingreep_id,
+            "patient_id": ingreep["patient_id"],
+            "datum": ingreep["date_procedure"].isoformat(),
+            "arts": namen.get((ingreep["arts_email"] or "").lower()),
+        },
+        "procedures": [{"procedure_key": r["procedure_key"], "naam": r["procedure_name"]} for r in procedure_rijen],
+        "details": detailformulier.details_json(ingreep["details"]),
+        "formulier": velden or generic_formulier.leeg_formulier(ingreep["procedure_key"]),
+    }
+
+
+class GenericOpslaan(BaseModel):
+    details: dict[str, str | list[str] | bool | int | float]  # plat, sleutels = `technical_names` (zonder voorvoegsel)
+
+
+@router.post("/generic-formulier/{ingreep_id}")
+async def generic_formulier_opslaan(ingreep_id: int, verzoek: GenericOpslaan, request: Request):
+    """Slaat het generieke detailformulier op (vervangt `details`). De server controleert de velden en de verplichte velden,
+    en laat waarden van verborgen velden weg. 404 zoals bij het openen, 422 bij een ongeldige of onvolledige invoer."""
+    if not 0 < ingreep_id < 2**31:
+        raise HTTPException(404)
+    try:
+        namen = await _groep(request)
+        ingreep = await detailformulier.ingreep_met_details(ingreep_id)
+        if ingreep is None or (ingreep["arts_email"] or "").lower() not in namen:
+            raise HTTPException(404)
+        if not await detailformulier.hoort_bij_formulier(ingreep, generic_formulier.FORMULIER):
+            raise HTTPException(404)
+        formulier = await generic_formulier.formulier(ingreep["procedure_key"]) if ingreep["procedure_key"] else generic_formulier.leeg_formulier(None)
+        details = generic_formulier.valideer(formulier, verzoek.details)
+        await opslag.bewaar_details(ingreep_id, generic_formulier.FORMULIER, details)
+    except HTTPException:
+        raise
+    except opslag.IngreepOnbekend:
+        raise HTTPException(404)
+    except opslag.OpslagFout as fout:
+        raise HTTPException(422, str(fout))
+    except Exception as exc:
+        log.warning("generiek formulier niet opgeslagen fout=%s", type(exc).__name__)
+        return JSONResponse({"detail": "Opslaan is mislukt. Er is niets bewaard."}, status_code=503)
+    return {"ingreep_id": ingreep_id}
 
 
 class Rijkeuze(BaseModel):
