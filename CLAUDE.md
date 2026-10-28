@@ -30,7 +30,7 @@ Taal: code, commentaar, UI, logs en docs in het **Nederlands**, ook domein-ident
 - Front-end: React 18 + TypeScript + Vite in `frontend/`, Tailwind 3.4.17; huisstijl als CSS-variabelen in `frontend/src/index.css`. Gewone `fetch`, geen router- of data-bibliotheek. Python is **enkel API** (`/api`, `/auth`, `/health`) en kent de frontend niet.
 - Hosting: Cloud Run (`europe-west1`), Cloud Build, secrets in Secret Manager.
 - Gemini in v3: procedures zoeken (embeddings) en de AI-brief. Nog niet: PROM-formulieren, heringreep- en ontslagbrieven, Postmark Inbound, Metabase-integratie.
-- Contentful (Content Delivery API, enkel lezen): medische voorbeeldbrieven (`voorbeeldBrief`), beheerd door de hoofdarts. Space/environment in `app/config.py`, token in `CONTENTFUL_ACCESS_TOKEN`. DNS reporth.be/.com bij Vercel.
+- Contentful (Content Delivery API, enkel lezen): medische voorbeeldbrieven (`voorbeeldBrief`), beheerd door de hoofdarts. Space/environment in `app/config.py`, token in `CONTENTFUL_ACCESS_TOKEN`. DNS van reporth.be bij Vercel (reporth.com staat niet bij Vercel).
 
 ## Structuur
 

@@ -28,7 +28,7 @@ ENTRA_AUTHORITY=de5dcc4b-b4d4-4eca-8851-2cb8bdd62c7b  # Reporth-tenant (gasten);
 ENTRA_ALLOWED_TENANTS=de5dcc4b-b4d4-4eca-8851-2cb8bdd62c7b,0d2411fc-02b6-455e-86db-122a475d9273
 ENTRA_ALLOWED_EMAILS=
 # Admins: zien alle artsen van de groep in de historiek en omzeilen de cache. Komma-gescheiden (kleine letters).
-ADMIN_EMAILS=paul.gunst@azdelta.be
+ADMIN_EMAILS=paul.gunst@azdelta.be,kasper.vanlombeek@gmail.com
 GEMINI_BRIEF_MODEL=gemini-3-flash-preview  # model dat de AI-brieven schrijft
 
 IMAGE="${REGION}-docker.pkg.dev/${PROJECT_ID}/${REPO}/${SERVICE}:$(date +%Y%m%d-%H%M%S)"
