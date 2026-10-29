@@ -80,6 +80,8 @@ def _fout(reden: str, **extra: str) -> RedirectResponse:
 
 @router.get("/login")
 async def login(request: Request):
+    if settings.demo_mode:
+        return _naar_frontend()  # de demo heeft geen login
     # Vaste redirect-URI uit config: achter de Cloud Run-proxy zou de app
     # zichzelf anders als http:// zien.
     request.session["login_via"] = "reporth" if request.query_params.get("via") == "reporth" else "organizations"
@@ -147,12 +149,14 @@ async def me(request: Request):
     user = request.session.get("user")
     if not user:
         return JSONResponse({"detail": "Niet aangemeld"}, status_code=401)
-    return user
+    return {**user, "demo": True} if settings.demo_mode else user
 
 
 @router.get("/logout")
 async def logout(request: Request):
     request.session.clear()
+    if settings.demo_mode:
+        return _naar_frontend()  # "afmelden" = opnieuw beginnen met een lege sessie
     query = urlencode({"post_logout_redirect_uri": settings.post_logout_uri})
     return RedirectResponse(
         f"https://login.microsoftonline.com/{settings.authority}/oauth2/v2.0/logout?{query}", status_code=303
@@ -172,6 +176,9 @@ class LoginRequiredMiddleware(BaseHTTPMiddleware):
     """
 
     async def dispatch(self, request: Request, call_next):
+        if settings.demo_mode and not request.session.get("user") and (request.url.path.startswith("/api/") or request.url.path == "/auth/me"):
+            # Demo: iedereen is meteen de demo-arts, zonder login. Elke bezoeker krijgt zijn eigen sessie.
+            request.session["user"] = {"name": "Demo-arts", "email": settings.demo_arts_email, "oid": "demo", "tid": "demo"}
         if request.url.path.startswith("/api/") and not request.session.get("user"):
             return JSONResponse({"detail": "Niet aangemeld"}, status_code=401)
         return await call_next(request)

@@ -3,6 +3,9 @@ import type { ReactNode } from "react";
 const FOCUS = "focus:outline-none focus-visible:ring-4 focus-visible:ring-accent";
 export const INPUT = `block w-full rounded-lg border border-line bg-white px-3 py-2 text-sm ${FOCUS} aria-[invalid=true]:border-red-500`;
 
+// Een datumveld in iOS Safari heeft een eigen minimumbreedte en loopt dan over zijn container; appearance-none laat w-full gelden.
+export const DATUM_INPUT = `${INPUT} min-w-0 max-w-full appearance-none`;
+
 export function Veld({ label, verplicht, hint, fout, htmlFor, children }: {
   label: string; verplicht?: boolean; hint?: string; fout?: string; htmlFor?: string; children: ReactNode;
 }) {

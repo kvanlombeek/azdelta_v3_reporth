@@ -176,6 +176,15 @@ async def voorbereiden(ingreep: dict) -> dict:
         opties = generic_formulier.vertaalgegevens(ingreep["procedure_key"])
     else:
         opties = asyncio.sleep(0, {})
+    if settings.demo_mode:
+        # De demo-arts is gedeeld door alle bezoekers: geen persoonlijke stijl en geen eerdere brieven of correcties van anderen.
+        persoonlijk = (asyncio.sleep(0, {"tekst": voorbeelden.STANDAARD_STIJLBRIEF, "bron": "standaard"}), asyncio.sleep(0, []), asyncio.sleep(0, []))
+    else:
+        persoonlijk = (
+            voorbeelden.stijlbrief(arts),
+            voorbeelden.selflearning_brieven(arts, ORTHO_GROUP, ingreep["procedure_key"], domein, ingreep_id),
+            voorbeelden.correcties(arts, ORTHO_GROUP, domein, ingreep_id),
+        )
     # Alles is onafhankelijk van elkaar: tegelijk ophalen (de verbindingspool regelt de wachtrij).
     patient_r, procedures, tarieven, algemeen, detail, stijl, leer, corr, contentful, bestaand_r = await asyncio.gather(
         _alle(PATIENT_SQL, {"patient_id": ingreep["patient_id"]}),
@@ -183,9 +192,7 @@ async def voorbereiden(ingreep: dict) -> dict:
         _alle(TARIEVEN_SQL, id_),
         algemene_velden(),
         opties,
-        voorbeelden.stijlbrief(arts),
-        voorbeelden.selflearning_brieven(arts, ORTHO_GROUP, ingreep["procedure_key"], domein, ingreep_id),
-        voorbeelden.correcties(arts, ORTHO_GROUP, domein, ingreep_id),
+        *persoonlijk,
         voorbeelden.contentful_brieven(domein or ""),
         _alle(BRIEF_SQL, id_),
         return_exceptions=True,

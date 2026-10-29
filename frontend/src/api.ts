@@ -1,5 +1,5 @@
 import type { GenAntwoord } from "./formulieren/generiek";
-import type { BerekenVerzoek, DetailformulierAntwoord, BrievenOverzichtAntwoord, BriefAntwoord, OpslagVerzoek, Catalogus, IngrepenAntwoord, PlanningAntwoord, ProcedureAntwoord, TarificatieAntwoord, Voorstel } from "./types";
+import type { DemoPatient, BerekenVerzoek, DetailformulierAntwoord, BrievenOverzichtAntwoord, BriefAntwoord, OpslagVerzoek, Catalogus, IngrepenAntwoord, PlanningAntwoord, ProcedureAntwoord, TarificatieAntwoord, Voorstel } from "./types";
 
 export class ApiFout extends Error {
   constructor(public status: number, message: string) {
@@ -28,7 +28,7 @@ async function haal<T>(url: string, signal?: AbortSignal, body?: unknown, method
   if (!r.ok) {
     // Bij 422 (ongeldige invoer) en bij opslaan (503) geeft de server zelf de boodschap.
     const detail = (await r.json().catch(() => null))?.detail;
-    const tekst = typeof detail === "string" && (r.status === 422 || methode === "PUT" || methode === "DELETE" || (methode === "POST" && r.status === 503)) ? detail : undefined;
+    const tekst = typeof detail === "string" && (r.status === 422 || r.status === 429 || methode === "PUT" || methode === "DELETE" || (methode === "POST" && r.status === 503)) ? detail : undefined;
     throw new ApiFout(r.status, tekst ?? FOUTTEKSTEN[r.status] ?? "Er ging iets mis. Probeer het opnieuw.");
   }
   return r.json();
@@ -42,7 +42,12 @@ export const haalBestaandeTarificatie = (ingreepId: number) => haal<TarificatieA
 export const haalPlanning = (week: string, arts: string) =>
   haal<PlanningAntwoord>(`/api/planning?${new URLSearchParams({ ...(week && { week }), ...(arts && { arts }) })}`);
 
-export const haalGebruiker = () => haal<{ name: string }>("/auth/me");
+export const haalGebruiker = () => haal<{ name: string; demo?: boolean }>("/auth/me");
+
+export const haalDemoPatienten = () => haal<{ patienten: DemoPatient[] }>("/api/demo/patienten");
+
+export const startDemoPatient = (nr: number) =>
+  haal<{ patient_id: string; planning_hash: string }>(`/api/demo/start/${nr}`, undefined, {}, "POST");
 
 export const haalProcedures = (q: string, domein: string, sorteer: string, signal: AbortSignal) =>
   haal<ProcedureAntwoord>(`/api/procedures?${new URLSearchParams({ q, domein, sorteer, k: "10" })}`, signal);

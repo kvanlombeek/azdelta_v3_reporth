@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
-from app import brief, brieven_overzicht, cache, detailformulier, generic_formulier, ingrepen, opslag, planning, procedures, tarificatie, tarificatie_codes
+from app import brief, brieven_overzicht, cache, demo, detailformulier, generic_formulier, ingrepen, opslag, planning, procedures, tarificatie, tarificatie_codes
 from app.auth import log
 from app.config import ORTHO_GROUP, settings
 
@@ -20,7 +20,7 @@ async def cache_modus(request: Request) -> None:
     cache.omzeilen.set(request.session["user"]["email"].lower() in settings.admin_emails)
 
 
-router = APIRouter(prefix="/api", dependencies=[Depends(cache_modus)])
+router = APIRouter(prefix="/api", dependencies=[Depends(cache_modus), Depends(demo.controleer_ingreep)])
 
 HASH_RE = re.compile(r"^[0-9a-f]{12}$")
 
@@ -82,7 +82,7 @@ async def nieuwe_tarificatie(patient_id: str, planning_hash: str, request: Reque
             datum = date.fromisoformat(plan["datum"])
         except (TypeError, ValueError):
             raise HTTPException(404)
-        campussen = await tarificatie.campussen()
+        campussen = await tarificatie.campussen(ORTHO_GROUP)
         assistenten = await tarificatie.assistenten(ORTHO_GROUP, datum)
         gematcht = await procedures.gematchte_procedures(
             tarificatie.gematchte_sleutels(plan["procedure_keys"]), plan["arts_email"] or "", procedures.RESULTATEN
@@ -124,12 +124,14 @@ async def catalogus_procedures():
 
 
 @router.get("/procedures")
-async def zoek_procedures(q: str = Query("", max_length=200), domein: str = "", k: int = Query(procedures.RESULTATEN, ge=1, le=50), sorteer: str = "fit"):
+async def zoek_procedures(request: Request, q: str = Query("", max_length=200), domein: str = "", k: int = Query(procedures.RESULTATEN, ge=1, le=50), sorteer: str = "fit"):
     """Procedures zoeken (tekst of RIZIV-code). Zonder zoekvraag: de populairste, eventueel per lichaamsregio."""
     if domein and domein not in tarificatie.LICHAAMSREGIOS:
         raise HTTPException(422, "Onbekende lichaamsregio.")
     if sorteer not in procedures.SORTEREN:
         raise HTTPException(422, "Onbekende sortering.")
+    if q.strip():
+        demo.verbruik(request, "zoek")  # de zoektekst gaat naar Gemini (embedding)
     try:
         return await procedures.zoek(q, domein or None, k, sorteer)
     except Exception as exc:
@@ -206,7 +208,8 @@ async def historiek(
         if arts and arts.lower() not in namen:
             raise HTTPException(422, "Onbekende arts.")
         emails = [arts.lower()] if arts else list(namen)
-        resultaat = await ingrepen.zoek(emails, regio or None, datums[0], datums[1], q, pagina)
+        eigen = {"ids": demo.eigen_ingrepen(request)} if settings.demo_mode else {}  # demo: enkel de eigen ingrepen
+        resultaat = await ingrepen.zoek(emails, regio or None, datums[0], datums[1], q, pagina, **eigen)
     except HTTPException:
         raise
     except Exception as exc:
@@ -228,6 +231,8 @@ async def overzicht_brieven(
     request: Request, arts: str = "", procedure_key: str = Query("", max_length=40), domein: str = Query("", max_length=60)
 ):
     """De 50 recentste AI-brieven van de groep met de correcties van de artsen."""
+    if settings.demo_mode:
+        raise HTTPException(404)  # zou de brieven van andere bezoekers tonen
     try:
         namen = await _groep(request)
         if arts and arts.lower() not in namen:
@@ -265,7 +270,7 @@ async def bestaande_tarificatie(ingreep_id: int, request: Request):
         sleutels = list(dict.fromkeys(r["procedure_key"] for r in procedure_rijen))
         gevonden = await procedures.bij_sleutels(sleutels)
         gekozen, nomenclatuur = await tarificatie_codes.laad(sleutels, streng=False)
-        campussen = await tarificatie.campussen()
+        campussen = await tarificatie.campussen(ORTHO_GROUP)
         assistenten = await tarificatie.assistenten(ORTHO_GROUP, ingreep["date_procedure"])
     except HTTPException:
         raise
@@ -336,7 +341,9 @@ async def detailformulier_openen(formulier: str, ingreep_id: int, request: Reque
         return JSONResponse({"detail": "De database is even niet bereikbaar."}, status_code=503)
 
     try:
-        voorstellen = await detailformulier.prefills_formulier(formulier, ingreep, list(namen))  # groep = artsen van ORTHO_GROUP
+        # groep = artsen van ORTHO_GROUP; in de demo die van AZDelta (de bezoeker kiest in de popup of hij ze gebruikt)
+        bron = [a["email"] for a in await ingrepen.artsen(demo.PREFILL_GROEP)] if settings.demo_mode else list(namen)
+        voorstellen = await detailformulier.prefills_formulier(formulier, ingreep, bron)
     except Exception as exc:  # zonder voorstellen blijft het formulier bruikbaar
         log.warning("prefills detailformulier niet berekend formulier=%s fout=%s", formulier, type(exc).__name__)
         voorstellen = {}
@@ -352,6 +359,7 @@ async def detailformulier_openen(formulier: str, ingreep_id: int, request: Reque
         "procedures": [{"procedure_key": r["procedure_key"], "naam": r["procedure_name"]} for r in procedure_rijen],
         "details": detailformulier.details_json(ingreep["details"]),
         "prefills": voorstellen,
+        "prefills_vraag": settings.demo_mode and bool(voorstellen),  # demo: de frontend vraagt of de voorstellen gebruikt worden
         **opties,
     }
 
@@ -477,6 +485,7 @@ async def nieuwe_tarificatie_opslaan(verzoek: NieuweTarificatie, request: Reques
             raise HTTPException(404)
         rijen = await opslag.voorbereiden(ORTHO_GROUP, _opslag_invoer(verzoek), gebruiker, plan["patient_id"])
         ingreep_id = await opslag.bewaar(None, rijen)
+        demo.onthoud(request, ingreep_id)
     except HTTPException:
         raise
     except opslag.OpslagFout as fout:
@@ -581,6 +590,7 @@ async def brief_voorbereiden(ingreep_id: int, request: Request):
 async def brief_genereren(ingreep_id: int, request: Request):
     """Laat het AI-model een brief schrijven. De prompt wordt hier opnieuw opgebouwd (nooit van de client overgenomen) en
     teruggegeven, zodat te zien is wat er verstuurd werd. De brief wordt pas bewaard met PUT."""
+    demo.verbruik(request, "brief")
     try:
         ingreep, _ = await _brief_ingreep(ingreep_id, request)
         voorbereid = await brief.voorbereiden(ingreep)
@@ -640,3 +650,30 @@ async def verwijder_ingreep(ingreep_id: int, request: Request):
         log.warning("ingreep niet verwijderd fout=%s", type(exc).__name__)
         return JSONResponse({"detail": "Verwijderen is mislukt. Er is niets verwijderd."}, status_code=503)
     return {"ingreep_id": ingreep_id}
+
+
+@router.get("/demo/patienten")
+async def demo_patienten():
+    """De acht fictieve patiënten van de landingspagina (enkel in demo-modus)."""
+    if not settings.demo_mode:
+        raise HTTPException(404)
+    return {"patienten": demo.kaarten()}
+
+
+@router.post("/demo/start/{nr}")
+async def demo_start(nr: int):
+    """Zet de geplande ingreep van de gekozen demopatiënt op vandaag. Antwoord: {patient_id, planning_hash} voor de tarificatielink."""
+    if not settings.demo_mode:
+        raise HTTPException(404)
+    profiel = demo.profiel(nr)
+    if profiel is None:
+        raise HTTPException(404)
+    try:
+        resultaat = await demo.start(profiel, planning.vandaag())
+    except Exception as exc:
+        log.warning("demo niet gestart fout=%s", type(exc).__name__)
+        return JSONResponse({"detail": "De database is even niet bereikbaar."}, status_code=503)
+    if resultaat is None:
+        log.warning("demopatient ontbreekt nr=%d", nr)
+        return JSONResponse({"detail": "Deze demopatiënt staat niet in de database."}, status_code=503)
+    return resultaat

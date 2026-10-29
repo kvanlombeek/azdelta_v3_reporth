@@ -44,6 +44,7 @@ FROM procedures_production.ingrepen g
 LEFT JOIN procedures_production.patient p ON p.patient_id = g.patient_id
 LEFT JOIN curated_form_fields.procedures h ON h.procedure_key = g.procedure_key
 WHERE g.arts_email = ANY(%(emails)s)
+  AND (%(ids)s::int[] IS NULL OR g.ingreep_id = ANY(%(ids)s))  -- demo: enkel de eigen ingrepen van de bezoeker
   AND (%(regio)s::text IS NULL OR g.domein = %(regio)s)
   AND (%(van)s::date IS NULL OR g.date_procedure >= %(van)s)
   AND (%(tot)s::date IS NULL OR g.date_procedure <= %(tot)s)
@@ -114,10 +115,10 @@ def ingreep_id_uit(q: str) -> int | None:
     return int(q) if q.isascii() and q.isdigit() and int(q) < 2**31 else None
 
 
-async def zoek(emails: list[str], regio: str | None, van: date | None, tot: date | None, q: str, pagina: int) -> dict:
+async def zoek(emails: list[str], regio: str | None, van: date | None, tot: date | None, q: str, pagina: int, ids: list[int] | None = None) -> dict:
     q = q.strip()
     params = {
-        "emails": emails, "regio": regio, "van": van, "tot": tot, "q": q or None, "ingreep_id": ingreep_id_uit(q),
+        "emails": emails, "ids": ids, "regio": regio, "van": van, "tot": tot, "q": q or None, "ingreep_id": ingreep_id_uit(q),
         "begint": like_escape(q) + "%", "bevat": "%" + like_escape(q) + "%",
         "limit": PER_PAGINA, "offset": (pagina - 1) * PER_PAGINA,
     }

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { ApiFout, haalIngrepen, verwijderIngreep } from "./api";
 import { Kader } from "./Kader";
-import { INPUT } from "./velden";
+import { DATUM_INPUT, INPUT } from "./velden";
 import { formulierPad, heeftFormulier } from "./formulieren";
 import type { HistorischeIngreep, IngrepenAntwoord, IngreepProcedure } from "./types";
 
@@ -164,11 +164,11 @@ export function Ingrepen() {
         </div>
         <div>
           <label htmlFor="f-van" className={veld}>Van</label>
-          <input id="f-van" type="date" value={filters.van} max={filters.tot || undefined} onChange={(e) => zet("van", e.target.value)} className={`mt-1 ${INPUT}`} />
+          <input id="f-van" type="date" value={filters.van} max={filters.tot || undefined} onChange={(e) => zet("van", e.target.value)} className={`mt-1 ${DATUM_INPUT}`} />
         </div>
         <div>
           <label htmlFor="f-tot" className={veld}>Tot en met</label>
-          <input id="f-tot" type="date" value={filters.tot} min={filters.van || undefined} onChange={(e) => zet("tot", e.target.value)} className={`mt-1 ${INPUT}`} />
+          <input id="f-tot" type="date" value={filters.tot} min={filters.van || undefined} onChange={(e) => zet("tot", e.target.value)} className={`mt-1 ${DATUM_INPUT}`} />
         </div>
       </form>
 

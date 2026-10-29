@@ -24,6 +24,7 @@ export type Antwoord = {
   procedures: { procedure_key: string; naam: string | null }[];
   details: Record<string, unknown>;
   prefills: Record<string, { waarde: string | string[]; bron: "arts" | "groep" }>; // sleutels zoals in `details`; enkel bij een nog leeg formulier
+  prefills_vraag?: boolean; // demo: vraag de bezoeker of hij de voorstellen wil gebruiken of blanco wil starten
   velden: Record<string, { label: string | null; verplicht: string | null; opties: Keuze[] }>;
   algemeen: Record<string, Keuze[]>;
   algemene_labels: Record<string, string>; // labels van de algemene velden (postoperatief, anesthesie, …)

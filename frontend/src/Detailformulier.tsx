@@ -56,7 +56,37 @@ function VasteDetailformulierPagina({ naam, id }: { naam: string; id: number }) 
   );
 }
 
+// Demo: bij een nog leeg formulier eerst vragen of de voorstellen (prefills) gebruikt worden of dat de arts blanco start.
 function DetailFormulier({ config, data }: { config: FormulierConfig; data: Antwoord }) {
+  const leeg = Object.keys(uitDetails(config, data.details)).length === 0;
+  const [keuze, setKeuze] = useState<"vragen" | "gebruiken" | "blanco">(data.prefills_vraag && leeg ? "vragen" : "gebruiken");
+  if (keuze === "vragen") return <PrefillKeuze aantal={Object.keys(data.prefills).length} kies={(gebruik) => setKeuze(gebruik ? "gebruiken" : "blanco")} />;
+  return <DetailFormulierInhoud config={config} data={keuze === "blanco" ? { ...data, prefills: {} } : data} />;
+}
+
+function PrefillKeuze({ aantal, kies }: { aantal: number; kies: (gebruik: boolean) => void }) {
+  return (
+    <div className="fixed inset-0 z-30 flex items-center justify-center bg-primary/40 p-4">
+      <div role="dialog" aria-modal="true" aria-labelledby="prefill-titel" className="w-full max-w-md rounded-xl bg-white p-6 shadow-lg">
+        <h2 id="prefill-titel" className="text-lg font-semibold text-primary">Formulier vooraf invullen?</h2>
+        <p className="mt-3 text-sm text-primary">
+          Prefills zijn voorstellen voor de velden van dit formulier, gebaseerd op wat de artsen van AZ Delta het vaakst kozen bij deze procedure.
+          Voor dit formulier zijn er {aantal} voorstellen. Je kan ze nog aanpassen en je controleert alles voor je bewaart.
+        </p>
+        <div className="mt-6 flex flex-col gap-2 sm:flex-row-reverse">
+          <button type="button" autoFocus onClick={() => kies(true)} className={`rounded-lg bg-primary px-4 py-2 text-sm font-medium text-white hover:opacity-90 ${FOCUS}`}>
+            Prefills gebruiken
+          </button>
+          <button type="button" onClick={() => kies(false)} className={`rounded-lg px-4 py-2 text-sm font-medium text-primary ring-1 ring-line hover:bg-surface ${FOCUS}`}>
+            Blanco formulier
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function DetailFormulierInhoud({ config, data }: { config: FormulierConfig; data: Antwoord }) {
   const { secties } = config;
   const sectieCodes = useMemo(() => codesPerSectie(config), [config]);
   // Een nog leeg formulier start met de voorstellen uit eerdere ingrepen; al bewaarde details blijven ongemoeid.

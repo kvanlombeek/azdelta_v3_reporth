@@ -54,7 +54,7 @@ const initialen = (naam: string | null) =>
   (naam ?? "").split(/\s+/).filter(Boolean).slice(0, 2).map((d) => d[0].toUpperCase()).join("") || "?";
 
 // Cirkel rechts in de balk met de foto (of initialen) van de gebruiker; klikken opent een menu met afmelden.
-function Profielmenu({ naam }: { naam: string | null }) {
+function Profielmenu({ naam, demo }: { naam: string | null; demo: boolean }) {
   const [open, setOpen] = useState(false);
   return (
     <div className="relative ml-auto" onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && setOpen(false)}
@@ -66,7 +66,7 @@ function Profielmenu({ naam }: { naam: string | null }) {
       {open && (
         <div className="absolute right-0 top-full z-10 mt-2 min-w-48 rounded-lg border border-line bg-white p-1 shadow-lg">
           {naam && <p className="truncate px-3 py-2 text-sm text-muted">{naam}</p>}
-          <a href="/auth/logout" className={`block rounded-md px-3 py-2 text-sm text-primary hover:bg-surface ${FOCUS}`}>Afmelden</a>
+          <a href="/auth/logout" className={`block rounded-md px-3 py-2 text-sm text-primary hover:bg-surface ${FOCUS}`}>{demo ? "Opnieuw beginnen" : "Afmelden"}</a>
         </div>
       )}
     </div>
@@ -75,12 +75,20 @@ function Profielmenu({ naam }: { naam: string | null }) {
 
 export function Kader({ children, breed, kaal }: { children: ReactNode; breed?: boolean; kaal?: boolean }) {
   const [naam, setNaam] = useState<string | null>(null);
+  const [demo, setDemo] = useState(false);
   useEffect(() => {
     if (kaal) return;
-    fetch("/auth/me").then((r) => (r.ok ? r.json() : null)).then((u) => setNaam(u?.name ?? null)).catch(() => {});
+    fetch("/auth/me").then((r) => (r.ok ? r.json() : null)).then((u) => { setNaam(u?.name ?? null); setDemo(!!u?.demo); }).catch(() => {});
   }, [kaal]);
+  // Demo: enkel patiënten kiezen; geen historiek, zoeken of rapporten.
+  const menu = demo ? [{ ...MENU[0], naam: "Patiënten" }] : MENU;
   return (
     <>
+      {demo && (
+        <p className="bg-accent px-4 py-1.5 text-center text-xs font-medium text-primary">
+          Demo met fictieve patiënten. Je ziet enkel wat je zelf in deze sessie bewaart.
+        </p>
+      )}
       <header className="border-b border-line bg-white">
         <div className="mx-auto flex h-16 max-w-6xl items-center gap-3 px-4 sm:px-8">
           <a href="/" className={`flex items-center gap-3 rounded-lg ${FOCUS}`}>
@@ -88,7 +96,7 @@ export function Kader({ children, breed, kaal }: { children: ReactNode; breed?: 
             <span className="text-lg font-semibold tracking-tight text-primary">Reporth</span>
           </a>
           {!kaal && <nav className="flex flex-1 items-center justify-evenly px-4 text-sm sm:px-10">
-            {MENU.map((item) =>
+            {menu.map((item) =>
               "kinderen" in item ? <Uitklapmenu key={item.naam} naam={item.naam} icoon={item.icoon} kinderen={item.kinderen} /> : (
                 <a key={item.pad} href={item.pad} aria-current={isActief(item.pad) ? "page" : undefined} className={`flex items-center gap-1.5 py-1 ${actiefKlasse(isActief(item.pad))} ${FOCUS}`}>
                   {item.icoon}{item.naam}
@@ -96,7 +104,7 @@ export function Kader({ children, breed, kaal }: { children: ReactNode; breed?: 
               )
             )}
           </nav>}
-          {!kaal && <Profielmenu naam={naam} />}
+          {!kaal && <Profielmenu naam={naam} demo={demo} />}
         </div>
       </header>
       <main className={`mx-auto px-4 py-8 sm:px-8 ${breed ? "max-w-6xl" : "max-w-5xl"}`}>{children}</main>

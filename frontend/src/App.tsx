@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
-import { ApiFout, haalBestaandeTarificatie, haalNieuweTarificatie } from "./api";
+import { ApiFout, haalBestaandeTarificatie, haalGebruiker, haalNieuweTarificatie } from "./api";
 import { Afgemeld, Aanmelden, Fout } from "./Aanmelding";
 import { BriefPagina } from "./Brief";
 import { BrievenOverzicht } from "./BrievenOverzicht";
+import { DemoStart } from "./Demo";
 import { Ingrepen } from "./Ingrepen";
 import { DetailformulierPagina } from "./Detailformulier";
 import { Kader } from "./Kader";
@@ -27,7 +28,7 @@ function routeVanPad(pad: string): Route | null {
 
 export default function App() {
   const pad = window.location.pathname;
-  if (pad === "/") return <Planning />;
+  if (pad === "/") return <Start />;
   if (pad === "/ingrepen") return <Ingrepen />;
   if (pad === "/patienten") return <ZoekPatiënt />;
   if (pad === "/brieven-overzicht") return <BrievenOverzicht />;
@@ -38,6 +39,16 @@ export default function App() {
   if (detail) return <DetailformulierPagina naam={detail[1]} id={Number(detail[2])} />;
   if (/^\/brief\/\d{1,10}\/?$/.test(pad)) return <BriefPagina id={Number(pad.split("/")[2])} />;
   return <Tarificatie />;
+}
+
+// Landing: de weekplanning, of in de demo de keuze uit de fictieve patiënten.
+function Start() {
+  const [demo, setDemo] = useState<boolean | null>(null);
+  useEffect(() => {
+    haalGebruiker().then((u) => setDemo(!!u.demo)).catch(() => setDemo(false));
+  }, []);
+  if (demo === null) return null;
+  return demo ? <DemoStart /> : <Planning />;
 }
 
 // Tijdelijk: de menu-ingang staat er al, de pagina zelf volgt.

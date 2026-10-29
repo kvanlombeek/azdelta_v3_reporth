@@ -14,7 +14,6 @@ from psycopg.types.json import Jsonb
 from app import db, detailformulier, tarificatie, tarificatie_codes
 from app.tarificatie_codes import VERBLIJVEN, hoofdcode
 
-ZIEKENHUIS_VEURNE = "AZ West Veurne"  # alle andere campussen horen bij AZ Delta (zoals in Retool)
 
 
 class OpslagFout(Exception):
@@ -120,7 +119,7 @@ async def voorbereiden(ortho_group: str, v: dict, gebruiker_email: str, patient_
     arts = await arts_van(ortho_group, v["arts_email"])
     if not arts:
         raise OpslagFout("Onbekende arts.")
-    campus = next((c for c in await tarificatie.campussen() if c["campus_code"] == v["campus_code"]), None)
+    campus = next((c for c in await tarificatie.campussen(ortho_group) if c["campus_code"] == v["campus_code"]), None)
     if not campus:
         raise OpslagFout("Onbekende campus.")
     if v["regio"] not in tarificatie.LICHAAMSREGIOS:
@@ -172,7 +171,7 @@ async def voorbereiden(ortho_group: str, v: dict, gebruiker_email: str, patient_
     ingreep = {
         "arts_email": arts["email"].lower(), "arts": arts["naam"], "arts_riziv_nummer": arts["rizivnr"],
         "assistent_interne_nummer": hulp_nummer, "assistent": hulp_naam,
-        "ziekenhuis": ZIEKENHUIS_VEURNE if campus["campus_naam"] == ZIEKENHUIS_VEURNE else "AZ Delta",
+        "ziekenhuis": campus["ziekenhuis"],
         "campus_code": campus["campus_code"], "campus_naam": campus["campus_naam"], "date_procedure": v["datum"],
         "ambulant_gehospitaliseerd": verblijf_tekst, "cd_ltrlty": v["lateraliteit"],
         "lateraliteit": tarificatie.LATERALITEIT[v["lateraliteit"]], "opname_id": v["opname_id"], "domein": v["regio"],

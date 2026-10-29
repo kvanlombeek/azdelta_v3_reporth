@@ -6,7 +6,7 @@ from dataclasses import dataclass
 
 from dotenv import load_dotenv
 
-load_dotenv()  # overschrijft geen variabelen die al gezet zijn
+load_dotenv(os.getenv("DOTENV_PATH") or None)  # overschrijft geen variabelen die al gezet zijn; DOTENV_PATH = ander bestand (bv. .env.demo)
 
 # Leesbare namen voor gekende tenants. Onbekend = tenant-ID tonen.
 TENANT_NAMES = {
@@ -14,8 +14,11 @@ TENANT_NAMES = {
     "0d2411fc-02b6-455e-86db-122a475d9273": "AZ Delta",
 }
 
+# Demo-modus (demo.reporth.be): geen login, 8 fictieve patiënten, groep AZDemo. Staat enkel aan op de aparte demo-service.
+DEMO_MODE = os.getenv("DEMO_MODE", "").strip().lower() == "true"
+
 # Voorlopig vast. Later per gebruiker (in Retool: current_user.metadata.ortho_group).
-ORTHO_GROUP = "AZDelta"
+ORTHO_GROUP = "AZDemo" if DEMO_MODE else "AZDelta"
 
 # Contentful: de hoofdarts beheert daar de medische voorbeeldbrieven (content type `voorbeeldBrief`). Geen geheimen.
 CONTENTFUL_SPACE_ID = "xzjr827esr4k"
@@ -30,6 +33,12 @@ REQUIRED = [
     "SESSION_SECRET",
     "DATABASE_URL",
 ]
+
+
+# De demo heeft geen Entra-login nodig, wel een demo-arts (uit de artsen van groep AZDemo).
+REQUIRED_DEMO = ["SESSION_SECRET", "DATABASE_URL", "DEMO_ARTS_EMAIL"]
+# Vangnet: een demo-service mag nooit productie-instellingen dragen (echte login, admins, dev-login).
+VERBODEN_IN_DEMO = ["ENTRA_CLIENT_SECRET", "ADMIN_EMAILS", "DEV_LOGIN_EMAIL"]
 
 
 def _csv(name: str) -> frozenset[str]:
@@ -55,6 +64,9 @@ class Settings:
     contentful_token: str  # Content Delivery API (enkel lezen); zonder token geen voorbeeldbrieven en dus geen brieven
     frontend_url: str  # waar de gebruiker na het inloggen landt; productie: '/' (zelfde domein)
     dev_login_email: str  # enkel lokaal; leeg = dev-login uit
+    demo_mode: bool  # demo.reporth.be: geen login, groep AZDemo
+    demo_arts_email: str  # de arts waarmee elke demo-bezoeker werkt (een arts uit groep AZDemo)
+    demo_campus_code: str  # campus_code voor de demo-planning (uit curated_form_fields.ziekenhuizen_campussen)
 
     @property
     def metadata_url(self) -> str:
@@ -62,13 +74,18 @@ class Settings:
 
 
 def load_settings() -> Settings:
-    missing = [name for name in REQUIRED if not os.getenv(name, "").strip()]
+    missing = [name for name in (REQUIRED_DEMO if DEMO_MODE else REQUIRED) if not os.getenv(name, "").strip()]
     if missing:
         # Enkel namen tonen, nooit waarden.
         sys.exit(f"Configuratiefout: ontbrekende omgevingsvariabele(n): {', '.join(missing)}")
 
+    if DEMO_MODE:
+        aanwezig = [name for name in VERBODEN_IN_DEMO if os.getenv(name, "").strip()]
+        if aanwezig:
+            sys.exit(f"Configuratiefout: DEMO_MODE samen met {', '.join(aanwezig)} is niet toegelaten")
+
     allowed_tenants = _csv("ENTRA_ALLOWED_TENANTS")
-    if not allowed_tenants:
+    if not allowed_tenants and not DEMO_MODE:
         sys.exit("Configuratiefout: ENTRA_ALLOWED_TENANTS bevat geen tenant-ID's")
 
     dev_login_email = os.getenv("DEV_LOGIN_EMAIL", "").strip().lower()
@@ -78,11 +95,11 @@ def load_settings() -> Settings:
         sys.exit("Configuratiefout: DEV_LOGIN_EMAIL is enkel toegelaten lokaal, niet op Cloud Run")
 
     return Settings(
-        client_id=os.environ["ENTRA_CLIENT_ID"].strip(),
-        client_secret=os.environ["ENTRA_CLIENT_SECRET"].strip(),
+        client_id=os.getenv("ENTRA_CLIENT_ID", "").strip(),
+        client_secret=os.getenv("ENTRA_CLIENT_SECRET", "").strip(),
         authority=os.getenv("ENTRA_AUTHORITY", "organizations").strip() or "organizations",
-        redirect_uri=os.environ["ENTRA_REDIRECT_URI"].strip(),
-        post_logout_uri=os.environ["ENTRA_POST_LOGOUT_URI"].strip(),
+        redirect_uri=os.getenv("ENTRA_REDIRECT_URI", "").strip(),
+        post_logout_uri=os.getenv("ENTRA_POST_LOGOUT_URI", "").strip(),
         allowed_tenants=allowed_tenants,
         allowed_emails=_csv("ENTRA_ALLOWED_EMAILS"),
         admin_emails=_csv("ADMIN_EMAILS"),
@@ -94,6 +111,9 @@ def load_settings() -> Settings:
         contentful_token=os.getenv("CONTENTFUL_ACCESS_TOKEN", "").strip(),
         frontend_url=os.getenv("FRONTEND_URL", "/").strip() or "/",
         dev_login_email=dev_login_email,
+        demo_mode=DEMO_MODE,
+        demo_arts_email=os.getenv("DEMO_ARTS_EMAIL", "").strip().lower(),
+        demo_campus_code=os.getenv("DEMO_CAMPUS_CODE", "").strip(),
     )
 
 

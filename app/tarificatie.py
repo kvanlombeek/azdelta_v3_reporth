@@ -15,9 +15,6 @@ from app.cache import gecached
 # Enkel recente planningen: de patiënttabel bevat ook heel oude planningen.
 MAX_DAGEN_TERUG = 30
 
-# Voorlopig enkel AZ Delta. Later af te leiden van de aangemelde gebruiker (tid).
-ZIEKENHUIS_CAMPUSSEN = "AZ Delta"
-
 LICHAAMSREGIOS = ["Elleboog/Voorarm", "Enkel/Voet", "Hand/Pols", "Heup", "Knie", "Rug", "Schouder", "Bekken"]
 AMBULANT_GEHOSPITALISEERD = ["Ambulant", "Gehospitaliseerd"]
 # SNOMED-code (zoals in planning en ingrepen.cd_ltrlty) -> tekst (ingrepen.lateraliteit).
@@ -53,9 +50,9 @@ WHERE p.patient_id = %(patient_id)s
 """
 
 CAMPUSSEN_SQL = """
-SELECT campus_code, campus_naam
+SELECT campus_code, campus_naam, ziekenhuis
 FROM curated_form_fields.ziekenhuizen_campussen
-WHERE ziekenhuis = %(ziekenhuis)s
+WHERE ortho_group = %(ortho_group)s
 ORDER BY campus_naam
 """
 
@@ -84,8 +81,9 @@ async def geplande_ingreep(ortho_group: str, patient_id: str, van: date) -> dict
 
 
 @gecached(600)
-async def campussen() -> list[dict]:
-    return await _alle(CAMPUSSEN_SQL, {"ziekenhuis": ZIEKENHUIS_CAMPUSSEN})
+async def campussen(ortho_group: str) -> list[dict]:
+    """De campussen van de groep; een arts krijgt enkel de campussen van de eigen ortho_group te zien."""
+    return await _alle(CAMPUSSEN_SQL, {"ortho_group": ortho_group})
 
 
 @gecached(300)

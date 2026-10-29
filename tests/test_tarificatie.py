@@ -24,7 +24,7 @@ PLAN = {
     "geslacht": "man",
     "geboortedatum": date(1970, 10, 24),
 }
-CAMPUSSEN = [{"campus_code": "1100", "campus_naam": "AZ Delta Brugsesteenweg"}]
+CAMPUSSEN = [{"campus_code": "1100", "campus_naam": "AZ Delta Brugsesteenweg", "ziekenhuis": "AZ Delta"}]
 ASSISTENTEN = [{"internnummer": "42", "naam": "dr. Assistent"}]
 
 
@@ -38,7 +38,7 @@ def fake_db(monkeypatch, plan=PLAN):
         calls["plan"] = (ortho_group, patient_id, van)
         return plan
 
-    async def campussen():
+    async def campussen(ortho_group):
         return CAMPUSSEN
 
     async def assistenten(ortho_group, datum):
@@ -380,3 +380,17 @@ def test_orden_gematcht_eerst_eigen_keuzes_van_de_arts():
     # De arts koos c het vaakst; b en d staan gelijk (zelfde frequentie): planningsvolgorde.
     assert procedures.orden_gematcht(sleutels, {"c": 9, "b": 1, "d": 1}, details, 10) == ["c", "b", "d", "a"]
     assert procedures.orden_gematcht(sleutels, {}, details, 2) == ["a", "b"]  # zonder historiek: globale frequentie, max. k
+
+
+def test_campussen_zijn_die_van_de_eigen_groep(monkeypatch):
+    import asyncio
+
+    gezien = {}
+
+    async def _alle(sql, params):
+        gezien["sql"], gezien["params"] = sql, params
+        return []
+
+    monkeypatch.setattr(tarificatie, "_alle", _alle)
+    asyncio.run(tarificatie.campussen("AZDemo"))
+    assert "ortho_group = %(ortho_group)s" in gezien["sql"] and gezien["params"] == {"ortho_group": "AZDemo"}

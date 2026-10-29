@@ -39,7 +39,7 @@ def fake_voorbereiding(monkeypatch, groepen=None):
             groepen.append(ortho_group)
         return {"dr.test@azdelta.be": ARTS, "andere@azdelta.be": COLLEGA}.get(email.lower())
 
-    async def campussen():
+    async def campussen(ortho_group):
         return CAMPUSSEN
 
     async def assistenten(ortho_group, datum):

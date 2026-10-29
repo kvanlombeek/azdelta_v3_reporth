@@ -200,3 +200,11 @@ export type OverzichtBrief = {
   aantal_correcties: number;
 };
 export type BrievenOverzichtAntwoord = { artsen: { email: string; naam: string }[]; domeinen: string[]; brieven: OverzichtBrief[] };
+
+export interface DemoPatient {
+  nr: number;
+  geslacht: string;
+  leeftijd: number;
+  comorbiditeiten: string[];
+  planning: string;
+}

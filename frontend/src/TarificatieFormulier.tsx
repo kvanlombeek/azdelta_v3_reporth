@@ -2,7 +2,7 @@ import { useState } from "react";
 import { bewaarBestaandeTarificatie, bewaarNieuweTarificatie } from "./api";
 import { Procedures } from "./Procedures";
 import { Tarificatie } from "./Tarificatie";
-import { INPUT, Keuzerondjes, Uitklapknop, Veld } from "./velden";
+import { DATUM_INPUT, INPUT, Keuzerondjes, Uitklapknop, Veld } from "./velden";
 import type { Rij, TarificatieAntwoord } from "./types";
 import { foutmelding, nieuweKeuze, selecties, type Gekozen, type Zijde } from "./zijden";
 import { IcoonVolgende, KNOP_ACCENT } from "./Icoon";
@@ -140,7 +140,7 @@ export function TarificatieFormulier({ antwoord }: { antwoord: TarificatieAntwoo
         <div className="grid gap-5 sm:grid-cols-2">
             <div className="space-y-5">
               <Veld label="Datum" verplicht htmlFor="datum" fout={fouten.datum}>
-                <input id="datum" type="date" value={w.datum} onChange={(e) => zet("datum", e.target.value)} className={INPUT} aria-invalid={!!fouten.datum} />
+                <input id="datum" type="date" value={w.datum} onChange={(e) => zet("datum", e.target.value)} className={DATUM_INPUT} aria-invalid={!!fouten.datum} />
               </Veld>
               <Veld label="Opnamenummer" verplicht htmlFor="opname" hint="Inschrijvingsnummer uit HIX: 8 of 9 cijfers." fout={fouten.opname_id}>
                 <input id="opname" inputMode="numeric" value={w.opname_id} onChange={(e) => zet("opname_id", e.target.value.trim())} className={INPUT} aria-invalid={!!fouten.opname_id} />

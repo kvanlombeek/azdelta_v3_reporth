@@ -53,6 +53,7 @@ Taal: code, commentaar, UI, logs en docs in het **Nederlands**, ook domein-ident
 | `app/generic_formulier.py` | Generiek detailformulier `_3GenericDetailForm`: velden en keuzelijsten per `procedure_key` uit `curated_form_fields.generic_proc` en `generic_options`, genormaliseerd (`required`, `field_type`, `default_value`, opties) en gecachet; bij opslaan `valideer()` (types, onbekende sleutels, verplicht, verborgen velden en niet-toegelaten keuzes weglaten). `GET`/`POST /api/generic-formulier/{ingreep_id}`. Rijen met `email_adres` worden overgeslagen |
 | `app/generic_regels.py` | Zuivere parser voor `visible_if`/`required_if` (meerdere schrijfwijzen, haakjes, AND/OR) naar een boom, en `is_waar` om hem te evalueren. Geen `eval` |
 | `app/detailformulier.py` | Register `FORMULIEREN` (per formulier: voorvoegsel, bronnentabellen in `curated_form_fields`, algemeen domein, cementen, postop), ingreep + opgeslagen `details` en gecachte keuzelijsten |
+| `app/demo.py`, `demo/seed_patienten.sql` | Demo-modus (zie "Demo" hieronder): acht fictieve patiënten, start van de flow, sessiefilter, limieten, seed-SQL (door Kasper te draaien) |
 | `app/config.py`, `app/db.py` | Env vars, `TENANT_NAMES`, `ORTHO_GROUP`; async pool (app start ook zonder DB) |
 | `frontend/` | `npm run dev` lokaal; `npm run build` bouwt naar `app/web` (gitignored) |
 | `tests/` | pytest; `conftest.py` zet test-env vóór import van `app.config` |
@@ -85,6 +86,18 @@ Een nieuw detailformulier = één config in `frontend/src/formulieren/<naam>.ts`
 - Vertaling: `_3KnieTKP` en `_3GenericDetailForm` worden vertaald (parsers voor de andere formulieren volgen later); voor andere detailformulieren toont het scherm een waarschuwing. Het generieke formulier gaat in de tag `<generic_form_details>` met regels `sectie label: waarde` (labels uit `generic_proc`/`generic_options`, ook uitgeschakelde opties, zodat oude waarden vertaalbaar blijven) en de vrije tekst `_3GenericDetail_T_ExtraInfo` ongewijzigd als `Extra info: …`. Bewaarde sleutels zonder veld bij de procedure (en onbekende `CA_*`-velden) gaan toch mee, met hun technische naam en de ruwe waarde, en staan `onbekend` op het inspectiescherm (bewuste keuze van Kasper: liever een code dan niets; Retool liet ze weg). `CA_*` blijft via de algemene vertaling lopen. Oude `CA_*`-codes (kine, wondzorg, DVT) zijn soms onvertaald: dat is echte data en staat rood in het scherm.
 - Model via `GEMINI_BRIEF_MODEL` (standaard `gemini-3-flash-preview`; het Retool-model is onbekend). `topP 0.1`, `thinkingLevel low`, 3 pogingen.
 - **Open**: de geboortedatum wordt nog niet gemaskeerd vóór de Gemini-call (TODO in `app/brief.py`). Doen vóór een tweede ziekenhuis of bredere uitrol.
+
+## Demo (demo.reporth.be)
+
+Aparte Cloud Run-service met dezelfde image en `DEMO_MODE=true`; zelfde database, groep `AZDemo` (`ORTHO_GROUP` volgt de modus). Geen login: de middleware zet elke bezoeker meteen als demo-arts (`DEMO_ARTS_EMAIL`, een arts uit groep AZDemo) in zijn eigen sessie. Campussen komen uit `curated_form_fields.ziekenhuizen_campussen` gefilterd op `ortho_group` (AZDemo: 8887 AZ Demo Noord, 8888 AZ Demo Zuid); `ingrepen.ziekenhuis` komt uit de campusrij. Het opnamenummer van alle demopatiënten is `11111111`. Env vars: `DEMO_MODE`, `DEMO_ARTS_EMAIL`, `DEMO_CAMPUS_CODE` (een van die campuscodes, optioneel), `SESSION_SECRET`, `DATABASE_URL` (+ Gemini/Contentful); `config.py` weigert te starten als `ENTRA_CLIENT_SECRET`, `ADMIN_EMAILS` of `DEV_LOGIN_EMAIL` ook gezet zijn. Lokaal testen: `DOTENV_PATH=.env.demo` (eigen bestand, zodat de Entra-instellingen van `.env` niet meekomen).
+- Landing `/` toont acht kaarten (`Demo.tsx`, grijze silhouetten, tekst uit `demo.PROFIELEN`). Een klik doet `POST /api/demo/start/{nr}`: de server zet `geplande_procedure` van die demopatiënt (`DEMO-P01…08`, groep AZDemo) op vandaag en geeft `patient_id` + `planning_hash`; daarna loopt de gewone flow. Dit is de enige schrijfactie buiten het gewone opslaan, en raakt enkel die acht rijen.
+- Bezoekers zien niets van elkaar: de ingreep-id's die ze zelf bewaren staan in de sessiecookie (`demo.onthoud`); elk endpoint met `{ingreep_id}` geeft 404 voor andere (router-afhankelijkheid `demo.controleer_ingreep`), `/api/ingrepen` filtert erop, `/api/brieven-overzicht` bestaat niet. De brief gebruikt in de demo geen persoonlijke stijl, eerdere brieven of correcties (de demo-arts is gedeeld).
+- **Prefills (bewuste uitzondering op de groepsisolatie, Kasper okt 2026)**: in de demo gebruikt de voorinvulling van de detailformulieren de gewoontes van de artsen van `AZDelta` (`demo.PREFILL_GROEP`; enkel geaggregeerde waarden, ≥3 keer en >50%, geen patiënt- of artsgegevens). Bij een nog leeg formulier met voorstellen (`prefills_vraag` in het antwoord) vraagt een popup in `Detailformulier.tsx` of de bezoeker ze gebruikt of blanco start. Geen sessievlag of knop meer.
+- Het menu van de demo bevat enkel "Patiënten" (geen Ingrepen, Zoek patiënt of Rapporten).
+- Gemini is publiek bereikbaar: limiet per sessie en per dag (`demo.LIMIETEN`, 429) op brief genereren en procedures zoeken met tekst.
+- Opruiming: `demo.opruimen()` verwijdert bij het starten van een demopatiënt (hoogstens eens per 10 minuten per instantie) de `imported`-ingrepen van `DEMO-P…`-patiënten in groep AZDemo ouder dan 24 uur. Zonder bezoekers blijven oude ingrepen dus staan tot de volgende bezoeker (Metabase ziet ze zolang).
+- Deploy: `deploy_demo.sh` (aparte service, eigen sessiesecret `reporth-demo-session-secret`, zelfde database-URL/Gemini/Contentful); domain mapping en CNAME in README.
+- **Open**: `procedure_keys` van de demopatiënten (nu leeg, de arts zoekt zelf); eigen databasegebruiker met beperkte rechten voor de demo-service (nu dezelfde `DATABASE_URL` als productie).
 
 ## Commando's
 
@@ -147,7 +160,7 @@ python -m pytest
 ## Secrets en config
 
 - `.env` staat in `.gitignore`: nooit committen, tonen of uitlezen. `.env.example` bevat enkel placeholders.
-- Productie-secrets (`reporth-v3-entra-client-secret`, `reporth-v3-session-secret`, `reporth-v3-database-url`) staan in Secret Manager; `deploy.sh` bevat er geen. `reporth-v3-contentful-token` (en `GEMINI_API_KEY`) moeten nog aangemaakt en in `deploy.sh` gekoppeld worden.
+- Productie-secrets (`reporth-v3-entra-client-secret`, `reporth-v3-session-secret`, `reporth-v3-database-url`) staan in Secret Manager; `deploy.sh` bevat er geen. `reporth-v3-contentful-token` en `reporth-v3-gemini-api-key` bestaan en zijn gekoppeld in `deploy.sh`. De demo (`deploy_demo.sh`) hergebruikt die en de database-URL, en heeft een eigen `reporth-demo-session-secret`.
 - Op Cloud Run wijst `DATABASE_URL` naar de Unix-socket `/cloudsql/<instance>`; enkel de URL verschilt.
 - Nieuw ziekenhuis: admin consent door hun beheerder, tenant-ID in `ENTRA_ALLOWED_TENANTS` (`deploy.sh`), leesbare naam in `TENANT_NAMES` (`app/config.py`).
 - Redirect-URI's in Entra: `callback` en `logged-out` voor `https://v3.reporth.be` en `http://localhost:8000`.

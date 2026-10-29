@@ -153,6 +153,29 @@ done
    Het certificaat is actief zodra `Ready`, `CertificateProvisioned` en `DomainRoutable`
    op `True` staan. Testen kan met `curl -I https://v3.reporth.be/health`.
 
+## Demo (demo.reporth.be)
+
+Aparte Cloud Run-service `reporth-demo` met `DEMO_MODE=true`: geen login, acht fictieve patiënten (`demo/seed_patienten.sql`),
+alles in de groep `AZDemo`. Zelfde database als productie; zie CLAUDE.md voor de werking.
+
+1. **Seed** (eenmalig, door jou): `demo/seed_patienten.sql` draaien. Gedaan als de acht rijen `DEMO-P01…08` bestaan.
+2. **Sessiesecret** (eenmalig):
+   ```bash
+   python3 -c "import secrets; print(secrets.token_urlsafe(48), end='')" \
+     | gcloud secrets create reporth-demo-session-secret --data-file=- --replication-policy=automatic
+   ```
+3. **Deployen**: `DEMO_ARTS_EMAIL=<arts uit AZDemo> DEMO_CAMPUS_CODE=<campus_code> ./deploy_demo.sh`.
+   (`DEMO_CAMPUS_CODE` mag leeg: dan kiest de bezoeker de campus zelf.)
+4. **Domein**: zoals bij v3, maar voor de demo:
+   ```bash
+   gcloud beta run domain-mappings create --service reporth-demo --domain demo.reporth.be --region europe-west1
+   ```
+   en bij Vercel een CNAME `demo` → `ghs.googlehosted.com.`. Controleer daarna met `curl -I https://demo.reporth.be/health`.
+5. **Lokaal testen**: zet de demo-variabelen in `.env.demo` (zonder `ENTRA_*`) en draai
+   `DOTENV_PATH=.env.demo uvicorn app.main:app --reload --port 8000`.
+
+De demo ruimt zelf op: bij elke start van een demopatiënt (hoogstens om de 10 minuten) worden de demo-ingrepen ouder dan 24 uur verwijderd.
+
 ## Privacy en logging
 
 - De sessie bevat enkel `name`, `email`, `oid` en `tid`, en geen tokens. Het is een
