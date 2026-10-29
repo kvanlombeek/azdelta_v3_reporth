@@ -2,13 +2,13 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, Request
-from fastapi.responses import RedirectResponse
+from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.middleware.sessions import SessionMiddleware
 
-from app import api, db
+from app import api, db, demo
 from app.auth import LoginRequiredMiddleware, router as auth_router
 from app.config import settings
 
@@ -61,8 +61,16 @@ class FrontendFiles(StaticFiles):
                 raise
             response = await super().get_response("index.html", scope)
         if response.headers.get("content-type", "").startswith("text/html"):
+            if settings.demo_mode:
+                response = demo_html(response)
             response.headers["Cache-Control"] = "no-cache"  # assets zijn gehasht, index.html niet
         return response
+
+
+def demo_html(response):
+    """Vervangt in de demo de titel door de tags voor de deelvoorbeeld en weert zoekmachines."""
+    html = Path(response.path).read_text(encoding="utf-8").replace("<title>Reporth</title>", demo.head_tags(), 1)
+    return HTMLResponse(html, headers={"X-Robots-Tag": "noindex, nofollow"})
 
 
 # Productie: de Dockerfile bouwt de frontend naar app/web. Lokaal draait Vite apart en bestaat die map niet.

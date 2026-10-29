@@ -15,6 +15,37 @@ from psycopg.types.json import Jsonb
 from app import db
 from app.config import ORTHO_GROUP, settings
 
+DEMO_URL = "https://demo.reporth.be"
+DEMO_TITEL = "Demo Reporth"
+DEMO_TAGLINE = "Fast and efficient procedure based reporting"
+
+
+def head_tags() -> str:
+    """Titel en deelvoorbeeld (WhatsApp, LinkedIn, ...) voor de demo. Vaste waarden, dus niets om te escapen.
+    Crawlers voeren geen JavaScript uit: dit moet in de HTML staan die de server teruggeeft."""
+    return "\n    ".join(
+        [
+            f"<title>{DEMO_TITEL}</title>",
+            f'<meta name="description" content="{DEMO_TAGLINE}" />',
+            '<meta name="robots" content="noindex, nofollow" />',
+            '<meta name="theme-color" content="#003545" />',
+            '<meta property="og:type" content="website" />',
+            '<meta property="og:site_name" content="Reporth" />',
+            f'<meta property="og:title" content="{DEMO_TITEL}" />',
+            f'<meta property="og:description" content="{DEMO_TAGLINE}" />',
+            f'<meta property="og:url" content="{DEMO_URL}/" />',
+            f'<meta property="og:image" content="{DEMO_URL}/og-demo.png" />',
+            '<meta property="og:image:type" content="image/png" />',
+            '<meta property="og:image:width" content="1200" />',
+            '<meta property="og:image:height" content="630" />',
+            '<meta property="og:image:alt" content="Reporth-logo" />',
+            '<meta name="twitter:card" content="summary_large_image" />',
+            f'<meta name="twitter:title" content="{DEMO_TITEL}" />',
+            f'<meta name="twitter:description" content="{DEMO_TAGLINE}" />',
+            f'<meta name="twitter:image" content="{DEMO_URL}/og-demo.png" />',
+        ]
+    )
+
 # SNOMED-codes zoals in de planning (zie tarificatie.LATERALITEIT).
 LINKS, RECHTS, GEEN = "7771000", "24028007", "24847006"
 

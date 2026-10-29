@@ -266,3 +266,26 @@ def test_geen_prefillvraag_zonder_voorstellen(demo_client, monkeypatch):
     monkeypatch.setattr(detailformulier, "prefills_formulier", leeg)
     monkeypatch.setattr(demo, "eigen_ingrepen", lambda request: [7])
     assert demo_client.get("/api/detailformulier/_3KnieTKP/7").json()["prefills_vraag"] is False
+
+
+def test_demo_index_heeft_deeltags_en_noindex(demo_client, tmp_path, monkeypatch):
+    from fastapi import FastAPI
+
+    from app.main import FrontendFiles
+
+    (tmp_path / "index.html").write_text("<html><head><title>Reporth</title></head><body></body></html>")
+    mini = FastAPI()
+    mini.mount("/", FrontendFiles(directory=tmp_path, html=True))
+    c = TestClient(mini)
+    for pad in ("/", "/tarificatie/ingreep/5"):  # tweede pad = SPA-fallback
+        r = c.get(pad)
+        assert "<title>Demo Reporth</title>" in r.text
+        assert '<meta property="og:title" content="Demo Reporth" />' in r.text
+        assert "Fast and efficient procedure based reporting" in r.text
+        assert 'content="https://demo.reporth.be/og-demo.png"' in r.text
+        assert 'name="twitter:card" content="summary_large_image"' in r.text
+        assert "noindex" in r.text and r.headers["x-robots-tag"] == "noindex, nofollow"
+        assert r.headers["cache-control"] == "no-cache"
+    monkeypatch.setattr(settings, "demo_mode", False)
+    r = c.get("/")
+    assert "<title>Reporth</title>" in r.text and "og:title" not in r.text and "x-robots-tag" not in r.headers
