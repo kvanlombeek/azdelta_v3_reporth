@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ApiFout, bewaarBrief, genereerBrief, haalBrief } from "./api";
 import { Kader } from "./Kader";
 import { IcoonOpslaan, KNOP_ACCENT } from "./Icoon";
@@ -48,7 +48,10 @@ function BriefScherm({ data }: { data: BriefAntwoord }) {
   const [bewaard, setBewaard] = useState(data.bestaande_brief?.tekst ?? ""); // wat in de database staat
   const [origineel, setOrigineel] = useState<string | null>(null); // AI-tekst van een nieuwe generatie, nog niet bewaard
   const [prompt, setPrompt] = useState(data.prompt);
-  const [bezig, setBezig] = useState<"genereren" | "opslaan" | null>(null);
+  // Zonder bewaarde brief start het genereren meteen (één keer per bezoek aan het scherm).
+  const automatisch = !data.bestaande_brief?.tekst && data.kan_genereren;
+  const [bezig, setBezig] = useState<"genereren" | "opslaan" | null>(automatisch ? "genereren" : null);
+  const gestart = useRef(false);
   const [bevestig, setBevestig] = useState(false);
   const [fout, setFout] = useState<string | null>(null);
   const gewijzigd = tekst !== bewaard;
@@ -70,6 +73,12 @@ function BriefScherm({ data }: { data: BriefAntwoord }) {
       .catch((e: unknown) => setFout(e instanceof Error ? e.message : "De brief kon niet worden gemaakt."))
       .finally(() => setBezig(null));
   };
+  useEffect(() => {
+    if (!automatisch || gestart.current) return;
+    gestart.current = true;
+    genereer();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const bewaar = () => {
     setBezig("opslaan");
     setFout(null);
@@ -102,8 +111,9 @@ function BriefScherm({ data }: { data: BriefAntwoord }) {
         {tekst === "" && bezig !== "genereren" && (
           <p className="mt-3 text-sm text-muted">Nog geen brief. Controleer eerst hieronder wat het AI-model krijgt, en klik dan op “Genereer brief”.</p>
         )}
+        {bezig === "genereren" && <Draaier />}
         <textarea
-          aria-label="Brieftekst" value={tekst} onChange={(e) => setTekst(e.target.value)} disabled={bezig === "genereren"} rows={tekst === "" ? 4 : 24}
+          aria-label="Brieftekst" value={tekst} onChange={(e) => setTekst(e.target.value)} disabled={bezig === "genereren"} hidden={bezig === "genereren" && tekst === ""} rows={tekst === "" ? 4 : 24}
           className={`mt-3 block w-full rounded-lg border border-line bg-white px-3 py-2 font-mono text-sm leading-relaxed ${FOCUS} disabled:opacity-50`}
         />
         <div className="mt-3 flex flex-wrap items-center gap-3">
@@ -128,6 +138,22 @@ function BriefScherm({ data }: { data: BriefAntwoord }) {
       </section>
 
       <Inspectie data={data} prompt={prompt} />
+    </div>
+  );
+}
+
+// Draaiende cirkel met twee pijltjes terwijl het model de brief schrijft.
+function Draaier() {
+  return (
+    <div role="status" aria-live="polite" className="mt-3 flex flex-col items-center gap-3 rounded-lg bg-surface py-10 ring-1 ring-line">
+      <svg viewBox="0 0 24 24" aria-hidden="true" className="h-14 w-14 animate-spin text-accent [animation-duration:1.4s] motion-reduce:animate-none" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M20 12a8 8 0 0 0-13.7-5.6" />
+        <path d="M6.3 3v3.4h3.4" />
+        <path d="M4 12a8 8 0 0 0 13.7 5.6" />
+        <path d="M17.7 21v-3.4h-3.4" />
+      </svg>
+      <p className="text-sm font-medium text-primary">De brief wordt geschreven…</p>
+      <p className="text-xs text-muted">Dit duurt meestal enkele seconden.</p>
     </div>
   );
 }

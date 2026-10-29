@@ -50,7 +50,7 @@ def test_detailformulier_vertaalt_codes_cement_en_labels():
         "_3KnieTKP_TX_VRIJ": "tekst", "_3KnieTKP_TX_ExtraInfo": "extra", "_3KnieTKP_CA_ANESTESIE": ["27372005"],
         "_3KnieTKP_CD_LEEG": "", "_3KnieTKPRevisie_CD_IMPLANT": "466873001",
     }
-    rijen = p.detail_rijen("_3KnieTKP", details, THPTKP, CEMENTEN)
+    rijen = p.detail_rijen(("_3KnieTKP_",), details, THPTKP, CEMENTEN)
     assert p.regels(rijen) == (
         "Implantaat bij knieprothese: unicondylaire knieprothese\n"
         "maat tibiale component: 4\n"
@@ -63,13 +63,21 @@ def test_detailformulier_vertaalt_codes_cement_en_labels():
 
 def test_detailformulier_meldt_wat_niet_vertaald_is():
     details = {"_3KnieTKP_CD_IMPLANT": "onbekende-code", "_3KnieTKP_CD_NIEUW": "x"}
-    rijen = p.detail_rijen("_3KnieTKP", details, THPTKP, CEMENTEN)
+    rijen = p.detail_rijen(("_3KnieTKP_",), details, THPTKP, CEMENTEN)
     assert [(r["veld"], r["status"]) for r in rijen] == [("CD_IMPLANT", p.ONVERTAALD), ("CD_NIEUW", p.ONVERTAALD)]
     assert rijen[1]["label"] == "CD_NIEUW"  # het model krijgt de technische naam: zichtbaar als onvertaald
 
 
-def test_ander_detailformulier_geeft_niets():
-    assert p.detail_rijen("_3HeupTHP", {"_3HeupTHP_CD_X": "1"}, THPTKP, CEMENTEN) == []
+def test_detail_rijen_negeert_sleutels_van_andere_formulieren_en_kent_extra_voorvoegsels():
+    assert p.detail_rijen(("_3HeupTHP_",), {"_3KnieTKP_CD_X": "1"}, THPTKP, CEMENTEN) == []
+    rijen = p.detail_rijen(("_3KnieTKPRevisie_", "_3KnieTKP_"), {"_3KnieTKP_CD_X": "1", "_3KnieTKPRevisie_CD_Y": "2"}, THPTKP, CEMENTEN)
+    assert [r["veld"] for r in rijen] == ["CD_X", "CD_Y"]
+
+
+def test_tag_van_formulier():
+    assert p.tag_van("_3KnieTKP") == "knie_tkp_details"
+    assert p.tag_van("_3HeupTHP") == "heup_thp_details"
+    assert p.tag_van("_3SchouderInstabiliteit") == "schouder_instabiliteit_details"
 
 
 def test_peroperatief_en_postoperatief_apart():
@@ -282,8 +290,18 @@ def test_waarschuwingen_tellen_onvertaalde_velden():
 
 
 def test_waarschuwing_voor_detailformulier_dat_nog_niet_bestaat():
-    ingreep = sample_ingreep(detailformulier="_3HeupTHP")
-    assert any("_3HeupTHP" in t for t in brief.waarschuwingen_van(ingreep, [], False, [BRIEVEN[0]]))
+    ingreep = sample_ingreep(detailformulier="_3Ontslag")
+    assert any("_3Ontslag" in t for t in brief.waarschuwingen_van(ingreep, [], False, [BRIEVEN[0]]))
+
+
+def test_ander_detailformulier_komt_in_de_prompt_met_eigen_tag():
+    ingreep = sample_ingreep(detailformulier="_3HeupTHP", details={"_3HeupTHP_CD_THP_FEMO_NAME": "x1", "_3KnieTKP_CD_IMPLANT": "negeer"})
+    velden = {"CD_THP_FEMO_NAME": {"label": "Femurcomponent", "opties": [{"label": "Femur X", "waarde": "x1"}]}}
+    blokken = brief.bouw_blokken(ingreep, None, [], [], ALGEMEEN, {"velden": velden, "cementen": CEMENTEN}, {"tekst": "s", "bron": "standaard"}, [], [], [])
+    prompt = brief.bouw_prompt(blokken)
+    assert "<heup_thp_details>\nFemurcomponent: Femur X\n</heup_thp_details>" in prompt
+    assert "knie_tkp_details" not in prompt and "negeer" not in prompt
+    assert not any("kan v3 nog niet vertalen" in t for t in brief.waarschuwingen_van(ingreep, blokken, False, [BRIEVEN[0]]))
 
 
 # --- API ---

@@ -186,10 +186,6 @@ async def opties(naam: str) -> dict:
     return {"velden": velden_json(velden), "algemeen": algemene_opties(algemeen, f.algemeen), "algemene_labels": algemene_labels(algemeen, f.algemeen), "cementen": cementen_json(cementen)}
 
 
-async def opties_knie_tkp() -> dict:
-    return await opties(FORMULIER_KNIE_TKP)
-
-
 async def prefills_formulier(naam: str, ingreep: dict, groep_emails: list[str]) -> dict[str, dict]:
     """Voorgestelde waarden voor een nog leeg formulier; leeg zodra er al details bewaard zijn."""
     if details_json(ingreep["details"]):

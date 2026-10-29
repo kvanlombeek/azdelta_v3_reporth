@@ -107,7 +107,9 @@ def bouw_blokken(
     if generiek:
         detail_r = parsers.generic_rijen(details, detail["velden"], detail["labels"], detail["vrije_tekst"])
     else:
-        detail_r = parsers.detail_rijen(formulier, details, detail.get("velden", {}), detail.get("cementen", {}))
+        f = detailformulier.formulier_van(formulier or "")
+        voorvoegsels = (f.voorvoegsel, *f.extra_voorvoegsels) if f else ()
+        detail_r = parsers.detail_rijen(voorvoegsels, details, detail.get("velden", {}), detail.get("cementen", {})) if f else []
     blokken = [blok("instructies", "Instructies voor het AI-model", "instructies", INSTRUCTIES)]
     if correcties:
         blokken += [
@@ -128,8 +130,8 @@ def bouw_blokken(
         blok("ingreep", "Ingreep, procedures en tarificatie", "ingreep_informatie", parsers.ingreep_tekst(ingreep_r, procedure_r, tarief_r), rijen=ingreep_r + procedure_r + tarief_r),
         blok("perop", "Peroperatieve details", "peroperatieve_details", parsers.regels(perop_r), rijen=perop_r),
     ]
-    if generiek or formulier in parsers.DETAILFORMULIEREN:
-        tag = parsers.GENERIEK_TAG if generiek else parsers.DETAILFORMULIEREN[formulier][1]
+    if generiek or formulier in detailformulier.FORMULIEREN:
+        tag = parsers.GENERIEK_TAG if generiek else parsers.tag_van(formulier)
         blokken.append(blok("detail", f"Detailformulier ({formulier})", tag, parsers.regels(detail_r), rijen=detail_r))
     blokken.append(blok("postop", "Postoperatieve instructies", "postoperatieve_instructies", parsers.regels(postop_r), rijen=postop_r))
     if selflearning:
@@ -156,7 +158,7 @@ def waarschuwingen_van(ingreep: dict, blokken: list[dict], contentful_fout: bool
     if onbekend:
         w.append(f"{onbekend} veld(en) horen niet bij de keuzelijsten van deze procedure: het model krijgt daar de technische naam en de ruwe waarde.")
     formulier = ingreep["detailformulier"]
-    if formulier and formulier not in parsers.DETAILFORMULIEREN and formulier != parsers.GENERIEK:
+    if formulier and formulier not in detailformulier.FORMULIEREN and formulier != parsers.GENERIEK:
         w.append(f"Het detailformulier {formulier} kan v3 nog niet vertalen: die gegevens ontbreken in de brief.")
     if contentful_fout:
         w.append("De voorbeeldbrieven uit Contentful konden niet worden opgehaald. Genereren is uitgeschakeld.")
@@ -170,8 +172,8 @@ async def voorbereiden(ingreep: dict) -> dict:
     ingreep_id, arts = ingreep["ingreep_id"], ingreep["arts_email"] or ""
     id_ = {"ingreep_id": ingreep_id}
     domein = ingreep["domein"]
-    if ingreep["detailformulier"] == detailformulier.FORMULIER_KNIE_TKP:
-        opties = detailformulier.opties_knie_tkp()
+    if ingreep["detailformulier"] in detailformulier.FORMULIEREN:
+        opties = detailformulier.opties(ingreep["detailformulier"])
     elif ingreep["detailformulier"] == parsers.GENERIEK:
         opties = generic_formulier.vertaalgegevens(ingreep["procedure_key"])
     else:

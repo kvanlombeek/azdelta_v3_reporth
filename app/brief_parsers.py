@@ -23,8 +23,17 @@ OK, ONVERTAALD, ONBEKEND = "ok", "onvertaald", "onbekend"
 # Het keuzeveld "Andere": de vrije tekst staat in het veld met `_OTH` erachter.
 ANDERE = "74964007"
 
-# Detailformulieren die vertaald kunnen worden: formulier -> (voorvoegsel van de sleutels in `details`, tag in de prompt).
-DETAILFORMULIEREN = {"_3KnieTKP": ("_3KnieTKP_", "knie_tkp_details")}
+# Tag in de prompt van het detailformulier. Knie-TKP behoudt de tag van Retool; de andere formulieren krijgen er een afgeleid van hun naam.
+TAGS = {"_3KnieTKP": "knie_tkp_details"}
+
+
+def tag_van(formulier: str) -> str:
+    """`_3HeupTHP` -> `heup_thp_details`."""
+    if formulier in TAGS:
+        return TAGS[formulier]
+    naam = re.sub(r"^_\d*", "", formulier)
+    return re.sub(r"(?<=[a-z0-9])(?=[A-Z])", "_", naam).lower() + "_details"
+
 
 # Het generieke formulier (velden uit `generic_proc`): geen voorvoegsel; één tag voor alles, zoals in Retool.
 GENERIEK, GENERIEK_TAG = "_3GenericDetailForm", "generic_form_details"
@@ -225,14 +234,13 @@ def algemene_rijen(details: dict, velden: dict[str, dict], *, postop: bool) -> l
     return uit
 
 
-def detail_rijen(formulier: str | None, details: dict, velden: dict[str, dict], cementen: dict[str, list[dict]]) -> list[dict]:
-    """Het detailformulier (`_3KnieTKP`): `velden` = {technische naam: {label, opties}} uit thptkp, `cementen` = {lijst: [{label, waarde}]}."""
-    if formulier not in DETAILFORMULIEREN:
-        return []
-    voorvoegsel = DETAILFORMULIEREN[formulier][0]
+def detail_rijen(voorvoegsels: tuple[str, ...], details: dict, velden: dict[str, dict], cementen: dict[str, list[dict]]) -> list[dict]:
+    """Een detailformulier (`_3KnieTKP`, `_3HeupTHP`, …): `voorvoegsels` = die van de sleutels in `details` (het eigen voorvoegsel eerst),
+    `velden` = {technische naam: {label, opties}} uit `curated_form_fields`, `cementen` = {lijst: [{label, waarde}]}."""
     uit = []
     for sleutel, waarde in details.items():
-        if not sleutel.startswith(voorvoegsel) or leeg(waarde):
+        voorvoegsel = next((v for v in voorvoegsels if sleutel.startswith(v)), None)
+        if voorvoegsel is None or leeg(waarde):
             continue
         naam = sleutel[len(voorvoegsel):]
         if naam.startswith("CA_"):
