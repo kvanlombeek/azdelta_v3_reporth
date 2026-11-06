@@ -19,11 +19,22 @@ export type Opties = {
   regios: string[];
   ambulant_gehospitaliseerd: string[];
   lateraliteiten: { code: string; naam: string }[];
+  comorbiditeiten: { code: string; label: string }[];
+};
+
+export type PatientGegevens = {
+  geslacht: string | null;
+  geboortedatum: string | null; // ISO
+  lengte: number | string | null;
+  gewicht: number | string | null;
+  bmi: number | string | null;
+  asa_klasse: string | null;
+  comorbiditeit: { codes: string[]; andere: string | null }; // voorstel: de waarde van de laatste ingreep van de patiënt
 };
 
 export type TarificatieAntwoord = {
   patient_id: string;
-  patient: { geslacht: string | null; leeftijd: number | null };
+  patient: PatientGegevens;
   gematchte_procedures: Procedure[]; // in de planning vooraf gematcht; staan bovenaan de procedurelijst
   planning_hash?: string; // enkel bij een nieuwe ingreep vanuit de planning
   voorinvulling: Voorinvulling;
@@ -138,6 +149,7 @@ export type OpslagVerzoek = {
   lateraliteit: string; // SNOMED-code
   procedures: BerekenVerzoek["procedures"];
   rijen: { code: string; zijde: "Links" | "Rechts" | null; straal: number | null }[];
+  comorbiditeit?: { codes: string[]; andere: string | null }; // de keuze in de kaart Patiëntgegevens
 };
 
 // Antwoord van GET /api/ingrepen (zie app/ingrepen.py): de reeds geregistreerde ingrepen.

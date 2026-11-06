@@ -84,7 +84,7 @@ export function Procedures({ startzoek, gematcht, regio, verblijf, lateraliteit,
           <span aria-hidden className="mt-0.5 flex h-6 w-6 flex-none items-center justify-center rounded-full bg-accent text-accent-ink">✓</span>
         )}
         <div className="min-w-0 flex-1">
-          <h2 id="procedures-titel" className="text-lg font-semibold tracking-tight">2. Procedures</h2>
+          <h2 id="procedures-titel" className="text-lg font-semibold tracking-tight">3. Procedures</h2>
           <p className="mt-0.5 text-sm text-muted">
             {open ? "Kies één of meer uitgevoerde procedures." : gekozen.map((g) => g.procedure.procedure_name).join(" · ")}
           </p>

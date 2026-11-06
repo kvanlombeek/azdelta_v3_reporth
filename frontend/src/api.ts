@@ -39,8 +39,8 @@ export const haalNieuweTarificatie = (patientId: string, hash: string) =>
 
 export const haalBestaandeTarificatie = (ingreepId: number) => haal<TarificatieAntwoord>(`/api/tarificatie/ingreep/${ingreepId}`);
 
-export const haalPlanning = (week: string, arts: string) =>
-  haal<PlanningAntwoord>(`/api/planning?${new URLSearchParams({ ...(week && { week }), ...(arts && { arts }) })}`);
+export const haalPlanning = (week: string, arts: string, onthouden: string) =>
+  haal<PlanningAntwoord>(`/api/planning?${new URLSearchParams({ ...(week && { week }), ...(arts && { arts }), ...(onthouden && { onthouden }) })}`);
 
 export const haalGebruiker = () => haal<{ name: string; demo?: boolean }>("/auth/me");
 

@@ -66,8 +66,8 @@ function DetailFormulier({ config, data }: { config: FormulierConfig; data: Antw
 
 function PrefillKeuze({ aantal, kies }: { aantal: number; kies: (gebruik: boolean) => void }) {
   return (
-    <div className="fixed inset-0 z-30 flex items-center justify-center bg-primary/40 p-4">
-      <div role="dialog" aria-modal="true" aria-labelledby="prefill-titel" className="w-full max-w-md rounded-xl bg-white p-6 shadow-lg">
+    <div className="fixed inset-0 z-30 flex items-center justify-center bg-black/40 p-4">
+      <div role="dialog" aria-modal="true" aria-labelledby="prefill-titel" className="w-full max-w-md rounded-xl bg-white p-6 shadow-2xl ring-1 ring-black/5">
         <h2 id="prefill-titel" className="text-lg font-semibold text-primary">Formulier vooraf invullen?</h2>
         <p className="mt-3 text-sm text-primary">
           Prefills zijn voorstellen voor de velden van dit formulier, gebaseerd op wat de artsen van AZ Delta het vaakst kozen bij deze procedure.

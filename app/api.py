@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
-from app import brief, brieven_overzicht, cache, demo, detailformulier, generic_formulier, ingrepen, opslag, planning, procedures, tarificatie, tarificatie_codes
+from app import brief, brieven_overzicht, cache, demo, detailformulier, generic_formulier, ingrepen, opslag, patienten, planning, procedures, tarificatie, tarificatie_codes
 from app.auth import log
 from app.config import ORTHO_GROUP, settings
 
@@ -27,8 +27,9 @@ HASH_RE = re.compile(r"^[0-9a-f]{12}$")
 
 
 @router.get("/planning")
-async def weekplanning(request: Request, week: str = "", arts: str = ""):
-    """Weekoverzicht van een arts uit de eigen groep (standaard de aangemelde gebruiker)."""
+async def weekplanning(request: Request, week: str = "", arts: str = "", onthouden: str = ""):
+    """Weekoverzicht van een arts uit de eigen groep. Voorrang: `arts` (uitdrukkelijke keuze), de aangemelde arts zelf,
+    `onthouden` (de laatst gekozen arts van deze browser; voor assistenten en admins, die zelf geen arts zijn)."""
     user = request.session["user"]  # de login-middleware garandeert een gebruiker
     vandaag = planning.vandaag()
     try:
@@ -39,7 +40,7 @@ async def weekplanning(request: Request, week: str = "", arts: str = ""):
         artsen = await planning.artsen(ORTHO_GROUP)
         # Enkel artsen uit de eigen groep; onbekende waarden vallen terug op de aangemelde gebruiker.
         emails = {a["email"].lower() for a in artsen if a["email"]}
-        arts_email = next((e for e in (arts.lower(), user["email"]) if e in emails), None)
+        arts_email = next((e for e in (arts.lower(), user["email"], onthouden.lower()) if e in emails), None)
         overzicht = None
         ontbrekend: list[dict] = []
         if arts_email:
@@ -89,6 +90,8 @@ async def nieuwe_tarificatie(patient_id: str, planning_hash: str, request: Reque
             raise HTTPException(404)
         campussen = await tarificatie.campussen(ORTHO_GROUP)
         assistenten = await tarificatie.assistenten(ORTHO_GROUP, datum)
+        comorbiditeiten = await patienten.comorbiditeit_opties()
+        voorstel = demo.comorbiditeit_voorstel(plan["patient_id"]) if settings.demo_mode else await patienten.laatste_comorbiditeit(plan["patient_id"])
         gematcht = await procedures.gematchte_procedures(
             tarificatie.gematchte_sleutels(plan["procedure_keys"]), plan["arts_email"] or "", procedures.RESULTATEN
         )
@@ -100,8 +103,7 @@ async def nieuwe_tarificatie(patient_id: str, planning_hash: str, request: Reque
 
     return {
         "patient_id": plan["patient_id"],
-        # Enkel ter herkenning, niet te wijzigen: geen geboortedatum, enkel de leeftijd op de dag van de ingreep.
-        "patient": {"geslacht": plan["geslacht"], "leeftijd": tarificatie.leeftijd(plan["geboortedatum"], datum)},
+        "patient": patienten.gegevens({**plan, **voorstel}),
         "planning_hash": plan["planning_hash"],
         "gematchte_procedures": gematcht,  # uit de planning; de zoekfunctie zelf blijft enkel op tekst werken
         "voorinvulling": tarificatie.voorinvulling(plan, {c["campus_code"] for c in campussen}),
@@ -112,6 +114,7 @@ async def nieuwe_tarificatie(patient_id: str, planning_hash: str, request: Reque
             "regios": tarificatie.LICHAAMSREGIOS,
             "ambulant_gehospitaliseerd": tarificatie.AMBULANT_GEHOSPITALISEERD,
             "lateraliteiten": [{"code": c, "naam": n} for c, n in tarificatie.LATERALITEIT.items()],
+            "comorbiditeiten": comorbiditeiten,
         },
     }
 
@@ -277,6 +280,7 @@ async def bestaande_tarificatie(ingreep_id: int, request: Request):
         gekozen, nomenclatuur = await tarificatie_codes.laad(sleutels, streng=False)
         campussen = await tarificatie.campussen(ORTHO_GROUP)
         assistenten = await tarificatie.assistenten(ORTHO_GROUP, ingreep["date_procedure"])
+        comorbiditeiten = await patienten.comorbiditeit_opties()
     except HTTPException:
         raise
     except Exception as exc:
@@ -293,7 +297,7 @@ async def bestaande_tarificatie(ingreep_id: int, request: Request):
     )
     return {
         "patient_id": ingreep["patient_id"],
-        "patient": {"geslacht": ingreep["geslacht"], "leeftijd": tarificatie.leeftijd(ingreep["geboortedatum"], ingreep["date_procedure"])},
+        "patient": patienten.gegevens(ingreep),
         "gematchte_procedures": [],
         "voorinvulling": {**voorinvulling, "assistent": ingreep["assistent_interne_nummer"] or None},
         "opties": {
@@ -303,6 +307,7 @@ async def bestaande_tarificatie(ingreep_id: int, request: Request):
             "regios": tarificatie.LICHAAMSREGIOS,
             "ambulant_gehospitaliseerd": tarificatie.AMBULANT_GEHOSPITALISEERD,
             "lateraliteiten": [{"code": c, "naam": n} for c, n in tarificatie.LATERALITEIT.items()],
+            "comorbiditeiten": comorbiditeiten,
         },
         "opgeslagen": {
             "ingreep_id": ingreep_id,
@@ -443,6 +448,11 @@ class Rijkeuze(BaseModel):
     straal: int | None = Field(None, ge=1, le=5)
 
 
+class Comorbiditeit(BaseModel):
+    codes: list[str] = Field(max_length=20)
+    andere: str | None = Field(None, max_length=200)
+
+
 class TarificatieOpslaan(BaseModel):
     datum: date
     campus_code: str = Field(max_length=20)
@@ -455,6 +465,7 @@ class TarificatieOpslaan(BaseModel):
     lateraliteit: str = Field(max_length=20)  # SNOMED-code
     procedures: list[ProcedureKeuze] = Field(min_length=1, max_length=20)
     rijen: list[Rijkeuze] = Field(min_length=1, max_length=100)
+    comorbiditeit: Comorbiditeit | None = None  # de keuze in de kaart Patiëntgegevens; verplicht bij een nieuwe gehospitaliseerde ingreep
 
 
 class NieuweTarificatie(TarificatieOpslaan):
@@ -464,10 +475,20 @@ class NieuweTarificatie(TarificatieOpslaan):
 
 def _opslag_invoer(v: TarificatieOpslaan) -> dict:
     return {
-        **v.model_dump(exclude={"procedures", "rijen", "patient_id", "planning_hash"}),
+        **v.model_dump(exclude={"procedures", "rijen", "patient_id", "planning_hash", "comorbiditeit"}),
         "procedures": [{"procedure_key": p.procedure_key, "selecties": [(s.zijde, s.straal) for s in p.selecties]} for p in v.procedures],
         "rijen": [r.model_dump() for r in v.rijen],
     }
+
+
+async def _comorbiditeit(verzoek: TarificatieOpslaan) -> dict | None:
+    """De kolomwaarden van de gekozen comorbiditeit, of None als de arts er geen meestuurde. 422 bij een ongeldige keuze."""
+    if verzoek.comorbiditeit is None:
+        return None
+    try:
+        return patienten.valideer(verzoek.comorbiditeit.codes, verzoek.comorbiditeit.andere, await patienten.comorbiditeit_opties())
+    except patienten.ComorbiditeitFout as fout:
+        raise HTTPException(422, str(fout))
 
 
 @router.post("/tarificatie/opslaan")
@@ -475,6 +496,7 @@ async def nieuwe_tarificatie_opslaan(verzoek: NieuweTarificatie, request: Reques
     """Slaat een nieuwe ingreep op, vanuit de planning. Antwoord: {ingreep_id}.
 
     Zelfde controles als bij het openen: 404 (onbekende patiënt, andere groep, arts buiten de groep), 409 (planning gewijzigd).
+    422 ook bij een nieuwe gehospitaliseerde ingreep zonder comorbiditeit (bij een bestaande ingreep of ambulant geldt dit niet).
     """
     if not HASH_RE.match(verzoek.planning_hash):
         raise HTTPException(404)
@@ -489,6 +511,10 @@ async def nieuwe_tarificatie_opslaan(verzoek: NieuweTarificatie, request: Reques
         if (plan["arts_email"] or "").lower() not in {a["email"].lower() for a in artsen if a["email"]}:
             raise HTTPException(404)
         rijen = await opslag.voorbereiden(ORTHO_GROUP, _opslag_invoer(verzoek), gebruiker, plan["patient_id"])
+        comorbiditeit = await _comorbiditeit(verzoek)
+        if comorbiditeit is None and rijen["ingreep"]["ambulant_gehospitaliseerd"] == "Gehospitaliseerd":
+            raise HTTPException(422, "Vul eerst de comorbiditeiten van de patiënt in (verplicht bij een gehospitaliseerde patiënt).")
+        rijen["ingreep"].update(await patienten.momentopname(ORTHO_GROUP, plan["patient_id"], comorbiditeit))
         ingreep_id = await opslag.bewaar(None, rijen)
         demo.onthoud(request, ingreep_id)
     except HTTPException:
@@ -514,6 +540,7 @@ async def bestaande_tarificatie_opslaan(ingreep_id: int, verzoek: TarificatieOps
         if ingreep is None or (ingreep["arts_email"] or "").lower() not in namen:
             raise HTTPException(404)
         rijen = await opslag.voorbereiden(ORTHO_GROUP, _opslag_invoer(verzoek), gebruiker)
+        rijen["ingreep"].update(await patienten.momentopname(ORTHO_GROUP, ingreep["patient_id"], await _comorbiditeit(verzoek)))
         await opslag.bewaar(ingreep_id, rijen)
     except HTTPException:
         raise

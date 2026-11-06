@@ -107,7 +107,7 @@ export function Tarificatie({ gekozen, verblijf, regio, kop, opgeslagen, onOpsla
   return (
     <section className="rounded-xl border border-line bg-white" aria-labelledby="tarificatie-titel">
       <div className="p-5 sm:px-6">
-        <h2 id="tarificatie-titel" className="text-lg font-semibold tracking-tight">3. Tarificatie</h2>
+        <h2 id="tarificatie-titel" className="text-lg font-semibold tracking-tight">4. Tarificatie</h2>
         <p className="mt-0.5 text-sm text-muted">RIZIV-nummers {v}. Verwijder wat niet van toepassing is of voeg toe.</p>
       </div>
 

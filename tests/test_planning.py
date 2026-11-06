@@ -154,3 +154,15 @@ def test_api_planning_zonder_database(monkeypatch):
 
 async def _async(value):
     return value
+
+
+def test_api_planning_onthouden_arts_enkel_voor_wie_zelf_geen_arts_is(monkeypatch):
+    # Een arts start altijd op de eigen planning, ook met een onthouden collega.
+    calls = fake_db(monkeypatch, [])
+    login(monkeypatch).get("/api/planning?onthouden=andere@azdelta.be")
+    assert calls == [("AZDelta", "dr.test@azdelta.be", MAANDAG)]
+    # Een assistent of admin (geen arts) krijgt de onthouden arts; een uitdrukkelijke keuze wint.
+    calls = fake_db(monkeypatch, [])
+    monkeypatch.setattr(planning, "artsen", lambda *_: _async([{"naam": "dr. Andere Arts", "email": "andere@azdelta.be"}]))
+    d = login(monkeypatch).get("/api/planning?onthouden=andere@azdelta.be").json()
+    assert d["arts_email"] == "andere@azdelta.be" and calls == [("AZDelta", "andere@azdelta.be", MAANDAG)]

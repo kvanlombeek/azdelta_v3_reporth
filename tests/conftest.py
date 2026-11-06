@@ -31,3 +31,31 @@ def lege_cache():
 
     cache.leegmaken()
     cache.omzeilen.set(False)
+
+
+OPTIES_COMORBIDITEIT = [
+    {"code": "73211009", "label": "diabetes mellitus"},
+    {"code": "56265001", "label": "hartlijden"},
+    {"code": "19829001", "label": "longlijden"},
+    {"code": "74964007", "label": "andere"},
+    {"code": "260413007", "label": "geen"},
+]
+
+
+@pytest.fixture(autouse=True)
+def geen_patientendatabase(monkeypatch):
+    """De opties, de laatste comorbiditeit en de momentopname komen uit de database: standaard een vaste, lege variant."""
+    from app import patienten
+
+    async def opties():
+        return OPTIES_COMORBIDITEIT
+
+    async def momentopname(ortho_group, patient_id, comorbiditeit):
+        return {**patienten.LEGE_MOMENTOPNAME, **(comorbiditeit or {})}
+
+    async def laatste(patient_id):
+        return {}
+
+    monkeypatch.setattr(patienten, "comorbiditeit_opties", opties)
+    monkeypatch.setattr(patienten, "momentopname", momentopname)
+    monkeypatch.setattr(patienten, "laatste_comorbiditeit", laatste)

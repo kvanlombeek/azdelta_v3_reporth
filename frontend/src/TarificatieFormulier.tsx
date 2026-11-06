@@ -1,11 +1,15 @@
 import { useState } from "react";
 import { bewaarBestaandeTarificatie, bewaarNieuweTarificatie } from "./api";
+import { PatientKaart } from "./PatientKaart";
+import { datumNl, PatientLink } from "./PatientPopup";
 import { Procedures } from "./Procedures";
 import { Tarificatie } from "./Tarificatie";
 import { DATUM_INPUT, INPUT, Keuzerondjes, Uitklapknop, Veld } from "./velden";
 import type { Rij, TarificatieAntwoord } from "./types";
 import { foutmelding, nieuweKeuze, selecties, type Gekozen, type Zijde } from "./zijden";
 import { IcoonVolgende, KNOP_ACCENT } from "./Icoon";
+
+const GEHOSPITALISEERD = "Gehospitaliseerd";
 
 type Hulp = "geen" | "assistent" | "collega";
 
@@ -61,7 +65,14 @@ export function TarificatieFormulier({ antwoord }: { antwoord: TarificatieAntwoo
     lateraliteit: v.lateraliteit ?? "",
   });
   const [fouten, setFouten] = useState<Fouten>({});
-  const [kaart1Open, setKaart1Open] = useState(!opgeslagen);
+  // Patiëntkaart eerst: bij een geplande gehospitaliseerde ingreep zonder comorbiditeit komt er geen volgende stap voor ze ingevuld is.
+  const [comorb, setComorb] = useState(antwoord.patient.comorbiditeit);
+  const [comorbFout, setComorbFout] = useState(false);
+  const [startGeblokkeerd] = useState(!opgeslagen && v.ambulant_gehospitaliseerd === GEHOSPITALISEERD && comorb.codes.length === 0);
+  const [patientOpen, setPatientOpen] = useState(startGeblokkeerd);
+  const [patientKlaar, setPatientKlaar] = useState(!startGeblokkeerd);
+  const comorbVerplicht = !opgeslagen && w.ambulant_gehospitaliseerd === GEHOSPITALISEERD;
+  const [kaart1Open, setKaart1Open] = useState(!opgeslagen && !startGeblokkeerd);
   const [kaart2, setKaart2] = useState(!!opgeslagen); // verschijnt na "Volgende" en blijft daarna staan
   const [kaart2Open, setKaart2Open] = useState(false);
   const [kaart3, setKaart3] = useState(!!opgeslagen);
@@ -78,6 +89,12 @@ export function TarificatieFormulier({ antwoord }: { antwoord: TarificatieAntwoo
       document.querySelector<HTMLElement>("[role=alert]")?.scrollIntoView({ block: "center", behavior: "smooth" });
       return;
     }
+    if (comorbVerplicht && comorb.codes.length === 0) {
+      setComorbFout(true);
+      setPatientOpen(true);
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      return;
+    }
     setKaart1Open(false);
     if (!kaart2) {
       setKaart2(true);
@@ -92,6 +109,7 @@ export function TarificatieFormulier({ antwoord }: { antwoord: TarificatieAntwoo
       arts_email: w.arts_email, hulp: w.hulp, hulp_id: w.hulp === "geen" ? null : w.hulp_id, regio: w.regio, lateraliteit: w.lateraliteit,
       procedures: gekozen.map((g) => ({ procedure_key: g.procedure.procedure_key, selecties: selecties(g, w.lateraliteit) })),
       rijen: rijen.map((r) => ({ code: r.code, zijde: r.zijde, straal: r.straal })),
+      ...(comorb.codes.length > 0 && { comorbiditeit: comorb }),
     };
     const opslag = opgeslagen
       ? bewaarBestaandeTarificatie(verzoek, opgeslagen.ingreep_id)
@@ -115,19 +133,26 @@ export function TarificatieFormulier({ antwoord }: { antwoord: TarificatieAntwoo
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">{opgeslagen ? "Ingreep: tarificatie" : "Nieuwe ingreep: tarificatie"}</h1>
         <p className="mt-1 text-sm text-muted" aria-label="Patiënt">
-          Patiënt {antwoord.patient_id}
-          {[antwoord.patient.geslacht, antwoord.patient.leeftijd != null && `${antwoord.patient.leeftijd} jaar`]
+          Patiënt <PatientLink patientId={antwoord.patient_id} patient={antwoord.patient} comorb={comorb} opties={opties.comorbiditeiten} />
+          {[antwoord.patient.geslacht, datumNl(antwoord.patient.geboortedatum)]
             .filter(Boolean).map((x) => ` · ${x}`).join("")}
         </p>
       </div>
 
-      <form onSubmit={verstuur} noValidate className="rounded-xl border border-line bg-white">
+      <PatientKaart
+        patientId={antwoord.patient_id} patient={antwoord.patient} opties={opties.comorbiditeiten} comorb={comorb} setComorb={setComorb}
+        open={patientOpen} setOpen={setPatientOpen} verplicht={comorbVerplicht} fout={comorbFout}
+        volgende={patientKlaar ? null : "Volgende: algemene gegevens"}
+        onVolgende={() => { setComorbFout(false); setPatientKlaar(true); setPatientOpen(false); setKaart1Open(true); }}
+      />
+
+      {patientKlaar && <form onSubmit={verstuur} noValidate className="rounded-xl border border-line bg-white">
         <div className="flex items-start gap-3 p-5 sm:px-6">
           {kaart2 && !kaart1Open && (
             <span aria-hidden className="mt-0.5 flex h-6 w-6 flex-none items-center justify-center rounded-full bg-accent text-accent-ink">✓</span>
           )}
           <div className="min-w-0 flex-1">
-            <h2 className="text-lg font-semibold tracking-tight">1. Algemene gegevens</h2>
+            <h2 className="text-lg font-semibold tracking-tight">2. Algemene gegevens</h2>
             <p className="mt-0.5 text-sm text-muted">
               {kaart1Open ? "Deze gegevens komen uit de planning. Pas aan wat niet klopt." : samenvatting}
             </p>
@@ -212,7 +237,7 @@ export function TarificatieFormulier({ antwoord }: { antwoord: TarificatieAntwoo
             </div>
           </div>
         )}
-      </form>
+      </form>}
 
       {kaart2 && (
         <Procedures

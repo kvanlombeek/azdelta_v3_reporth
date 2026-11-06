@@ -30,7 +30,7 @@ VERZOEK = {
     "procedures": [{"procedure_key": "K1", "selecties": [{"zijde": "Links", "straal": None}]}],
     "rijen": [{"code": "100002", "zijde": "Links", "straal": None}],
 }
-NIEUW = {**VERZOEK, "patient_id": "P1", "planning_hash": "abcdef123456"}
+NIEUW = {**VERZOEK, "patient_id": "P1", "planning_hash": "abcdef123456", "comorbiditeit": {"codes": ["260413007"], "andere": None}}
 
 
 def fake_voorbereiding(monkeypatch, groepen=None):
@@ -188,7 +188,7 @@ def test_nieuwe_ingreep_zet_imported_true_in_een_transactie(monkeypatch):
     assert asyncio.run(opslag.bewaar(None, RIJEN)) == 5
     assert [e[0] for e in log] == ["begin", "execute", "executemany", "executemany", "commit"]
     insert = log[1][1]
-    assert "INSERT INTO procedures_production.ingrepen" in insert and "imported" in insert and "true\n)" in insert
+    assert "INSERT INTO procedures_production.ingrepen" in insert and "imported" in insert and "true, %(cd_comorb)s" in insert and "patient_gegevens" in insert
     assert [r["ingreep_id"] for r in log[2][2] + log[3][2]] == [5, 5]
 
 
@@ -266,7 +266,7 @@ def fake_api(monkeypatch, plan=PLAN):
 
 def fake_bestaande(monkeypatch, arts_email="dr.test@azdelta.be", formulier=None, heeft=True):
     async def bestaande(ingreep_id):
-        return {"ingreep_id": ingreep_id, "arts_email": arts_email}
+        return {"ingreep_id": ingreep_id, "arts_email": arts_email, "patient_id": "P1"}
 
     async def met_details(ingreep_id):
         return {"ingreep_id": ingreep_id, "arts_email": arts_email, "detailformulier": formulier, "details": None}

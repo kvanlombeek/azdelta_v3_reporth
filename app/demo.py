@@ -97,6 +97,26 @@ LIMIETEN = {"brief": (5, 100), "zoek": (150, 3000)}
 _globaal: dict[tuple[str, str], int] = {}
 
 
+# Voorgestelde comorbiditeit per demopatiënt (SNOMED-codes uit de keuzelijst CD_COMORB, zoals ze in de patiëntkaart staan).
+# In de demo komt die niet uit eerdere ingrepen: bezoekers zien elkaars ingrepen niet.
+COMORBIDITEIT = {
+    1: ("56265001|74964007", "Hypercholesterolemie"),   # hartlijden, andere
+    2: ("73211009|74964007", "Obesitas"),                # diabetes mellitus, andere
+    3: ("260413007", None),                              # geen
+    4: ("74964007", "Hypothyroïdie"),                    # andere
+    5: ("73211009", None),                               # diabetes mellitus
+    6: ("56265001|118940003", None),                     # hartlijden, neurologisch
+    7: ("260413007", None),                              # geen
+    8: ("19829001|74964007", "Actieve roker"),           # longlijden, andere
+}
+
+
+def comorbiditeit_voorstel(patient: str) -> dict:
+    """{cd_comorb, tx_comorb_oth} voor een demopatiënt (DEMO-P01…08), anders {}."""
+    nr = next((n for n in COMORBIDITEIT if patient_id(n) == patient), None)
+    return {} if nr is None else {"cd_comorb": COMORBIDITEIT[nr][0], "tx_comorb_oth": COMORBIDITEIT[nr][1]}
+
+
 def patient_id(nr: int) -> str:
     return f"DEMO-P{nr:02d}"
 

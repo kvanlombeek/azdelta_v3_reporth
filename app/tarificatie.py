@@ -42,7 +42,8 @@ SELECT
     p.geplande_procedure->>'lateraliteit' AS lateraliteit,
     p.geplande_procedure->'geplande_procedure_keys' AS procedure_keys,
     p.geslacht,
-    p.date_of_birth::date AS geboortedatum
+    p.date_of_birth::date AS geboortedatum,
+    p.gewicht, p.lengte, p.bmi, p.asa_klasse
 FROM procedures_production.patient p
 WHERE p.patient_id = %(patient_id)s
   AND p.ortho_group = %(ortho_group)s
@@ -141,7 +142,8 @@ def voorinvulling(planning: dict, campus_codes: set[str]) -> dict:
 INGREEP_SQL = """
 SELECT g.ingreep_id, g.date_procedure, g.campus_code, g.opname_id, g.ambulant_gehospitaliseerd, g.arts_email,
        g.assistent_interne_nummer, g.domein, g.cd_ltrlty, g.patient_id, g.procedure_key,
-       p.geslacht, p.date_of_birth::date AS geboortedatum
+       p.geslacht, p.date_of_birth::date AS geboortedatum,
+       p.gewicht, p.lengte, p.bmi, p.asa_klasse, g.cd_comorb, g.tx_comorb_oth
 FROM procedures_production.ingrepen g
 LEFT JOIN procedures_production.patient p ON p.patient_id = g.patient_id
 WHERE g.ingreep_id = %(ingreep_id)s

@@ -195,7 +195,7 @@ def test_bestaande_tarificatie_toont_opgeslagen_codes_ongewijzigd(monkeypatch):
     r = login(monkeypatch).get(URL_BESTAAND)
     assert r.status_code == 200 and gezien["id"] == 7 and gezien["streng"] is False
     d = r.json()
-    assert d["patient"] == {"geslacht": "man", "leeftijd": 55} and d["voorinvulling"]["assistent"] == "42"
+    assert d["patient"]["geboortedatum"] == "1970-10-02" and d["voorinvulling"]["assistent"] == "42"
     assert d["voorinvulling"]["lateraliteit"] == "51440002" and d["voorinvulling"]["regio"] == "Knie"
     o = d["opgeslagen"]
     assert o["procedure_key"] == "p1"

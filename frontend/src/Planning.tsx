@@ -22,6 +22,16 @@ function weeklabel(maandag: string): string {
   return `${deel(a, false, false)} – ${deel(z, true)}`;
 }
 
+// De laatst gekozen arts blijft onthouden in deze browser (voor assistenten en admins, die de hele dag bij dezelfde arts werken).
+// De server gebruikt ze enkel als de aangemelde gebruiker zelf geen arts is: een arts start altijd op de eigen planning.
+const ARTS_SLEUTEL = "reporth_planning_arts";
+const onthoudenArts = (): string => {
+  try { return localStorage.getItem(ARTS_SLEUTEL) ?? ""; } catch { return ""; }
+};
+const bewaarArts = (email: string) => {
+  try { localStorage.setItem(ARTS_SLEUTEL, email); } catch { /* opslag geblokkeerd: dan blijft het bij de URL */ }
+};
+
 export function Planning() {
   const params = new URLSearchParams(window.location.search);
   const [week, setWeek] = useState(params.get("week") ?? "");
@@ -36,7 +46,7 @@ export function Planning() {
     let geannuleerd = false;
     setFout(null);
     setBezig(true);
-    haalPlanning(week, arts)
+    haalPlanning(week, arts, onthoudenArts())
       .then((d) => {
         if (geannuleerd) return;
         setData(d);
@@ -61,7 +71,7 @@ export function Planning() {
 
   const kiesWeek = (w: string) => { setWeek(w); setDag(null); setBezig(true); };
   // setBezig meteen: de dropdown toont zo direct de gekozen arts, nog vóór de effect-render.
-  const kiesArts = (a: string) => { setArts(a); setBezig(true); };
+  const kiesArts = (a: string) => { setArts(a); bewaarArts(a); setBezig(true); };
 
   if (fout) {
     return (

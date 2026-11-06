@@ -81,8 +81,9 @@ def test_voorinvulling_en_opties(monkeypatch):
         "lateraliteit": "7771000",
         "beschrijving": "Artroscopie knie",
     }
-    assert data["patient"] == {"geslacht": "man", "leeftijd": 55}  # geboortedatum zelf gaat niet mee
-    assert "1970" not in r.text
+    assert data["patient"]["geslacht"] == "man" and data["patient"]["geboortedatum"] == "1970-10-24"
+    assert data["patient"]["comorbiditeit"] == {"codes": [], "andere": None}
+    assert {"code": "260413007", "label": "geen"} in data["opties"]["comorbiditeiten"]
     # Gematchte procedures uit de planning: spaties weg, geen dubbels, volgorde behouden.
     assert calls["sleutels"] == (["39137000_VOET", "66339000_A0"], "dr.test@azdelta.be", 10)
     assert [p["procedure_key"] for p in data["gematchte_procedures"]] == ["39137000_VOET", "66339000_A0"]

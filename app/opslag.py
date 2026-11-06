@@ -32,17 +32,18 @@ WHERE actief AND rizivnr <> '' AND ortho_group = %(ortho_group)s AND lower(email
 
 # `imported` = true markeert wat via v3 is aangemaakt (om dev-registraties later makkelijk te verwijderen).
 # Enkel bij een nieuwe ingreep: een bestaande (Retool-)ingreep die in v3 bijgewerkt wordt, blijft zoals ze was.
-# Velden die v3 nog niet kent (infectie, comorbiditeit, markering, ...) blijven leeg; de vlaggen starten op false.
+# Comorbiditeit en `patient_gegevens` zijn een kopie van de patiënt op het moment van opslaan (zie patienten.momentopname);
+# een update overschrijft ze enkel als de patiënt iets heeft. Velden die v3 nog niet kent (infectie, markering, ...) blijven leeg; de vlaggen starten op false.
 INSERT_INGREEP_SQL = """
 INSERT INTO procedures_production.ingrepen (
     date_entry, arts_email, arts, arts_riziv_nummer, assistent_interne_nummer, assistent, ziekenhuis, campus_code, campus_naam,
     date_procedure, ambulant_gehospitaliseerd, cd_ltrlty, lateraliteit, revisie, infectie, patient_id, opname_id, domein,
-    procedure_key, user_retool, amyloidose_biopsie, markering, imported
+    procedure_key, user_retool, amyloidose_biopsie, markering, imported, cd_comorb, comorbiditeiten, tx_comorb_oth, patient_gegevens
 ) VALUES (
     CURRENT_TIMESTAMP, %(arts_email)s, %(arts)s, %(arts_riziv_nummer)s, %(assistent_interne_nummer)s, %(assistent)s,
     %(ziekenhuis)s, %(campus_code)s, %(campus_naam)s, %(date_procedure)s, %(ambulant_gehospitaliseerd)s, %(cd_ltrlty)s,
     %(lateraliteit)s, false, false, %(patient_id)s, %(opname_id)s, %(domein)s, %(procedure_key)s, %(user_retool)s,
-    false, false, true
+    false, false, true, %(cd_comorb)s, %(comorbiditeiten)s, %(tx_comorb_oth)s, %(patient_gegevens)s
 )
 RETURNING ingreep_id
 """
@@ -52,7 +53,10 @@ UPDATE procedures_production.ingrepen SET
     assistent_interne_nummer = %(assistent_interne_nummer)s, assistent = %(assistent)s, ziekenhuis = %(ziekenhuis)s,
     campus_code = %(campus_code)s, campus_naam = %(campus_naam)s, date_procedure = %(date_procedure)s,
     ambulant_gehospitaliseerd = %(ambulant_gehospitaliseerd)s, cd_ltrlty = %(cd_ltrlty)s, lateraliteit = %(lateraliteit)s,
-    opname_id = %(opname_id)s, domein = %(domein)s, procedure_key = %(procedure_key)s, user_retool = %(user_retool)s
+    opname_id = %(opname_id)s, domein = %(domein)s, procedure_key = %(procedure_key)s, user_retool = %(user_retool)s,
+    comorbiditeiten = CASE WHEN %(cd_comorb)s IS NULL THEN comorbiditeiten ELSE %(comorbiditeiten)s END,
+    tx_comorb_oth = CASE WHEN %(cd_comorb)s IS NULL THEN tx_comorb_oth ELSE %(tx_comorb_oth)s END,
+    cd_comorb = COALESCE(%(cd_comorb)s, cd_comorb), patient_gegevens = COALESCE(%(patient_gegevens)s, patient_gegevens)
 WHERE ingreep_id = %(ingreep_id)s
 RETURNING ingreep_id
 """
