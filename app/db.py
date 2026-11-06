@@ -11,5 +11,12 @@ from app.config import settings
 
 # open=False: de pool gaat open in de lifespan van de app (app/main.py).
 # Het openen wacht niet op de database, zodat de app ook start als die even onbereikbaar is.
-pool = AsyncConnectionPool(settings.database_url, min_size=1, max_size=5, open=False)
+# application_name staat in pg_stat_activity, zodat zichtbaar is welke app hoeveel verbindingen heeft.
+pool = AsyncConnectionPool(
+    settings.database_url,
+    min_size=1,
+    max_size=10,
+    open=False,
+    kwargs={"application_name": "reporth-demo" if settings.demo_mode else "reporth-v3"},
+)
 

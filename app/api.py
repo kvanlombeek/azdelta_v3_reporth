@@ -1,5 +1,6 @@
 """JSON-API van Reporth v3 (alles onder /api; de login-middleware geeft hier 401 zonder sessie)."""
 
+import asyncio
 import re
 from datetime import date
 from typing import Literal
@@ -42,9 +43,13 @@ async def weekplanning(request: Request, week: str = "", arts: str = ""):
         overzicht = None
         ontbrekend: list[dict] = []
         if arts_email:
-            rows = await planning.geplande_ingrepen(ORTHO_GROUP, arts_email, maandag)
+            # Twee onafhankelijke queries, elk op een eigen poolverbinding: tegelijk uitvoeren.
+            rows, ontbrekende_rijen = await asyncio.gather(
+                planning.geplande_ingrepen(ORTHO_GROUP, arts_email, maandag),
+                planning.ontbrekende(ORTHO_GROUP, arts_email, vandaag),
+            )
             overzicht = planning.weekoverzicht(rows, maandag)
-            ontbrekend = planning.ontbrekend_json(await planning.ontbrekende(ORTHO_GROUP, arts_email, vandaag))
+            ontbrekend = planning.ontbrekend_json(ontbrekende_rijen)
     except Exception as exc:
         log.warning("planning niet geladen fout=%s", type(exc).__name__)
         return JSONResponse({"detail": "De database is even niet bereikbaar."}, status_code=503)

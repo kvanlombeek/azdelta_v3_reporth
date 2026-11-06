@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ApiFout, bewaarBrief, genereerBrief, haalBrief } from "./api";
 import { Kader } from "./Kader";
+import { Laden } from "./Spinner";
 import { IcoonOpslaan, KNOP_ACCENT } from "./Icoon";
 import { Uitklapknop } from "./velden";
 import type { BriefAntwoord, BriefBlok, BriefItem, BriefRij } from "./types";
@@ -142,20 +143,8 @@ function BriefScherm({ data }: { data: BriefAntwoord }) {
   );
 }
 
-// Draaiende cirkel met twee pijltjes terwijl het model de brief schrijft.
 function Draaier() {
-  return (
-    <div role="status" aria-live="polite" className="mt-3 flex flex-col items-center gap-3 rounded-lg bg-surface py-10 ring-1 ring-line">
-      <svg viewBox="0 0 24 24" aria-hidden="true" className="h-14 w-14 animate-spin text-accent [animation-duration:1.4s] motion-reduce:animate-none" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M20 12a8 8 0 0 0-13.7-5.6" />
-        <path d="M6.3 3v3.4h3.4" />
-        <path d="M4 12a8 8 0 0 0 13.7 5.6" />
-        <path d="M17.7 21v-3.4h-3.4" />
-      </svg>
-      <p className="text-sm font-medium text-primary">De brief wordt geschreven…</p>
-      <p className="text-xs text-muted">Dit duurt meestal enkele seconden.</p>
-    </div>
-  );
+  return <Laden tekst="De brief wordt geschreven…" detail="Dit duurt meestal enkele seconden." className="mt-3 rounded-lg bg-surface py-10 ring-1 ring-line" />;
 }
 
 // --- Inspectie: wat het AI-model krijgt ---
