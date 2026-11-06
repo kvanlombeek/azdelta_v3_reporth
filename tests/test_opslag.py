@@ -108,8 +108,6 @@ def test_voorbereiden_collega_arts(monkeypatch):
     {"hulp": "assistent", "hulp_id": "99"},
     {"hulp": "collega", "hulp_id": "dr.test@azdelta.be"},  # zichzelf
     {"hulp": "collega", "hulp_id": None},
-    {"rijen": [{"code": "100001", "zijde": None, "straal": None}]},  # ambulante code bij gehospitaliseerd
-    {"rijen": [{"code": "999999", "zijde": None, "straal": None}]},  # onbekende code
     {"procedures": [{"procedure_key": "ONBEKEND", "selecties": [("Links", None)]}]},
     {"procedures": [{"procedure_key": "K1", "selecties": [("Links", 2)]}]},  # straal bij procedure zonder stralen
     {"procedures": [{"procedure_key": "K1", "selecties": [("Links", None)]}] * 2},  # dubbele procedure
@@ -118,6 +116,14 @@ def test_voorbereiden_weigert_ongeldige_invoer(monkeypatch, wijziging):
     fake_voorbereiding(monkeypatch)
     with pytest.raises(opslag.OpslagFout):
         voorbereid(**wijziging)
+
+
+def test_voorbereiden_bewaart_code_van_ander_verblijf_of_onbekende_code(monkeypatch):
+    """Fouten in de catalogus mogen de tarificatie niet blokkeren: de gekozen code wordt bewaard."""
+    fake_voorbereiding(monkeypatch, [])
+    for code in ("100001", "999999"):  # ambulante code bij gehospitaliseerd; code zonder nomenclatuurrij
+        tarief = voorbereid(rijen=[{"code": code, "zijde": None, "straal": None}])["tarief"]
+        assert [t["nomenclatuur"] for t in tarief] == [code]
 
 
 def test_voorbereiden_dubbele_rijen_worden_een_rij(monkeypatch):
@@ -308,7 +314,6 @@ def test_ongeldige_invoer_422(monkeypatch):
     gezien = fake_api(monkeypatch)
     client = login(monkeypatch)
     assert client.post("/api/tarificatie/opslaan", json={**NIEUW, "opname_id": "12"}).status_code == 422
-    assert client.post("/api/tarificatie/opslaan", json={**NIEUW, "rijen": [{"code": "999999"}]}).status_code == 422
     assert "bewaar" not in gezien
 
 

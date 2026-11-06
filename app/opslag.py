@@ -141,14 +141,13 @@ async def voorbereiden(ortho_group: str, v: dict, gebruiker_email: str, patient_
     except tarificatie_codes.OngeldigeKeuze:
         raise OpslagFout("Ongeldige straalkeuze voor een procedure.")
 
-    # Omschrijving en N-waarde komen uit de database; elke code moet bij het gekozen verblijf horen.
+    # Omschrijving en N-waarde komen uit de database. Een code die daar ontbreekt of bij het andere verblijf staat
+    # (fouten in de catalogus) wordt toch bewaard: de arts heeft ze gekozen, de tarificatie mag niet vastlopen.
     info = {**nomenclatuur, **await tarificatie_codes.nomenclatuur_van([r["code"] for r in v["rijen"]])}
     gezien: set[tuple] = set()
     tarief = []
     for r in v["rijen"]:
-        i = info.get(r["code"])
-        if not i or (i["verblijf"] and i["verblijf"] != verblijf):
-            raise OpslagFout(f"Onbekende code of code niet van toepassing voor {verblijf}: {r['code']}.")
+        i = info.get(r["code"]) or {"n_waarde": None, "label": None}
         sleutel = (r["code"], r["zijde"], r["straal"])
         if sleutel in gezien:
             continue
