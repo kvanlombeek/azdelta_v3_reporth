@@ -23,9 +23,9 @@ export function comorbTekst(c: Comorbiditeit, opties: Opties["comorbiditeiten"])
 }
 
 /** De patiëntgegevens als lijst: labels links in een vaste kolom, de waarde ernaast. `extra` is een laatste rij met eigen inhoud. */
-export function PatientRijen({ patientId, patient, extra }: { patientId: string; patient: PatientGegevens; extra?: { label: ReactNode; inhoud: ReactNode } }) {
+export function PatientRijen({ patientId, patient, extra, zonderNummer }: { patientId: string; patient: PatientGegevens; extra?: { label: ReactNode; inhoud: ReactNode }; zonderNummer?: boolean }) {
   const rijen: [string, string][] = [
-    ["Patiëntnummer", patientId],
+    ...(zonderNummer ? [] : [["Patiëntnummer", patientId] as [string, string]]),
     ["Geslacht", patient.geslacht ?? ""],
     ["Geboortedatum", datumNl(patient.geboortedatum)],
     ["Lengte", patient.lengte != null && patient.lengte !== "" ? `${patient.lengte} cm` : ""],

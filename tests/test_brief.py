@@ -559,3 +559,34 @@ def test_vertaalgegevens_zonder_procedure_key_en_gecachet(monkeypatch):
     uit = asyncio.run(generic_formulier.vertaalgegevens("K9"))
     assert uit["labels"] == {"K": {"1": "Ja"}} and [v["sleutel"] for v in uit["velden"]] == ["A"]
     assert asyncio.run(generic_formulier.vertaalgegevens("K9")) is uit
+
+
+def test_brieftekst_alleen_de_bewaarde_tekst(monkeypatch):
+    fake_api(monkeypatch)
+
+    async def bewaard(ingreep_id):
+        return {"tekst": "Beste collega", "datum": "2026-10-20"}
+
+    monkeypatch.setattr(brief, "bewaarde_brief", bewaard)
+    r = login(monkeypatch).get(URL + "/tekst")
+    assert r.status_code == 200 and r.json() == {"tekst": "Beste collega", "datum": "2026-10-20"}
+
+
+def test_brieftekst_zonder_brief_404_en_zonder_sessie_401(monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from app.main import app
+
+    fake_api(monkeypatch)
+
+    async def geen(ingreep_id):
+        return None
+
+    monkeypatch.setattr(brief, "bewaarde_brief", geen)
+    assert login(monkeypatch).get(URL + "/tekst").status_code == 404
+    assert TestClient(app).get(URL + "/tekst").status_code == 401
+
+
+def test_brieftekst_van_ingreep_buiten_de_groep_404(monkeypatch):
+    fake_api(monkeypatch, ingreep={**sample_ingreep(), "arts_email": "vreemd@elders.be"})
+    assert login(monkeypatch).get(URL + "/tekst").status_code == 404

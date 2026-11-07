@@ -8,6 +8,7 @@ import { Ingrepen } from "./Ingrepen";
 import { DetailformulierPagina } from "./Detailformulier";
 import { Kader } from "./Kader";
 import { Planning } from "./Planning";
+import { ZoekPatiënt } from "./ZoekPatient";
 import { TarificatieFormulier } from "./TarificatieFormulier";
 import type { TarificatieAntwoord } from "./types";
 
@@ -49,16 +50,6 @@ function Start() {
   }, []);
   if (demo === null) return null;
   return demo ? <DemoStart /> : <Planning />;
-}
-
-// Tijdelijk: de menu-ingang staat er al, de pagina zelf volgt.
-function ZoekPatiënt() {
-  return (
-    <Kader>
-      <h1 className="text-2xl font-semibold tracking-tight text-primary">Zoek patiënt</h1>
-      <p className="mt-2 text-sm text-muted">Deze pagina is nog in opbouw. Ingrepen van een patiënt vind je ondertussen via Ingrepen, met het filter op patiënt-id.</p>
-    </Kader>
-  );
 }
 
 function Tarificatie() {

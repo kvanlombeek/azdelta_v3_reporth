@@ -167,6 +167,8 @@ export type HistorischeIngreep = {
   verblijf: string | null;
   detailformulier: string | null;
   heeft_brief: boolean; // er is een brief bewaard
+  hoofd_key: string | null; // de hoofdprocedure van de ingreep
+  hoofd_naam: string | null;
   procedures: IngreepProcedure[];
 };
 export type IngrepenAntwoord = {
@@ -220,3 +222,13 @@ export interface DemoPatient {
   comorbiditeiten: string[];
   planning: string;
 }
+
+// Zoek patiënt (GET /api/patienten/{id}, zie app/patient_zoek.py). `patient` is null als de patiënt niet bestaat (spoedopname).
+export type PatientZoekAntwoord = {
+  patient_id: string;
+  patient: PatientGegevens | null;
+  ingrepen: HistorischeIngreep[];
+  patient_id_regel: { patroon: string; uitleg: string } | null; // wat een nieuw patiëntnummer van de groep moet zijn
+  planning: { datum: string; planning_hash: string; beschrijving: string | null; regio: string | null; arts_email: string; arts: string | null } | null;
+};
+export type NieuwePatientVerzoek = { patient_id: string; geslacht: "man" | "vrouw"; geboortedatum: string; asa_klasse?: string; lengte?: number; gewicht?: number };

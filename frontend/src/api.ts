@@ -1,5 +1,5 @@
 import type { GenAntwoord } from "./formulieren/generiek";
-import type { DemoPatient, BerekenVerzoek, DetailformulierAntwoord, BrievenOverzichtAntwoord, BriefAntwoord, OpslagVerzoek, Catalogus, IngrepenAntwoord, PlanningAntwoord, ProcedureAntwoord, TarificatieAntwoord, Voorstel } from "./types";
+import type { DemoPatient, BerekenVerzoek, DetailformulierAntwoord, BrievenOverzichtAntwoord, BriefAntwoord, OpslagVerzoek, Catalogus, IngrepenAntwoord, NieuwePatientVerzoek, PatientZoekAntwoord, PlanningAntwoord, ProcedureAntwoord, TarificatieAntwoord, Voorstel } from "./types";
 
 export class ApiFout extends Error {
   constructor(public status: number, message: string) {
@@ -60,6 +60,15 @@ export const berekenTarificatie = (verzoek: BerekenVerzoek, signal: AbortSignal)
 export const haalIngrepen = (filters: Record<string, string>, signal: AbortSignal) =>
   haal<IngrepenAntwoord>(`/api/ingrepen?${new URLSearchParams(Object.entries(filters).filter(([, w]) => w))}`, signal);
 
+export const zoekPatient = (patientId: string, signal: AbortSignal) =>
+  haal<PatientZoekAntwoord>(`/api/patienten/${encodeURIComponent(patientId)}`, signal);
+
+export const maakPatient = (verzoek: NieuwePatientVerzoek) =>
+  haal<{ patient_id: string; planning_hash: string }>("/api/patienten", undefined, verzoek, "POST");
+
+export const startNieuweIngreep = (patientId: string) =>
+  haal<{ patient_id: string; planning_hash: string }>(`/api/patienten/${encodeURIComponent(patientId)}/nieuwe-ingreep`, undefined, undefined, "POST");
+
 export const haalDetailformulier = (formulier: string, ingreepId: number) => haal<DetailformulierAntwoord>(`/api/detailformulier/${formulier}/${ingreepId}`);
 
 // Opslaan: geeft het ingreep_id terug. Nieuwe ingreep vanuit de planning (patient_id + hash) of bijwerken van een bestaande.
@@ -81,6 +90,7 @@ export const bewaarGeneriekFormulier = (ingreepId: number, details: Record<strin
 export const verwijderIngreep = (ingreepId: number) => haal<{ ingreep_id: number }>(`/api/ingrepen/${ingreepId}`, undefined, undefined, "DELETE");
 
 // Brief: GET geeft de bestaande brief en de volledige prompt (zonder het model aan te roepen); POST laat het model schrijven; PUT bewaart.
+export const haalBrieftekst = (ingreepId: number) => haal<{ tekst: string; datum: string }>(`/api/brief/${ingreepId}/tekst`);
 export const haalBrief = (ingreepId: number) => haal<BriefAntwoord>(`/api/brief/${ingreepId}`);
 
 export const genereerBrief = (ingreepId: number) =>

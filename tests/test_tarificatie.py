@@ -106,6 +106,12 @@ def test_arts_buiten_groep_404(monkeypatch):
     assert login(monkeypatch).get(URL).status_code == 404
 
 
+def test_planning_zonder_arts_opent_en_voorinvulling_is_leeg(monkeypatch):
+    fake_db(monkeypatch, plan={**PLAN, "arts_email": None})  # nieuwe ingreep uit Zoek patiënt: de arts kiest in het formulier
+    r = login(monkeypatch).get(URL)
+    assert r.status_code == 200 and r.json()["voorinvulling"]["arts_email"] is None
+
+
 def test_gewijzigde_planning_409(monkeypatch):
     fake_db(monkeypatch, plan={**PLAN, "planning_hash": "000000000000"})
     assert login(monkeypatch).get(URL).status_code == 409

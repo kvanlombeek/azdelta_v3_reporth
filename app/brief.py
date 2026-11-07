@@ -222,6 +222,14 @@ async def voorbereiden(ingreep: dict) -> dict:
     }
 
 
+async def bewaarde_brief(ingreep_id: int) -> dict | None:
+    """{tekst, datum} van de bewaarde brief, of None. Licht: bouwt de prompt niet op (voor een brief inline bekijken)."""
+    rij = (await _alle(BRIEF_SQL, {"ingreep_id": ingreep_id}) or [None])[0]
+    if rij is None or not (rij["aibrief"] or "").strip():
+        return None
+    return {"tekst": rij["aibrief"], "datum": rij["date_entry"].date().isoformat()}
+
+
 async def genereer(prompt: str) -> str:
     """Laat Gemini de brief schrijven (zelfde instellingen als in Retool). Raises BriefFout."""
     global _gemini

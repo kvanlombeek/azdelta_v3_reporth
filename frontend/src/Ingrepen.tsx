@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import { ApiFout, haalIngrepen, verwijderIngreep } from "./api";
+import { IcoonExtern } from "./Icoon";
+import { Laden } from "./Spinner";
 import { Kader } from "./Kader";
 import { DATUM_INPUT, INPUT } from "./velden";
 import { formulierPad, heeftFormulier } from "./formulieren";
@@ -8,9 +10,9 @@ import type { HistorischeIngreep, IngrepenAntwoord, IngreepProcedure } from "./t
 const FOCUS = "focus:outline-none focus-visible:ring-4 focus-visible:ring-accent";
 const FILTERS = ["arts", "regio", "q", "van", "tot"] as const;
 
-const datum = (iso: string | null) => (iso ? iso.split("-").reverse().join("/") : "–");
+export const datum = (iso: string | null) => (iso ? iso.split("-").reverse().join("/") : "–");
 
-function procedureDetail(p: IngreepProcedure): string {
+export function procedureDetail(p: IngreepProcedure): string {
   const zijden = p.zijden.join(" + ");
   const stralen = p.stralen.length ? `straal ${p.stralen.join(", ")}` : "";
   return [zijden, stralen].filter(Boolean).join(" · ");
@@ -19,24 +21,22 @@ function procedureDetail(p: IngreepProcedure): string {
 // Vervolgstappen van een ingreep: bewaarde onderdelen aanpassen; zonder bewaarde brief staat er "Brief maken". Voor een formulier dat v3 nog niet heeft, is de knop uitgeschakeld.
 const KNOP = "rounded-md px-2 py-1 text-xs font-medium text-primary ring-1 ring-line";
 
-function Stappen({ ingreep }: { ingreep: HistorischeIngreep }) {
+// Alle knoppen onder elkaar, even breed, met een externe-link-icoon rechts.
+export function Stappen({ ingreep }: { ingreep: HistorischeIngreep }) {
+  const knop = `${KNOP} flex items-center justify-between gap-2`;
+  const icoon = <IcoonExtern />;
   return (
-    <div className="flex flex-wrap justify-end gap-1.5">
-      <a href={`/tarificatie/ingreep/${ingreep.ingreep_id}`} className={`${KNOP} hover:bg-surface ${FOCUS}`}>Tarificatie</a>
-      {heeftFormulier(ingreep.detailformulier) && (
-        <a href={formulierPad(ingreep.detailformulier, ingreep.ingreep_id)} className={`${KNOP} hover:bg-surface ${FOCUS}`}>Detailformulier</a>
-      )}
-      {!heeftFormulier(ingreep.detailformulier) && (
+    <div className="flex w-fit flex-col gap-1.5">
+      <a href={`/tarificatie/ingreep/${ingreep.ingreep_id}`} className={`${knop} hover:bg-surface ${FOCUS}`}>Tarificatie{icoon}</a>
+      {heeftFormulier(ingreep.detailformulier) ? (
+        <a href={formulierPad(ingreep.detailformulier, ingreep.ingreep_id)} className={`${knop} hover:bg-surface ${FOCUS}`}>Detailformulier{icoon}</a>
+      ) : (
         <button type="button" disabled title="Nog niet beschikbaar" aria-label={`Detailformulier van ingreep ${ingreep.ingreep_id}`}
-          className={`${KNOP} disabled:cursor-not-allowed disabled:opacity-40`}>
-          Detailformulier
+          className={`${knop} disabled:cursor-not-allowed disabled:opacity-40`}>
+          Detailformulier{icoon}
         </button>
       )}
-      {ingreep.heeft_brief ? (
-        <a href={`/brief/${ingreep.ingreep_id}`} className={`${KNOP} hover:bg-surface ${FOCUS}`}>Brief</a>
-      ) : (
-        <a href={`/brief/${ingreep.ingreep_id}`} className={`${KNOP} hover:bg-surface ${FOCUS}`}>Brief maken</a>
-      )}
+      <a href={`/brief/${ingreep.ingreep_id}`} className={`${knop} hover:bg-surface ${FOCUS}`}>{ingreep.heeft_brief ? "Brief" : "Brief maken"}{icoon}</a>
     </div>
   );
 }
@@ -88,6 +88,7 @@ export function Ingrepen() {
   const [data, setData] = useState<IngrepenAntwoord | null>(null);
   const [fout, setFout] = useState<string | null>(null);
   const [poging, setPoging] = useState(0);
+  const [bezig, setBezig] = useState(true); // een aanvraag loopt
   const [teVerwijderen, setTeVerwijderen] = useState<HistorischeIngreep | null>(null);
 
   useEffect(() => {
@@ -103,11 +104,13 @@ export function Ingrepen() {
   useEffect(() => {
     const stop = new AbortController();
     setFout(null);
+    setBezig(true);
     haalIngrepen({ ...filters, pagina: pagina > 1 ? String(pagina) : "" }, stop.signal)
-      .then(setData)
+      .then((d) => { setData(d); setBezig(false); })
       .catch((e: unknown) => {
         if (stop.signal.aborted) return;
         setFout(e instanceof ApiFout ? e.message : "Er ging iets mis.");
+        setBezig(false);
       });
     // Filters en pagina blijven in de URL: herlaadbaar en deelbaar.
     const q = new URLSearchParams(Object.entries({ ...filters, pagina: pagina > 1 ? String(pagina) : "" }).filter(([, w]) => w)).toString();
@@ -174,15 +177,18 @@ export function Ingrepen() {
 
       <div className="mt-6 flex min-h-5 items-center justify-between text-sm text-muted" aria-live="polite">
         <span>
-          {!data ? "Laden…" : data.totaal === 0 ? "Geen ingrepen gevonden." : `${eerste}–${laatste} van ${data.totaal} ingrepen`}
+          {!data ? "" : data.totaal === 0 ? "Geen ingrepen gevonden." : `${eerste}–${laatste} van ${data.totaal} ingrepen`}
         </span>
         {filtersActief && (
           <button type="button" onClick={wis} className={`rounded-md font-medium text-primary hover:underline ${FOCUS}`}>Filters wissen</button>
         )}
       </div>
 
+      {!data && <Laden tekst="Ingrepen laden…" className="py-20" />}
       {data && data.ingrepen.length > 0 && (
-        <div className="mt-2 overflow-x-auto rounded-xl border border-line bg-white">
+        <div className="relative mt-2">
+        {bezig && <div className="absolute inset-x-0 top-24 z-10 flex justify-center"><Laden tekst="Ingrepen laden…" /></div>}
+        <div aria-busy={bezig} className={`overflow-x-auto rounded-xl border border-line bg-white transition-opacity ${bezig ? "pointer-events-none opacity-40" : ""}`}>
           <table className="w-full text-left text-sm">
             <thead className="border-b border-line text-xs uppercase tracking-wide text-muted">
               <tr>
@@ -233,6 +239,7 @@ export function Ingrepen() {
               ))}
             </tbody>
           </table>
+        </div>
         </div>
       )}
 

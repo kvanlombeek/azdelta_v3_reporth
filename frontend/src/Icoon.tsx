@@ -25,6 +25,11 @@ export const IcoonRapporten = () => (
   <svg {...basis}><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" /></svg>
 );
 
+// Externe-link-icoon (pijltje uit een vierkant), klein genoeg voor in een compacte knop.
+export const IcoonExtern = () => (
+  <svg {...basis} width={12} height={12}><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6M15 3h6v6M10 14L21 3" /></svg>
+);
+
 export const KNOP_ACCENT =
   "inline-flex items-center gap-2 rounded-lg bg-accent px-5 py-2.5 text-sm font-semibold text-accent-ink hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:brightness-100 focus:outline-none focus-visible:ring-4 focus-visible:ring-primary/30";
 
