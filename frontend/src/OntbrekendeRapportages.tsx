@@ -2,7 +2,7 @@ import { useState } from "react";
 import { IcoonKopieer, IcoonVink } from "./Icoon";
 import type { OntbrekendeIngreep } from "./types";
 
-const FOCUS = "focus:outline-none focus-visible:ring-4 focus-visible:ring-accent";
+const FOCUS = "focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40";
 const MAANDEN = ["jan", "feb", "mrt", "apr", "mei", "jun", "jul", "aug", "sep", "okt", "nov", "dec"];
 
 const kort = (iso: string) => `${Number(iso.slice(8, 10))} ${MAANDEN[Number(iso.slice(5, 7)) - 1]} ${iso.slice(0, 4)}`;

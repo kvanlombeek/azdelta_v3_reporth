@@ -3,7 +3,7 @@ import { ApiFout, haalDemoPatienten, startDemoPatient } from "./api";
 import { Kader } from "./Kader";
 import type { DemoPatient } from "./types";
 
-const FOCUS = "focus:outline-none focus-visible:ring-4 focus-visible:ring-accent";
+const FOCUS = "focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40";
 
 // Grijs-wit silhouet: geslacht en leeftijd zijn zacht af te lezen (haar, haarkleur), meer niet.
 function Silhouet({ geslacht, leeftijd }: { geslacht: string; leeftijd: number }) {

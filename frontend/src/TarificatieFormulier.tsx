@@ -4,7 +4,7 @@ import { PatientKaart } from "./PatientKaart";
 import { datumNl, PatientLink } from "./PatientPopup";
 import { Procedures } from "./Procedures";
 import { Tarificatie } from "./Tarificatie";
-import { DATUM_INPUT, INPUT, Keuzerondjes, Uitklapknop, Veld } from "./velden";
+import { DATUM_INPUT, INPUT, SELECT, Keuzerondjes, Uitklapknop, Veld } from "./velden";
 import type { Rij, TarificatieAntwoord } from "./types";
 import { foutmelding, nieuweKeuze, selecties, type Gekozen, type Zijde } from "./zijden";
 import { IcoonVolgende, KNOP_ACCENT } from "./Icoon";
@@ -190,7 +190,7 @@ export function TarificatieFormulier({ antwoord }: { antwoord: TarificatieAntwoo
 
           <div className="grid gap-5 sm:grid-cols-2">
             <Veld label="Uitvoerende arts" verplicht htmlFor="arts" fout={fouten.arts_email}>
-              <select id="arts" value={w.arts_email} onChange={(e) => zet("arts_email", e.target.value)} className={INPUT} aria-invalid={!!fouten.arts_email}>
+              <select id="arts" value={w.arts_email} onChange={(e) => zet("arts_email", e.target.value)} className={SELECT} aria-invalid={!!fouten.arts_email}>
                 <option value="">Kies een arts…</option>
                 {opties.artsen.map((a) => <option key={a.email} value={a.email}>{a.naam}</option>)}
               </select>
@@ -203,7 +203,7 @@ export function TarificatieFormulier({ antwoord }: { antwoord: TarificatieAntwoo
               />
               {w.hulp !== "geen" && (
                 <Veld label={w.hulp === "assistent" ? "Assistent" : "Collega arts"} verplicht htmlFor="hulp_id" fout={fouten.hulp_id}>
-                  <select id="hulp_id" value={w.hulp_id} onChange={(e) => zet("hulp_id", e.target.value)} className={INPUT} aria-invalid={!!fouten.hulp_id}>
+                  <select id="hulp_id" value={w.hulp_id} onChange={(e) => zet("hulp_id", e.target.value)} className={SELECT} aria-invalid={!!fouten.hulp_id}>
                     <option value="">Kies…</option>
                     {w.hulp === "assistent"
                       ? opties.assistenten.map((a) => <option key={a.internnummer} value={a.internnummer}>{a.naam}</option>)

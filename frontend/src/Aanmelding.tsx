@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { Kader, Logo } from "./Kader";
 
-const FOCUS = "focus:outline-none focus-visible:ring-4 focus-visible:ring-accent";
+const FOCUS = "focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40";
 
 // Foutcodes die Python meegeeft bij /fout?reden=... (zie app/auth.py). Enkel codes, nooit details.
 const FOUTEN: Record<string, string> = {

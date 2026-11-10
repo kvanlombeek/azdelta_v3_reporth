@@ -20,7 +20,10 @@ ASA_KLASSEN = ("ASA klasse I", "ASA klasse II", "ASA klasse III", "ASA klasse IV
 
 # Het patiëntnummer uit het EPD per groep (nieuwe patiënten worden hieraan getoetst; zoeken blijft tolerant, want enkele oude
 # nummers wijken af). AZDelta: 10 cijfers (±99,5 % van de bestaande nummers).
-PATIENT_ID_REGELS = {"AZDelta": {"patroon": r"^\d{10}$", "uitleg": "10 cijfers"}}
+PATIENT_ID_REGELS = {
+    "AZDelta": {"patroon": r"^\d{10}$", "uitleg": "10 cijfers"},
+    "MM": {"patroon": r"^\d+$", "uitleg": "enkel cijfers"},
+}
 
 
 def patient_id_regel(ortho_group: str) -> dict | None:

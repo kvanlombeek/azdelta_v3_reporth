@@ -59,3 +59,18 @@ def geen_patientendatabase(monkeypatch):
     monkeypatch.setattr(patienten, "comorbiditeit_opties", opties)
     monkeypatch.setattr(patienten, "momentopname", momentopname)
     monkeypatch.setattr(patienten, "laatste_comorbiditeit", laatste)
+
+
+@pytest.fixture(autouse=True)
+def geen_groepsdatabase(monkeypatch):
+    """De groep van de gebruiker komt uit de database: standaard geen resultaat (dus `ORTHO_GROUP`) en een vaste groepenlijst."""
+    from app import groep
+
+    async def van_gebruiker(email, vandaag):
+        return None
+
+    async def groepen():
+        return ["AZDelta", "MM"]
+
+    monkeypatch.setattr(groep, "groep_van_gebruiker", van_gebruiker)
+    monkeypatch.setattr(groep, "groepen", groepen)

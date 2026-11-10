@@ -6,7 +6,7 @@ import { Uitklapknop } from "./velden";
 import { Zijdekeuze } from "./Zijdekeuze";
 import { IcoonVolgende, KNOP_ACCENT } from "./Icoon";
 
-const FOCUS = "focus:outline-none focus-visible:ring-4 focus-visible:ring-accent";
+const FOCUS = "focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40";
 
 // Het verblijf bepaalt welke RIZIV-nomenclatuurcode (en omschrijving) geldt: A = ambulant, H = gehospitaliseerd.
 function Rizivregel({ p, verblijf }: { p: Procedure; verblijf: string }) {

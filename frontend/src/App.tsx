@@ -98,11 +98,11 @@ function Melding({ titel, tekst, opnieuw }: { titel: string; tekst: string; opni
       <h1 className="text-lg font-semibold text-primary">{titel}</h1>
       <p className="mt-2 text-sm text-muted">{tekst}</p>
       <div className="mt-6 flex gap-3">
-        <a href="/" className="rounded-lg bg-primary px-4 py-2 text-sm font-medium text-white hover:opacity-90 focus:outline-none focus-visible:ring-4 focus-visible:ring-accent">
+        <a href="/" className="rounded-lg bg-primary px-4 py-2 text-sm font-medium text-white hover:opacity-90 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40">
           Terug naar planning
         </a>
         {opnieuw && (
-          <button onClick={opnieuw} className="rounded-lg px-4 py-2 text-sm font-medium text-primary ring-1 ring-line hover:bg-surface focus:outline-none focus-visible:ring-4 focus-visible:ring-accent">
+          <button onClick={opnieuw} className="rounded-lg px-4 py-2 text-sm font-medium text-primary ring-1 ring-line hover:bg-surface focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40">
             Opnieuw proberen
           </button>
         )}

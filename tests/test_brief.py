@@ -319,7 +319,7 @@ def fake_api(monkeypatch, ingreep=None, kan_genereren=True):
     async def haal(ingreep_id):
         return ingreep if ingreep is not None else sample_ingreep()
 
-    async def voorbereiden(i):
+    async def voorbereiden(i, groep):
         return {"blokken": [], "prompt": "PROMPT", "tekens": 6, "waarschuwingen": [] if kan_genereren else ["Contentful weg."], "kan_genereren": kan_genereren, "bestaande_brief": None}
 
     monkeypatch.setattr(ingrepen, "artsen", artsen)

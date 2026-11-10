@@ -6,7 +6,7 @@ import type { Opgeslagen, Rij, Voorstel } from "./types";
 import { selecties, type Gekozen } from "./zijden";
 import { IcoonOpslaan, KNOP_ACCENT } from "./Icoon";
 
-const FOCUS = "focus:outline-none focus-visible:ring-4 focus-visible:ring-accent";
+const FOCUS = "focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40";
 
 export function Tarificatie({ gekozen, verblijf, regio, kop, opgeslagen, onOpslaan }: {
   gekozen: Gekozen[]; verblijf: string; regio: string; kop: string; // kop: lateraliteit bovenaan (SNOMED-code)

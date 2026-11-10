@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
-from app import brief, brieven_overzicht, cache, demo, detailformulier, generic_formulier, ingrepen, opslag, patient_zoek, patienten, planning, procedures, tarificatie, tarificatie_codes
+from app import brief, brieven_overzicht, cache, demo, detailformulier, generic_formulier, groep, ingrepen, opslag, patient_zoek, patienten, planning, procedures, tarificatie, tarificatie_codes
 from app.auth import log
 from app.config import ORTHO_GROUP, settings
 
@@ -21,9 +21,43 @@ async def cache_modus(request: Request) -> None:
     cache.omzeilen.set(request.session["user"]["email"].lower() in settings.admin_emails)
 
 
-router = APIRouter(prefix="/api", dependencies=[Depends(cache_modus), Depends(demo.controleer_ingreep)])
+router = APIRouter(prefix="/api", dependencies=[Depends(cache_modus), Depends(groep.kies), Depends(demo.controleer_ingreep)])
 
 HASH_RE = re.compile(r"^[0-9a-f]{12}$")
+
+
+class GroepKeuze(BaseModel):
+    groep: str = Field(max_length=50)
+
+
+@router.get("/groepen")
+async def groepen(request: Request):
+    """Voor admins: de beschikbare ortho_groups en de gekozen groep. Anderen krijgen 403."""
+    if not groep.is_admin(request):
+        raise HTTPException(403)
+    try:
+        lijst = await groep.groepen()
+    except Exception as exc:
+        log.warning("groepen niet geladen fout=%s", type(exc).__name__)
+        return JSONResponse({"detail": "De database is even niet bereikbaar."}, status_code=503)
+    return {"groepen": lijst, "gekozen": groep.huidig.get(), "standaard": ORTHO_GROUP}
+
+
+@router.put("/groep")
+async def kies_groep(verzoek: GroepKeuze, request: Request):
+    """Een admin bekijkt de applicatie als de artsen van deze groep (bewaard in de sessie). Anderen krijgen 403."""
+    if not groep.is_admin(request):
+        raise HTTPException(403)
+    try:
+        lijst = await groep.groepen()
+    except Exception as exc:
+        log.warning("groep niet gewijzigd fout=%s", type(exc).__name__)
+        return JSONResponse({"detail": "De database is even niet bereikbaar."}, status_code=503)
+    if verzoek.groep not in lijst:
+        raise HTTPException(422, "Onbekende groep.")
+    request.session["admin_groep"] = verzoek.groep
+    log.info("admin wisselt van groep")
+    return {"gekozen": verzoek.groep}
 
 
 @router.get("/planning")
@@ -37,7 +71,7 @@ async def weekplanning(request: Request, week: str = "", arts: str = "", onthoud
     except ValueError:
         maandag = planning.maandag_van(vandaag)
     try:
-        artsen = await planning.artsen(ORTHO_GROUP)
+        artsen = await planning.artsen(groep.huidig.get())
         # Enkel artsen uit de eigen groep; onbekende waarden vallen terug op de aangemelde gebruiker.
         emails = {a["email"].lower() for a in artsen if a["email"]}
         arts_email = next((e for e in (arts.lower(), user["email"], onthouden.lower()) if e in emails), None)
@@ -46,8 +80,8 @@ async def weekplanning(request: Request, week: str = "", arts: str = "", onthoud
         if arts_email:
             # Twee onafhankelijke queries, elk op een eigen poolverbinding: tegelijk uitvoeren.
             rows, ontbrekende_rijen = await asyncio.gather(
-                planning.geplande_ingrepen(ORTHO_GROUP, arts_email, maandag),
-                planning.ontbrekende(ORTHO_GROUP, arts_email, vandaag),
+                planning.geplande_ingrepen(groep.huidig.get(), arts_email, maandag),
+                planning.ontbrekende(groep.huidig.get(), arts_email, vandaag),
             )
             overzicht = planning.weekoverzicht(rows, maandag)
             ontbrekend = planning.ontbrekend_json(ontbrekende_rijen)
@@ -76,10 +110,10 @@ async def nieuwe_tarificatie(patient_id: str, planning_hash: str, request: Reque
     if not HASH_RE.match(planning_hash):
         raise HTTPException(404)
     try:
-        plan = await tarificatie.geplande_ingreep(ORTHO_GROUP, patient_id, tarificatie.vroegste_datum(planning.vandaag()))
+        plan = await tarificatie.geplande_ingreep(groep.huidig.get(), patient_id, tarificatie.vroegste_datum(planning.vandaag()))
         if plan is None:
             raise HTTPException(404)
-        artsen = await planning.artsen(ORTHO_GROUP)
+        artsen = await planning.artsen(groep.huidig.get())
         plan_arts = (plan["arts_email"] or "").lower()  # leeg bij een nieuwe ingreep uit Zoek patiënt: de arts kiest in het formulier
         if plan_arts and plan_arts not in {a["email"].lower() for a in artsen if a["email"]}:
             raise HTTPException(404)
@@ -89,8 +123,8 @@ async def nieuwe_tarificatie(patient_id: str, planning_hash: str, request: Reque
             datum = date.fromisoformat(plan["datum"])
         except (TypeError, ValueError):
             raise HTTPException(404)
-        campussen = await tarificatie.campussen(ORTHO_GROUP)
-        assistenten = await tarificatie.assistenten(ORTHO_GROUP, datum)
+        campussen = await tarificatie.campussen(groep.huidig.get())
+        assistenten = await tarificatie.assistenten(groep.huidig.get(), datum)
         comorbiditeiten = await patienten.comorbiditeit_opties()
         voorstel = demo.comorbiditeit_voorstel(plan["patient_id"]) if settings.demo_mode else await patienten.laatste_comorbiditeit(plan["patient_id"])
         gematcht = await procedures.gematchte_procedures(
@@ -191,8 +225,8 @@ async def _groep(request: Request) -> dict[str, str]:
     brieven zien en bewerken. Alleen de ortho_group telt. Wie niet tot de groep hoort (geen arts, geen actieve assistent,
     geen admin), krijgt 403."""
     email = request.session["user"]["email"].lower()
-    namen = {a["email"].lower(): a["naam"] for a in await ingrepen.artsen(ORTHO_GROUP)}
-    if email not in namen and not ingrepen.mag_alle_artsen(email, await ingrepen.is_assistent(ORTHO_GROUP, email, planning.vandaag())):
+    namen = {a["email"].lower(): a["naam"] for a in await ingrepen.artsen(groep.huidig.get())}
+    if email not in namen and not ingrepen.mag_alle_artsen(email, await ingrepen.is_assistent(groep.huidig.get(), email, planning.vandaag())):
         raise HTTPException(403, "Geen toegang tot de historiek.")
     return namen
 
@@ -279,8 +313,8 @@ async def bestaande_tarificatie(ingreep_id: int, request: Request):
         sleutels = list(dict.fromkeys(r["procedure_key"] for r in procedure_rijen))
         gevonden = await procedures.bij_sleutels(sleutels)
         gekozen, nomenclatuur = await tarificatie_codes.laad(sleutels, streng=False)
-        campussen = await tarificatie.campussen(ORTHO_GROUP)
-        assistenten = await tarificatie.assistenten(ORTHO_GROUP, ingreep["date_procedure"])
+        campussen = await tarificatie.campussen(groep.huidig.get())
+        assistenten = await tarificatie.assistenten(groep.huidig.get(), ingreep["date_procedure"])
         comorbiditeiten = await patienten.comorbiditeit_opties()
     except HTTPException:
         raise
@@ -352,7 +386,7 @@ async def detailformulier_openen(formulier: str, ingreep_id: int, request: Reque
         return JSONResponse({"detail": "De database is even niet bereikbaar."}, status_code=503)
 
     try:
-        # groep = artsen van ORTHO_GROUP; in de demo die van AZDelta (de bezoeker kiest in de popup of hij ze gebruikt)
+        # groep = artsen van de huidige groep; in de demo die van AZDelta (de bezoeker kiest in de popup of hij ze gebruikt)
         bron = [a["email"] for a in await ingrepen.artsen(demo.PREFILL_GROEP)] if settings.demo_mode else list(namen)
         voorstellen = await detailformulier.prefills_formulier(formulier, ingreep, bron)
     except Exception as exc:  # zonder voorstellen blijft het formulier bruikbaar
@@ -503,20 +537,20 @@ async def nieuwe_tarificatie_opslaan(verzoek: NieuweTarificatie, request: Reques
         raise HTTPException(404)
     gebruiker = request.session["user"]["email"].lower()
     try:
-        plan = await tarificatie.geplande_ingreep(ORTHO_GROUP, verzoek.patient_id, tarificatie.vroegste_datum(planning.vandaag()))
+        plan = await tarificatie.geplande_ingreep(groep.huidig.get(), verzoek.patient_id, tarificatie.vroegste_datum(planning.vandaag()))
         if plan is None:
             raise HTTPException(404)
         if plan["planning_hash"] != verzoek.planning_hash:
             raise HTTPException(409, "De planning is ondertussen gewijzigd. Ga terug naar de planning.")
-        artsen = await planning.artsen(ORTHO_GROUP)
+        artsen = await planning.artsen(groep.huidig.get())
         plan_arts = (plan["arts_email"] or "").lower()  # leeg bij een nieuwe ingreep uit Zoek patiënt: de arts kiest in het formulier
         if plan_arts and plan_arts not in {a["email"].lower() for a in artsen if a["email"]}:
             raise HTTPException(404)
-        rijen = await opslag.voorbereiden(ORTHO_GROUP, _opslag_invoer(verzoek), gebruiker, plan["patient_id"])
+        rijen = await opslag.voorbereiden(groep.huidig.get(), _opslag_invoer(verzoek), gebruiker, plan["patient_id"])
         comorbiditeit = await _comorbiditeit(verzoek)
         if comorbiditeit is None and rijen["ingreep"]["ambulant_gehospitaliseerd"] == "Gehospitaliseerd":
             raise HTTPException(422, "Vul eerst de comorbiditeiten van de patiënt in (verplicht bij een gehospitaliseerde patiënt).")
-        rijen["ingreep"].update(await patienten.momentopname(ORTHO_GROUP, plan["patient_id"], comorbiditeit))
+        rijen["ingreep"].update(await patienten.momentopname(groep.huidig.get(), plan["patient_id"], comorbiditeit))
         ingreep_id = await opslag.bewaar(None, rijen)
         demo.onthoud(request, ingreep_id)
     except HTTPException:
@@ -541,8 +575,8 @@ async def bestaande_tarificatie_opslaan(ingreep_id: int, verzoek: TarificatieOps
         ingreep = await tarificatie.bestaande_ingreep(ingreep_id)
         if ingreep is None or (ingreep["arts_email"] or "").lower() not in namen:
             raise HTTPException(404)
-        rijen = await opslag.voorbereiden(ORTHO_GROUP, _opslag_invoer(verzoek), gebruiker)
-        rijen["ingreep"].update(await patienten.momentopname(ORTHO_GROUP, ingreep["patient_id"], await _comorbiditeit(verzoek)))
+        rijen = await opslag.voorbereiden(groep.huidig.get(), _opslag_invoer(verzoek), gebruiker)
+        rijen["ingreep"].update(await patienten.momentopname(groep.huidig.get(), ingreep["patient_id"], await _comorbiditeit(verzoek)))
         await opslag.bewaar(ingreep_id, rijen)
     except HTTPException:
         raise
@@ -611,7 +645,7 @@ async def brief_voorbereiden(ingreep_id: int, request: Request):
     """De bestaande brief (indien er een is) en alles wat het AI-model zou krijgen, om te inspecteren. Roept Gemini niet aan."""
     try:
         ingreep, namen = await _brief_ingreep(ingreep_id, request)
-        voorbereid = await brief.voorbereiden(ingreep)
+        voorbereid = await brief.voorbereiden(ingreep, groep.huidig.get())
     except HTTPException:
         raise
     except Exception as exc:
@@ -643,7 +677,7 @@ async def brief_genereren(ingreep_id: int, request: Request):
     demo.verbruik(request, "brief")
     try:
         ingreep, _ = await _brief_ingreep(ingreep_id, request)
-        voorbereid = await brief.voorbereiden(ingreep)
+        voorbereid = await brief.voorbereiden(ingreep, groep.huidig.get())
         if not voorbereid["kan_genereren"]:
             return JSONResponse({"detail": " ".join(voorbereid["waarschuwingen"])}, status_code=503)
         tekst = await brief.genereer(voorbereid["prompt"])
@@ -732,7 +766,7 @@ async def demo_start(nr: int):
 async def _planning_arts(email: str) -> str | None:
     """De arts voor een nieuwe planning: de ingelogde gebruiker als die een arts is (actief, met RIZIV-nummer), anders niemand;
     de arts kiest dan zelf in het tarificatieformulier."""
-    artsen = {a["email"].lower() for a in await planning.artsen(ORTHO_GROUP) if a["email"]}
+    artsen = {a["email"].lower() for a in await planning.artsen(groep.huidig.get()) if a["email"]}
     return email if email in artsen else None
 
 
@@ -748,10 +782,10 @@ async def zoek_patient(patient_id: str, request: Request):
         raise HTTPException(422, "Ongeldig patiëntnummer.")
     try:
         namen = await _groep(request)
-        rij = await patienten.laad(ORTHO_GROUP, patient_id)
+        rij = await patienten.laad(groep.huidig.get(), patient_id)
         resultaat = await ingrepen.zoek(list(namen), None, None, None, "", 1, patient_id=patient_id)
         lijst = [ingrepen.ingreep_json(r, resultaat["procedures"], namen) for r in resultaat["rijen"]]
-        plan = await tarificatie.geplande_ingreep(ORTHO_GROUP, patient_id, tarificatie.vroegste_datum(planning.vandaag()))
+        plan = await tarificatie.geplande_ingreep(groep.huidig.get(), patient_id, tarificatie.vroegste_datum(planning.vandaag()))
     except HTTPException:
         raise
     except Exception as exc:
@@ -762,7 +796,7 @@ async def zoek_patient(patient_id: str, request: Request):
         "patient": patienten.gegevens(rij) if rij else None,
         "ingrepen": lijst,
         "planning": patient_zoek.zichtbare_planning(plan, lijst, set(namen), namen) if rij else None,
-        "patient_id_regel": patient_zoek.patient_id_regel(ORTHO_GROUP),  # {patroon, uitleg} voor een nieuwe patiënt, of null
+        "patient_id_regel": patient_zoek.patient_id_regel(groep.huidig.get()),  # {patroon, uitleg} voor een nieuwe patiënt, of null
     }
 
 
@@ -786,14 +820,14 @@ async def nieuwe_patient(verzoek: NieuwePatient, request: Request):
         await _groep(request)
         arts = await _planning_arts(email)
         vandaag = planning.vandaag()
-        regel = patient_zoek.patient_id_regel(ORTHO_GROUP)
-        if not patient_zoek.klopt_patient_id(ORTHO_GROUP, verzoek.patient_id):
+        regel = patient_zoek.patient_id_regel(groep.huidig.get())
+        if not patient_zoek.klopt_patient_id(groep.huidig.get(), verzoek.patient_id):
             raise HTTPException(422, f"Een patiëntnummer heeft {regel['uitleg']}. Controleer het nummer in het EPD.")
         patient_zoek.valideer(verzoek.geboortedatum, verzoek.lengte, verzoek.gewicht, vandaag)
-        if await patienten.laad(ORTHO_GROUP, verzoek.patient_id):
+        if await patienten.laad(groep.huidig.get(), verzoek.patient_id):
             raise HTTPException(409, "Dit patiëntnummer bestaat al. Zoek de patiënt opnieuw.")
         hash_ = await patient_zoek.maak_aan(
-            ORTHO_GROUP, verzoek.patient_id, verzoek.geslacht, verzoek.geboortedatum, verzoek.lengte, verzoek.gewicht, arts, vandaag, verzoek.asa_klasse
+            groep.huidig.get(), verzoek.patient_id, verzoek.geslacht, verzoek.geboortedatum, verzoek.lengte, verzoek.gewicht, arts, vandaag, verzoek.asa_klasse
         )
     except HTTPException:
         raise
@@ -819,15 +853,15 @@ async def nieuwe_ingreep_voor_patient(patient_id: str, request: Request):
     try:
         namen = await _groep(request)
         arts = await _planning_arts(email)
-        if not await patienten.laad(ORTHO_GROUP, patient_id):
+        if not await patienten.laad(groep.huidig.get(), patient_id):
             raise HTTPException(404)
         vandaag = planning.vandaag()
         resultaat = await ingrepen.zoek(list(namen), None, None, None, "", 1, patient_id=patient_id)
         lijst = [ingrepen.ingreep_json(r, resultaat["procedures"], namen) for r in resultaat["rijen"]]
-        plan = await tarificatie.geplande_ingreep(ORTHO_GROUP, patient_id, tarificatie.vroegste_datum(vandaag))
+        plan = await tarificatie.geplande_ingreep(groep.huidig.get(), patient_id, tarificatie.vroegste_datum(vandaag))
         if patient_zoek.zichtbare_planning(plan, lijst, set(namen)):
             raise HTTPException(409, "Er is al een geplande ingreep voor deze patiënt. Start de tarificatie daarvan.")
-        hash_ = await patient_zoek.zet_planning(ORTHO_GROUP, patient_id, arts, vandaag)
+        hash_ = await patient_zoek.zet_planning(groep.huidig.get(), patient_id, arts, vandaag)
         if hash_ is None:
             raise HTTPException(404)
     except HTTPException:

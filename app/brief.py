@@ -12,7 +12,7 @@ import asyncio
 from app import brief_parsers as parsers, brief_voorbeelden as voorbeelden, db, detailformulier, generic_formulier
 from app.brief_instructies import CORRECTIES_INSTRUCTIE, INSTRUCTIES
 from app.cache import gecached
-from app.config import ORTHO_GROUP, settings
+from app.config import settings
 from app.tarificatie import _alle
 
 INGREEP_SQL = "SELECT * FROM procedures_production.ingrepen WHERE ingreep_id = %(ingreep_id)s"
@@ -167,7 +167,7 @@ def waarschuwingen_van(ingreep: dict, blokken: list[dict], contentful_fout: bool
     return w
 
 
-async def voorbereiden(ingreep: dict) -> dict:
+async def voorbereiden(ingreep: dict, ortho_group: str) -> dict:
     """Alles wat het model zou krijgen, zonder Gemini aan te roepen."""
     ingreep_id, arts = ingreep["ingreep_id"], ingreep["arts_email"] or ""
     id_ = {"ingreep_id": ingreep_id}
@@ -184,8 +184,8 @@ async def voorbereiden(ingreep: dict) -> dict:
     else:
         persoonlijk = (
             voorbeelden.stijlbrief(arts),
-            voorbeelden.selflearning_brieven(arts, ORTHO_GROUP, ingreep["procedure_key"], domein, ingreep_id),
-            voorbeelden.correcties(arts, ORTHO_GROUP, domein, ingreep_id),
+            voorbeelden.selflearning_brieven(arts, ortho_group, ingreep["procedure_key"], domein, ingreep_id),
+            voorbeelden.correcties(arts, ortho_group, domein, ingreep_id),
         )
     # Alles is onafhankelijk van elkaar: tegelijk ophalen (de verbindingspool regelt de wachtrij).
     patient_r, procedures, tarieven, algemeen, detail, stijl, leer, corr, contentful, bestaand_r = await asyncio.gather(

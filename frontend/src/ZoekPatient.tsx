@@ -5,9 +5,9 @@ import { Kader } from "./Kader";
 import { Laden } from "./Spinner";
 import { PatientRijen } from "./PatientPopup";
 import type { HistorischeIngreep, NieuwePatientVerzoek, PatientZoekAntwoord } from "./types";
-import { DATUM_INPUT, INPUT, Keuzerondjes, Uitklapknop, Veld } from "./velden";
+import { DATUM_INPUT, INPUT, SELECT, Keuzerondjes, Uitklapknop, Veld } from "./velden";
 
-const FOCUS = "focus:outline-none focus-visible:ring-4 focus-visible:ring-accent";
+const FOCUS = "focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40";
 const KNOP = `rounded-lg bg-primary px-4 py-2 text-sm font-medium text-white hover:opacity-90 disabled:opacity-40 ${FOCUS}`;
 const KNOP_RAND = `inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-sm font-medium text-primary ring-1 ring-line hover:bg-surface disabled:opacity-40 ${FOCUS}`;
 const TITEL = "underline decoration-accent decoration-2 underline-offset-4"; // titel van een card, onderlijnd in de accentkleur
@@ -283,7 +283,7 @@ function NieuwePatient({ patientId, regel }: { patientId: string; regel: Patient
         </div>
         <div className="space-y-4">
           <Veld label="ASA-klasse" htmlFor="np-asa">
-            <select id="np-asa" value={asa} onChange={(e) => setAsa(e.target.value)} className={INPUT}>
+            <select id="np-asa" value={asa} onChange={(e) => setAsa(e.target.value)} className={SELECT}>
               <option value="">Niet ingevuld</option>
               {ASA_KLASSEN.map((k) => <option key={k} value={k}>{k}</option>)}
             </select>

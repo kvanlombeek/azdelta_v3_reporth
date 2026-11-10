@@ -6,7 +6,7 @@ import { IcoonOpslaan, KNOP_ACCENT } from "./Icoon";
 import { Uitklapknop } from "./velden";
 import type { BriefAntwoord, BriefBlok, BriefItem, BriefRij } from "./types";
 
-const FOCUS = "focus:outline-none focus-visible:ring-4 focus-visible:ring-accent";
+const FOCUS = "focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40";
 const KNOP = `inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium text-primary ring-1 ring-line hover:bg-surface disabled:cursor-not-allowed disabled:opacity-40 ${FOCUS}`;
 const datum = (iso: string | null | undefined) => (iso ? iso.split("-").reverse().join("/") : "");
 

@@ -2,13 +2,13 @@ import { useEffect, useState } from "react";
 import { ApiFout, haalPlanning } from "./api";
 import { Kader } from "./Kader";
 import { Laden } from "./Spinner";
-import { INPUT } from "./velden";
+import { SELECT } from "./velden";
 import { OntbrekendeRapportages } from "./OntbrekendeRapportages";
 import type { PlanningAntwoord, PlanningDag } from "./types";
 
 const DAGEN = ["Maandag", "Dinsdag", "Woensdag", "Donderdag", "Vrijdag", "Zaterdag", "Zondag"];
 const MAANDEN = ["januari", "februari", "maart", "april", "mei", "juni", "juli", "augustus", "september", "oktober", "november", "december"];
-const FOCUS = "focus:outline-none focus-visible:ring-4 focus-visible:ring-accent";
+const FOCUS = "focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40";
 
 // Datums blijven ISO-tekst (YYYY-MM-DD); rekenen op UTC om zomertijd te vermijden.
 const naarDatum = (iso: string) => new Date(`${iso}T00:00:00Z`);
@@ -98,7 +98,7 @@ export function Planning() {
       <div className="flex justify-end">
         <div className="w-full sm:w-64">
           <label htmlFor="arts" className="sr-only">Arts</label>
-          <select id="arts" value={(bezig && arts) || data.arts_email || ""} onChange={(e) => kiesArts(e.target.value)} className={INPUT}>
+          <select id="arts" value={(bezig && arts) || data.arts_email || ""} onChange={(e) => kiesArts(e.target.value)} className={SELECT}>
             {!data.arts_email && <option value="" disabled>Kies een arts…</option>}
             {data.artsen.map((a) => <option key={a.email} value={a.email}>{a.naam}</option>)}
           </select>

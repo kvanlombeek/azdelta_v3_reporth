@@ -149,7 +149,9 @@ async def me(request: Request):
     user = request.session.get("user")
     if not user:
         return JSONResponse({"detail": "Niet aangemeld"}, status_code=401)
-    return {**user, "demo": True} if settings.demo_mode else user
+    if settings.demo_mode:
+        return {**user, "demo": True}
+    return {**user, "admin": user["email"].lower() in settings.admin_emails}
 
 
 @router.get("/logout")

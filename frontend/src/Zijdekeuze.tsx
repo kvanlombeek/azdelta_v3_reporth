@@ -1,6 +1,6 @@
 import { foutmelding, gekozenZijden, kopZijden, STRALEN, zijdeRijen, type Gekozen, type Zijde } from "./zijden";
 
-const FOCUS = "peer-focus-visible:ring-4 peer-focus-visible:ring-accent";
+const FOCUS = "peer-focus-visible:ring-2 peer-focus-visible:ring-primary/40";
 
 // Eén aanvinkbaar vakje; zijden en stralen hebben dezelfde vorm.
 function Vakje({ label, aan, fout, onChange, aria }: { label: string; aan: boolean; fout?: boolean; onChange: () => void; aria?: string }) {

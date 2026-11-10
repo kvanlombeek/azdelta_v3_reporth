@@ -12,7 +12,7 @@ import { GeneriekFormulierPagina } from "./GeneriekFormulier";
 import { Uitklapknop } from "./velden";
 import { IcoonOpslaan, KNOP_ACCENT, Vinkje } from "./Icoon";
 
-const FOCUS = "focus:outline-none focus-visible:ring-4 focus-visible:ring-accent";
+const FOCUS = "focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40";
 const datum = (iso: string) => iso.split("-").reverse().join("/");
 
 const KOLOMMEN = ["", "", "md:grid-cols-2", "md:grid-cols-3"];

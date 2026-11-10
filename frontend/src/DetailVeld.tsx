@@ -1,9 +1,9 @@
 import type { ReactNode } from "react";
 import { isLeeg } from "./formulieren/hulp";
 import type { Keuze, Soort, VeldStatus, Waarde } from "./formulieren/types";
-import { INPUT, Keuzerondjes, sorteerOpties } from "./velden";
+import { INPUT, SELECT, Keuzerondjes, sorteerOpties } from "./velden";
 
-const FOCUS = "focus:outline-none focus-visible:ring-4 focus-visible:ring-accent";
+const FOCUS = "focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40";
 
 export function DetailVeld({ code, soort, rijen, label, waarde, status, opties, aangeraakt, voorgesteld, onChange }: {
   code: string; soort: Soort; rijen?: number; label: string; waarde: Waarde | undefined; status?: VeldStatus;
@@ -42,7 +42,7 @@ export function DetailVeld({ code, soort, rijen, label, waarde, status, opties, 
       <div>
         {label_}
         {soort === "select" ? (
-          <select id={id} value={tekst} onChange={(e) => onChange(e.target.value)} aria-invalid={!!fout} className={`mt-1 ${INPUT}`}>
+          <select id={id} value={tekst} onChange={(e) => onChange(e.target.value)} aria-invalid={!!fout} className={`mt-1 ${SELECT}`}>
             <option value="">–</option>
             {tekst && !lijst.some((o) => o.waarde === tekst) && <option value={tekst}>{tekst}</option>}
             {sorteerOpties(lijst).map((o) => <option key={o.waarde} value={o.waarde}>{o.label}</option>)}

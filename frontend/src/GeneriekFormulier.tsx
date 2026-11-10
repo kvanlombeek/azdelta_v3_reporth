@@ -6,7 +6,7 @@ import type { GenAntwoord, GenFormulier, GenVeld, GenWaarde, GenWaarden } from "
 import { IcoonOpslaan, KNOP_ACCENT } from "./Icoon";
 import { INPUT, Keuzerondjes, Uitklapknop } from "./velden";
 
-const FOCUS = "focus:outline-none focus-visible:ring-4 focus-visible:ring-accent";
+const FOCUS = "focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40";
 const datum = (iso: string) => iso.split("-").reverse().join("/");
 
 type Toestand = { soort: "laden" } | { soort: "fout"; bericht: string } | { soort: "klaar"; data: GenAntwoord };

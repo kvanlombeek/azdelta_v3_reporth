@@ -80,7 +80,7 @@ def test_successful_login_sets_session(client, monkeypatch):
     assert "reporth_session" in r.cookies
 
     me = client.get("/auth/me").json()
-    assert me == {"name": "Dr. Test", "email": "dr.test@azdelta.be", "oid": "oid-123", "tid": AZ_DELTA}
+    assert me == {"name": "Dr. Test", "email": "dr.test@azdelta.be", "oid": "oid-123", "tid": AZ_DELTA, "admin": False}
 
     assert client.get("/api/planning").status_code == 503  # aangemeld; zonder testdatabase geeft de planning 503
 

@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
 import { ApiFout, haalBrievenOverzicht } from "./api";
 import { Kader } from "./Kader";
-import { INPUT } from "./velden";
+import { INPUT, SELECT } from "./velden";
 import type { BrievenOverzichtAntwoord, DiffSegment, OverzichtBrief } from "./types";
 
-const FOCUS = "focus:outline-none focus-visible:ring-4 focus-visible:ring-accent";
+const FOCUS = "focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40";
 
 // De wijzigingen van de arts: toegevoegd = vet en rood, verwijderd = rood en doorgestreept. Gewone tekst, geen HTML.
 function Wijzigingen({ segmenten, vet }: { segmenten: DiffSegment[]; vet: boolean }) {
@@ -97,7 +97,7 @@ export function BrievenOverzicht() {
 
       <div className="mt-6 grid gap-4 sm:grid-cols-3">
         <label className="text-sm font-medium text-primary">Filter op arts
-          <select className={`${INPUT} mt-1`} value={filters.arts} onChange={(e) => setFilters({ ...filters, arts: e.target.value })}>
+          <select className={`${SELECT} mt-1`} value={filters.arts} onChange={(e) => setFilters({ ...filters, arts: e.target.value })}>
             <option value="">Alle artsen</option>
             {data?.artsen.map((a) => <option key={a.email} value={a.email}>{a.naam}</option>)}
           </select>
@@ -106,7 +106,7 @@ export function BrievenOverzicht() {
           <input className={`${INPUT} mt-1`} value={sleutel} onChange={(e) => setSleutel(e.target.value)} maxLength={40} inputMode="numeric" />
         </label>
         <label className="text-sm font-medium text-primary">Filter op domein
-          <select className={`${INPUT} mt-1`} value={filters.domein} onChange={(e) => setFilters({ ...filters, domein: e.target.value })}>
+          <select className={`${SELECT} mt-1`} value={filters.domein} onChange={(e) => setFilters({ ...filters, domein: e.target.value })}>
             <option value="">Alle domeinen</option>
             {data?.domeinen.map((d) => <option key={d} value={d}>{d}</option>)}
           </select>

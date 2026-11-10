@@ -3,11 +3,11 @@ import { ApiFout, haalIngrepen, verwijderIngreep } from "./api";
 import { IcoonExtern } from "./Icoon";
 import { Laden } from "./Spinner";
 import { Kader } from "./Kader";
-import { DATUM_INPUT, INPUT } from "./velden";
+import { DATUM_INPUT, INPUT, SELECT } from "./velden";
 import { formulierPad, heeftFormulier } from "./formulieren";
 import type { HistorischeIngreep, IngrepenAntwoord, IngreepProcedure } from "./types";
 
-const FOCUS = "focus:outline-none focus-visible:ring-4 focus-visible:ring-accent";
+const FOCUS = "focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40";
 const FILTERS = ["arts", "regio", "q", "van", "tot"] as const;
 
 export const datum = (iso: string | null) => (iso ? iso.split("-").reverse().join("/") : "–");
@@ -153,14 +153,14 @@ export function Ingrepen() {
         </div>
         <div className="lg:col-span-2">
           <label htmlFor="f-arts" className={veld}>Arts</label>
-          <select id="f-arts" value={filters.arts} onChange={(e) => zet("arts", e.target.value)} className={`mt-1 ${INPUT}`}>
+          <select id="f-arts" value={filters.arts} onChange={(e) => zet("arts", e.target.value)} className={`mt-1 ${SELECT}`}>
             <option value="">Alle artsen</option>
             {(data?.artsen ?? []).map((a) => <option key={a.email} value={a.email}>{a.naam}</option>)}
           </select>
         </div>
         <div>
           <label htmlFor="f-regio" className={veld}>Lichaamsregio</label>
-          <select id="f-regio" value={filters.regio} onChange={(e) => zet("regio", e.target.value)} className={`mt-1 ${INPUT}`}>
+          <select id="f-regio" value={filters.regio} onChange={(e) => zet("regio", e.target.value)} className={`mt-1 ${SELECT}`}>
             <option value="">Alle regio's</option>
             {(data?.regios ?? []).map((r) => <option key={r} value={r}>{r}</option>)}
           </select>

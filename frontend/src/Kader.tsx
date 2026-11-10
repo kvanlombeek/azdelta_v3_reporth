@@ -13,7 +13,7 @@ export function Logo({ className }: { className: string }) {
   );
 }
 
-const FOCUS = "focus:outline-none focus-visible:ring-4 focus-visible:ring-accent";
+const FOCUS = "focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40";
 
 // Eerste aanzet van de menustructuur: losse pagina's bovenaan, de rest gegroepeerd in uitklapmenu's.
 type Link = { naam: string; pad: string; icoon?: ReactNode };
@@ -73,12 +73,44 @@ function Profielmenu({ naam, demo }: { naam: string | null; demo: boolean }) {
   );
 }
 
+// Alleen voor admins: bekijk de applicatie als de artsen van een andere ortho_group (ziekenhuis). De keuze zit in de sessie.
+function Groepskeuze() {
+  const [info, setInfo] = useState<{ groepen: string[]; gekozen: string; standaard: string } | null>(null);
+  const [fout, setFout] = useState(false);
+  useEffect(() => {
+    fetch("/api/groepen").then((r) => (r.ok ? r.json() : null)).then((d) => d && setInfo(d)).catch(() => {});
+  }, []);
+  if (!info) return null;
+  const anders = info.gekozen !== info.standaard;
+  const wissel = async (groep: string) => {
+    setFout(false);
+    try {
+      const r = await fetch("/api/groep", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ groep }) });
+      if (!r.ok) throw new Error();
+      window.location.assign("/"); // alle gegevens opnieuw laden voor de nieuwe groep
+    } catch {
+      setFout(true);
+    }
+  };
+  return (
+    <label className="flex items-center gap-2 text-xs text-muted">
+      <span className="hidden sm:inline">Groep</span>
+      <select value={info.gekozen} onChange={(e) => wissel(e.target.value)} aria-label="Ortho-groep (admin)"
+        className={`rounded-lg border bg-white px-2 py-1.5 text-sm text-primary focus:outline-none focus-visible:border-primary focus-visible:ring-1 focus-visible:ring-primary ${anders ? "border-primary font-semibold" : "border-line"}`}>
+        {info.groepen.map((g) => <option key={g} value={g}>{g}</option>)}
+      </select>
+      {fout && <span role="alert" className="text-red-700">Wisselen mislukt</span>}
+    </label>
+  );
+}
+
 export function Kader({ children, breed, kaal }: { children: ReactNode; breed?: boolean; kaal?: boolean }) {
   const [naam, setNaam] = useState<string | null>(null);
   const [demo, setDemo] = useState(false);
+  const [admin, setAdmin] = useState(false);
   useEffect(() => {
     if (kaal) return;
-    fetch("/auth/me").then((r) => (r.ok ? r.json() : null)).then((u) => { setNaam(u?.name ?? null); setDemo(!!u?.demo); }).catch(() => {});
+    fetch("/auth/me").then((r) => (r.ok ? r.json() : null)).then((u) => { setNaam(u?.name ?? null); setDemo(!!u?.demo); setAdmin(!!u?.admin); }).catch(() => {});
   }, [kaal]);
   // Demo: enkel patiënten kiezen; geen historiek, zoeken of rapporten.
   const menu = demo ? [{ ...MENU[0], naam: "Patiënten" }] : MENU;
@@ -104,6 +136,7 @@ export function Kader({ children, breed, kaal }: { children: ReactNode; breed?: 
               )
             )}
           </nav>}
+          {!kaal && admin && <Groepskeuze />}
           {!kaal && <Profielmenu naam={naam} demo={demo} />}
         </div>
       </header>
