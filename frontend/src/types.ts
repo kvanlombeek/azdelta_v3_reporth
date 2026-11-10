@@ -105,6 +105,14 @@ export type CatalogusProcedure = {
   detail_formulier: string | null;
   verschillende_stralen: boolean;
 };
+export type RizivResultaat = {
+  code: string; // de code van het verblijf van de ingreep
+  andere_code: string; // de partnercode (andere variant)
+  label: string;
+  n_waarde: string | null;
+  groep: string | null;
+};
+
 export type Codeinfo = {
   label: string | null;
   n_waarde: string | null;

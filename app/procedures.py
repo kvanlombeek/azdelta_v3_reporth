@@ -58,13 +58,14 @@ SQL_POPULAIR = f"""
     LIMIT %(n)s
 """
 # label_short_nl: de korte omschrijving die het RIZIV aan de nomenclatuurcode geeft (A = ambulant, H = gehospitaliseerd).
+# Bron: nomenclatuur_paar_latest (één rij per paar van een ambulante en een gehospitaliseerde code).
 SQL_DETAILS = """
     SELECT e.procedure_key, e.search_text, e.domein, e."nc_main_a", e."nc_main_h", e.frequentie,
-           a.label_short_nl AS label_a, h.label_short_nl AS label_h, pr.verschillende_stralen
+           a.label_short_nl AS label_a, COALESCE(h.label_short_nl_gehospitaliseerd, h.label_short_nl) AS label_h, pr.verschillende_stralen
     FROM curated_form_fields.procedure_embeddings e
     LEFT JOIN curated_form_fields.procedures pr ON pr.procedure_key = e.procedure_key
-    LEFT JOIN curated_form_fields.nomenclatuur a ON a.nc_main = e."nc_main_a"
-    LEFT JOIN curated_form_fields.nomenclatuur h ON h.nc_main = e."nc_main_h"
+    LEFT JOIN curated_form_fields.nomenclatuur_paar_latest a ON a.riziv_ambulant = e."nc_main_a"
+    LEFT JOIN curated_form_fields.nomenclatuur_paar_latest h ON h.riziv_gehospitaliseerd = e."nc_main_h"
     WHERE e.procedure_key = ANY(%(keys)s)
 """
 
@@ -77,31 +78,18 @@ SQL_CATALOGUS = """
     WHERE NOT draft
     ORDER BY procedure_key
 """
-# Per code: omschrijving, N-waarde, verblijf en de "partner" (zelfde dienst, andere variant: A <-> H).
+# Per code: omschrijving, N-waarde, verblijf en de partner (A <-> H staat op dezelfde rij van het paar).
 SQL_NOMENCLATUUR = """
-    SELECT n.nc_main, n.label_short_nl, n.n_waarde, lower(n.ambulant_gehospitaliseerd) AS verblijf, p.nc_main AS partner
-    FROM curated_form_fields.nomenclatuur n
-    LEFT JOIN curated_form_fields.nomenclatuur p
-           ON p.label_short_nl = n.label_short_nl AND p.n_waarde = n.n_waarde
-          AND lower(p.ambulant_gehospitaliseerd) <> lower(n.ambulant_gehospitaliseerd)
-    WHERE n.nc_main = ANY(%(codes)s)
+    SELECT riziv_ambulant, riziv_gehospitaliseerd, label_short_nl, label_short_nl_gehospitaliseerd, waarde, waarde_gehospitaliseerd
+    FROM curated_form_fields.nomenclatuur_paar_latest
+    WHERE riziv_ambulant = ANY(%(codes)s) OR riziv_gehospitaliseerd = ANY(%(codes)s)
 """
-SQL_NOMENCLATUUR_ZONDER_PARTNER = """
-    SELECT nc_main, label_short_nl, n_waarde, lower(ambulant_gehospitaliseerd) AS verblijf
-    FROM curated_form_fields.nomenclatuur
-    WHERE nc_main = ANY(%(codes)s)
-"""
-SQL_RADIOSCOPIE = """
-    SELECT nc_main, label_short_nl AS label, n_waarde, lower(ambulant_gehospitaliseerd) AS verblijf
-    FROM curated_form_fields.nomenclatuur
-    WHERE categoriepaul = 'Radioscopie'
-    ORDER BY label_short_nl, nc_main
-"""
-# domein: komma-gescheiden lijst van regio's; zeldzaam = 'x' voor weinig gebruikte gipsen.
-SQL_GIPS = """
-    SELECT nc_main, n_waarde, lower(ambulant_gehospitaliseerd) AS verblijf, beschrijving, zeldzaam, domein
-    FROM curated_form_fields.gips_nomenclatuur
-    ORDER BY beschrijving, nc_main
+# Gips en radioscopie: de keuzelijsten, één rij per paar. domein: komma-gescheiden regio's (enkel gips).
+SQL_EXTRA = """
+    SELECT g.categorie, g.domein, g.zeldzaam, p.riziv_ambulant, p.riziv_gehospitaliseerd,
+           p.label_short_nl, p.label_short_nl_gehospitaliseerd, p.waarde, p.waarde_gehospitaliseerd
+    FROM curated_form_fields.gips_radioscopie_nummers g
+    JOIN curated_form_fields.nomenclatuur_paar_latest p USING (riziv_gehospitaliseerd)
 """
 CODE = re.compile(r"^\d+$")
 
@@ -299,19 +287,14 @@ async def zoek(q: str, domein: str | None, k: int, sorteer: str = "fit") -> dict
     }
 
 
-def partners(rijen: list[dict]) -> dict[str, dict]:
-    """Bouwt {code: {label, n_waarde, verblijf, partner}}. Een partner telt enkel als er precies één is."""
-    codes: dict[str, dict] = {}
-    for r in rijen:
-        info = codes.setdefault(
-            r["nc_main"], {"label": r["label_short_nl"], "n_waarde": r["n_waarde"], "verblijf": r["verblijf"], "partners": set()}
-        )
-        if r.get("partner"):
-            info["partners"].add(r["partner"])
-    return {
-        code: {"label": i["label"], "n_waarde": i["n_waarde"], "verblijf": i["verblijf"], "partner": next(iter(i["partners"])) if len(i["partners"]) == 1 else None}
-        for code, i in codes.items()
-    }
+def varianten(r: dict) -> list[tuple[str, dict]]:
+    """De twee codes van een paar-rij (SQL_NOMENCLATUUR of SQL_EXTRA) met omschrijving, N-waarde, verblijf en partner."""
+    a, h = r["riziv_ambulant"], r["riziv_gehospitaliseerd"]
+    return [
+        (a, {"label": r["label_short_nl"], "n_waarde": r["waarde"], "verblijf": "ambulant", "partner": h}),
+        (h, {"label": r["label_short_nl_gehospitaliseerd"] or r["label_short_nl"], "n_waarde": r["waarde_gehospitaliseerd"] or r["waarde"],
+             "verblijf": "gehospitaliseerd", "partner": a}),
+    ]
 
 
 def catalogusregel(r: dict) -> dict:
@@ -333,29 +316,29 @@ def catalogusregel(r: dict) -> dict:
     }
 
 
-async def nomenclatuur_info(cur, alle: list[str], gips: list[dict]) -> dict[str, dict]:
-    """Per code: omschrijving, N-waarde, verblijf en partner (A <-> H). `gips`: rijen van SQL_GIPS."""
-    await cur.execute(SQL_NOMENCLATUUR, {"codes": alle})
-    nomenclatuur = partners(await cur.fetchall())
-    # Partners die zelf niet in de lijst zaten (bv. de andere variant van een code) ook meegeven.
-    ontbrekend = sorted({i["partner"] for i in nomenclatuur.values() if i["partner"] and i["partner"] not in nomenclatuur})
-    if ontbrekend:
-        await cur.execute(SQL_NOMENCLATUUR_ZONDER_PARTNER, {"codes": ontbrekend})
-        for r in await cur.fetchall():
-            herkomst = next((c for c, i in nomenclatuur.items() if i["partner"] == r["nc_main"]), None)
-            nomenclatuur[r["nc_main"]] = {"label": r["label_short_nl"], "n_waarde": r["n_waarde"], "verblijf": r["verblijf"], "partner": herkomst}
-    # Gipscodes die niet in de nomenclatuur staan: omschrijving en partner uit de gipslijst zelf.
-    per_beschrijving: dict[str, list[dict]] = {}
-    for g in gips:
-        per_beschrijving.setdefault(g["beschrijving"], []).append(g)
-    for g in gips:
-        if g["nc_main"] not in nomenclatuur:
-            tegenpolen = [x["nc_main"] for x in per_beschrijving[g["beschrijving"]] if x["verblijf"] != g["verblijf"]]
-            nomenclatuur[g["nc_main"]] = {
-                "label": g["beschrijving"], "n_waarde": g["n_waarde"], "verblijf": g["verblijf"],
-                "partner": tegenpolen[0] if len(tegenpolen) == 1 else None,
-            }
-    return nomenclatuur
+async def nomenclatuur_info(cur, codes: list[str]) -> dict[str, dict]:
+    """Per code: omschrijving, N-waarde, verblijf en partner (A <-> H). Van elk paar komen beide codes mee.
+    Codes die niet in nomenclatuur_paar_latest staan, ontbreken."""
+    await cur.execute(SQL_NOMENCLATUUR, {"codes": codes})
+    return {code: info for r in await cur.fetchall() for code, info in varianten(r)}
+
+
+def keuzelijsten(rijen: list[dict]) -> tuple[list[dict], list[dict]]:
+    """(radioscopie, gips) per code (beide varianten van elk paar) uit SQL_EXTRA; de frontend filtert op verblijf."""
+    radioscopie, gips = [], []
+    for r in rijen:
+        for code, i in varianten(r):
+            if r["categorie"] == "Radioscopie":
+                radioscopie.append({"nc_main": code, "label": i["label"], "n_waarde": i["n_waarde"], "verblijf": i["verblijf"]})
+            else:
+                beschrijving = (i["label"] or "").removeprefix("° ").strip()
+                gips.append({
+                    "nc_main": code, "n_waarde": i["n_waarde"], "verblijf": i["verblijf"],
+                    "beschrijving": beschrijving[:1].upper() + beschrijving[1:],
+                    "zeldzaam": bool(r["zeldzaam"]),
+                    "domeinen": [d.strip() for d in (r["domein"] or "").split(",") if d.strip()],
+                })
+    return sorted(radioscopie, key=lambda x: (x["label"] or "", x["nc_main"])), sorted(gips, key=lambda x: (x["beschrijving"], x["nc_main"]))
 
 
 @gecached(600)
@@ -366,28 +349,17 @@ async def catalogus() -> dict:
         cur = conn.cursor(row_factory=dict_row)
         await cur.execute(SQL_CATALOGUS)
         rijen = await cur.fetchall()
-        await cur.execute(SQL_RADIOSCOPIE)
-        radioscopie = await cur.fetchall()
-        await cur.execute(SQL_GIPS)
-        gips = [
-            {
-                "nc_main": r["nc_main"], "n_waarde": r["n_waarde"], "verblijf": r["verblijf"], "beschrijving": r["beschrijving"],
-                "zeldzaam": (r["zeldzaam"] or "").strip() != "",
-                "domeinen": [d.strip() for d in (r["domein"] or "").split(",") if d.strip()],
-            }
-            for r in await cur.fetchall()
-        ]
+        await cur.execute(SQL_EXTRA)
+        radioscopie, gips = keuzelijsten(await cur.fetchall())
         lijst = [catalogusregel(r) for r in rijen]
         alle = sorted(
             {c for p in lijst for c in (p["nc_main_a"], p["nc_main_h"], *p["nc_extra"], *p["nc_gips"], *p["nc_beeldvorming"]) if c}
             | {r["nc_main"] for r in radioscopie} | {g["nc_main"] for g in gips}
         )
-        nomenclatuur = await nomenclatuur_info(cur, alle, gips)
+        nomenclatuur = await nomenclatuur_info(cur, alle)
     return {
         "procedures": lijst,
         "nomenclatuur": nomenclatuur,
-        "radioscopie": [
-            {"nc_main": r["nc_main"], "label": r["label"], "n_waarde": r["n_waarde"], "verblijf": r["verblijf"]} for r in radioscopie
-        ],
+        "radioscopie": radioscopie,
         "gips": gips,
     }

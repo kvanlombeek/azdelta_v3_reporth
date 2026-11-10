@@ -160,8 +160,7 @@ async def nomenclatuur_van(codes: list[str]) -> dict:
     """Omschrijving, N-waarde en verblijf van de opgegeven codes (ook gips en radioscopie). Onbekende codes ontbreken."""
     async with db.pool.connection(timeout=5) as conn:
         cur = conn.cursor(row_factory=dict_row)
-        await cur.execute(procedures.SQL_GIPS)
-        return await procedures.nomenclatuur_info(cur, sorted(set(codes)), await cur.fetchall())
+        return await procedures.nomenclatuur_info(cur, sorted(set(codes)))
 
 
 async def laad(keys: list[str], streng: bool = True) -> tuple[list[dict], dict]:
@@ -179,6 +178,5 @@ async def laad(keys: list[str], streng: bool = True) -> tuple[list[dict], dict]:
         alle = sorted({
             c for p in gekozen for c in (p["nc_main_a"], p["nc_main_h"], *p["nc_extra"], *p["nc_gips"], *p["nc_beeldvorming"]) if c
         })
-        await cur.execute(procedures.SQL_GIPS)
-        nomenclatuur = await procedures.nomenclatuur_info(cur, alle, await cur.fetchall())
+        nomenclatuur = await procedures.nomenclatuur_info(cur, alle)
     return gekozen, nomenclatuur

@@ -1,5 +1,5 @@
 import type { GenAntwoord } from "./formulieren/generiek";
-import type { DemoPatient, BerekenVerzoek, DetailformulierAntwoord, BrievenOverzichtAntwoord, BriefAntwoord, OpslagVerzoek, Catalogus, IngrepenAntwoord, NieuwePatientVerzoek, PatientZoekAntwoord, PlanningAntwoord, ProcedureAntwoord, TarificatieAntwoord, Voorstel } from "./types";
+import type { DemoPatient, BerekenVerzoek, DetailformulierAntwoord, BrievenOverzichtAntwoord, BriefAntwoord, OpslagVerzoek, Catalogus, IngrepenAntwoord, NieuwePatientVerzoek, PatientZoekAntwoord, PlanningAntwoord, ProcedureAntwoord, RizivResultaat, TarificatieAntwoord, Voorstel } from "./types";
 
 export class ApiFout extends Error {
   constructor(public status: number, message: string) {
@@ -51,6 +51,9 @@ export const startDemoPatient = (nr: number) =>
 
 export const haalProcedures = (q: string, domein: string, sorteer: string, signal: AbortSignal) =>
   haal<ProcedureAntwoord>(`/api/procedures?${new URLSearchParams({ q, domein, sorteer, k: "10" })}`, signal);
+
+export const zoekRiziv = (q: string, verblijf: string, signal: AbortSignal) =>
+  haal<{ resultaten: RizivResultaat[] }>(`/api/nomenclatuur/zoeken?${new URLSearchParams({ q, verblijf })}`, signal);
 
 export const haalCatalogus = () => haal<Catalogus>("/api/procedures/catalogus");
 

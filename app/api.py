@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
-from app import brief, brieven_overzicht, cache, demo, detailformulier, generic_formulier, groep, ingrepen, opslag, patient_zoek, patienten, planning, procedures, tarificatie, tarificatie_codes
+from app import brief, brieven_overzicht, cache, demo, detailformulier, generic_formulier, groep, ingrepen, nomenclatuur_zoek, opslag, patient_zoek, patienten, planning, procedures, tarificatie, tarificatie_codes
 from app.auth import log
 from app.config import ORTHO_GROUP, settings
 
@@ -179,6 +179,16 @@ async def zoek_procedures(request: Request, q: str = Query("", max_length=200), 
         return await procedures.zoek(q, domein or None, k, sorteer)
     except Exception as exc:
         log.warning("procedures niet geladen fout=%s", type(exc).__name__)
+        return JSONResponse({"detail": "De database is even niet bereikbaar."}, status_code=503)
+
+
+@router.get("/nomenclatuur/zoeken")
+async def zoek_nomenclatuur(q: str = Query("", max_length=200), verblijf: Literal["ambulant", "gehospitaliseerd"] = "ambulant"):
+    """RIZIV-nummers zoeken (nummer of tekst) voor de tarificatie; het verblijf volgt uit de ingreep."""
+    try:
+        return {"resultaten": await nomenclatuur_zoek.zoek(q, verblijf)}
+    except Exception as exc:
+        log.warning("nomenclatuur niet doorzocht fout=%s", type(exc).__name__)
         return JSONResponse({"detail": "De database is even niet bereikbaar."}, status_code=503)
 
 

@@ -220,19 +220,35 @@ def test_api_catalogus_zonder_database_503(monkeypatch):
     assert login(monkeypatch).get("/api/procedures/catalogus").status_code == 503
 
 
-def test_partners_enkel_bij_precies_een_partner():
-    from app import procedures
+from app import procedures  # noqa: E402
 
+
+def paar(a, h, label="Omschrijving", n="N 1", **extra):
+    return {"riziv_ambulant": a, "riziv_gehospitaliseerd": h, "label_short_nl": label, "label_short_nl_gehospitaliseerd": None,
+            "waarde": n, "waarde_gehospitaliseerd": None, "categorie": "Gips", "domein": "", "zeldzaam": False, **extra}
+
+
+def test_varianten_geven_beide_codes_met_partner():
+    (a, ia), (h, ih) = procedures.varianten(paar("469114", "469125", "Radioscopie", "N 55"))
+    assert (a, ia["verblijf"], ia["partner"], ia["n_waarde"]) == ("469114", "ambulant", "469125", "N 55")
+    assert (h, ih["verblijf"], ih["partner"], ih["label"], ih["n_waarde"]) == ("469125", "gehospitaliseerd", "469114", "Radioscopie", "N 55")
+
+
+def test_varianten_gebruiken_gehospitaliseerde_waarden_als_ze_bestaan():
+    (_, _), (_, ih) = procedures.varianten(paar("1", "2", label_short_nl_gehospitaliseerd="Andere", waarde_gehospitaliseerd="N 9"))
+    assert (ih["label"], ih["n_waarde"]) == ("Andere", "N 9")
+
+
+def test_keuzelijsten_splitsen_radioscopie_en_gips():
     rijen = [
-        {"nc_main": "469125", "label_short_nl": "Radioscopie", "n_waarde": "N 55", "verblijf": "gehospitaliseerd", "partner": "469114"},
-        {"nc_main": "111111", "label_short_nl": "Dubbel", "n_waarde": "N 1", "verblijf": "ambulant", "partner": "222222"},
-        {"nc_main": "111111", "label_short_nl": "Dubbel", "n_waarde": "N 1", "verblijf": "ambulant", "partner": "333333"},
-        {"nc_main": "444444", "label_short_nl": "Alleen", "n_waarde": "N 2", "verblijf": "ambulant", "partner": None},
+        paar("469114", "469125", "Radioscopie", "N 55", categorie="Radioscopie"),
+        paar("297150", "297161", "° Van onderarm", "N 50", domein="Hand/Pols, Traumato", zeldzaam=True),
     ]
-    p = procedures.partners(rijen)
-    assert p["469125"]["partner"] == "469114"
-    assert p["111111"]["partner"] is None  # twijfel: liever geen vervanging dan een verkeerde
-    assert p["444444"]["partner"] is None
+    radioscopie, gips = procedures.keuzelijsten(rijen)
+    assert [(r["nc_main"], r["verblijf"]) for r in radioscopie] == [("469114", "ambulant"), ("469125", "gehospitaliseerd")]
+    assert [g["nc_main"] for g in gips] == ["297150", "297161"]
+    assert gips[0]["beschrijving"] == "Van onderarm"  # zonder "° "
+    assert gips[0]["domeinen"] == ["Hand/Pols", "Traumato"] and gips[0]["zeldzaam"] is True
 
 
 # --- Tarificatie berekenen (app/tarificatie_codes.py) ---

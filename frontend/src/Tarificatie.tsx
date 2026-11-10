@@ -2,9 +2,11 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { berekenTarificatie } from "./api";
 import { useCatalogus } from "./catalogus";
 import { formulierPad, heeftFormulier } from "./formulieren";
-import type { Opgeslagen, Rij, Voorstel } from "./types";
+import type { Opgeslagen, RizivResultaat, Rij, Voorstel } from "./types";
 import { selecties, type Gekozen } from "./zijden";
 import { IcoonOpslaan, KNOP_ACCENT } from "./Icoon";
+import { RizivZoeken } from "./RizivZoeken";
+import { Uitklapknop } from "./velden";
 
 const FOCUS = "focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40";
 
@@ -18,8 +20,12 @@ export function Tarificatie({ gekozen, verblijf, regio, kop, opgeslagen, onOpsla
   const [fout, setFout] = useState(false);
   const [poging, setPoging] = useState(0);
   const [uit, setUit] = useState<Set<string>>(new Set()); // ids van voorgestelde regels die de arts verwijderde
-  const [aan, setAan] = useState<Map<string, string>>(new Map()); // code -> soort, door de arts toegevoegd
+  // Door de arts toegevoegd: code -> soort (en omschrijving en N-waarde als de code niet in de catalogus zit, bv. via "RIZIV-nummer zoeken").
+  const [aan, setAan] = useState<Map<string, { soort: string; label?: string | null; n_waarde?: string | null }>>(new Map());
+  const [zoekOpen, setZoekOpen] = useState(false);
+  const [nieuweCode, setNieuweCode] = useState<string | null>(null); // kort gemarkeerde rij na toevoegen
   const [meerGips, setMeerGips] = useState(false);
+  const [extraOpen, setExtraOpen] = useState(false); // gips/radioscopie: standaard ingeklapt, de voorinvulling is meestal in orde
   const [bezig, setBezig] = useState(false);
   const [opslagFout, setOpslagFout] = useState<string | null>(null);
   const v = verblijf.toLowerCase(); // "ambulant" | "gehospitaliseerd"
@@ -50,6 +56,8 @@ export function Tarificatie({ gekozen, verblijf, regio, kop, opgeslagen, onOpsla
 
   // Andere variant (A/H) betekent andere codes: aanpassingen van de arts gelden dan niet meer.
   useEffect(() => { setUit(new Set()); setAan(new Map()); }, [verblijf]);
+  // Een nieuw voorstel (andere procedures of variant) klapt de container weer in.
+  useEffect(() => { setExtraOpen(false); }, [verzoek]);
 
   if (fout) {
     return (
@@ -64,10 +72,10 @@ export function Tarificatie({ gekozen, verblijf, regio, kop, opgeslagen, onOpsla
   }
 
   const rijen: Rij[] = voorstel.rijen.filter((r) => !uit.has(r.id));
-  for (const [code, soort] of aan) {
+  for (const [code, a] of aan) {
     if (rijen.some((r) => r.code === code)) continue;
     const info = catalogus.nomenclatuur[code];
-    rijen.push({ id: code, code, soort, label: info?.label ?? null, n_waarde: info?.n_waarde ?? null, procedure: null, zijde: null, straal: null });
+    rijen.push({ id: code, code, soort: a.soort, label: info?.label ?? a.label ?? null, n_waarde: info?.n_waarde ?? a.n_waarde ?? null, procedure: null, zijde: null, straal: null });
   }
   const aanwezig = (code: string) => rijen.some((r) => r.code === code);
 
@@ -77,8 +85,18 @@ export function Tarificatie({ gekozen, verblijf, regio, kop, opgeslagen, onOpsla
       const a = new Map(aan); a.delete(code); setAan(a);
     } else {
       const u = new Set(uit); u.delete(code); setUit(u);
-      if (!voorstel.rijen.some((r) => r.code === code)) setAan(new Map(aan).set(code, soort));
+      if (!voorstel.rijen.some((r) => r.code === code)) setAan(new Map(aan).set(code, { soort }));
     }
+  };
+
+  // Een zelf opgezochte code: erbij in de tabel (of weer terug als ze eerder verwijderd was) en kort markeren.
+  const kies = (r: RizivResultaat) => {
+    if (aanwezig(r.code)) return;
+    const u = new Set(uit); u.delete(r.code); setUit(u);
+    if (!voorstel.rijen.some((v2) => v2.code === r.code)) setAan(new Map(aan).set(r.code, { soort: "Extra", label: r.label, n_waarde: r.n_waarde }));
+    setZoekOpen(false);
+    setNieuweCode(r.code);
+    setTimeout(() => setNieuweCode((c) => (c === r.code ? null : c)), 3000);
   };
 
   // Na het opslaan: naar het detailformulier (als v3 het heeft), zonder detailformulier rechtstreeks naar de brief.
@@ -103,97 +121,132 @@ export function Tarificatie({ gekozen, verblijf, regio, kop, opgeslagen, onOpsla
   const gipsen = catalogus.gips.filter((g) => g.verblijf === v && g.domeinen.includes(regio));
   const zichtbareGips = meerGips ? gipsen : gipsen.filter((g) => !g.zeldzaam);
   const nogMeer = gipsen.filter((g) => g.zeldzaam).length;
+  // Samenvatting uit alle aangevinkte codes, ook zeldzame gipsen die achter "Meer gipsen" zitten.
+  const gekozenExtra = [
+    ...radioscopie.filter((r) => aanwezig(r.nc_main)).map((r) => `${r.nc_main} ${r.label}`),
+    ...gipsen.filter((g) => aanwezig(g.nc_main)).map((g) => `${g.nc_main} ${g.beschrijving}`),
+  ];
 
   return (
-    <section className="rounded-xl border border-line bg-white" aria-labelledby="tarificatie-titel">
-      <div className="p-5 sm:px-6">
-        <h2 id="tarificatie-titel" className="text-lg font-semibold tracking-tight">4. Tarificatie</h2>
-        <p className="mt-0.5 text-sm text-muted">RIZIV-nummers {v}. Verwijder wat niet van toepassing is of voeg toe.</p>
-      </div>
+    <>
+      <section className="rounded-xl border border-line bg-white" aria-labelledby="extra-titel">
+        <div className="flex items-start gap-3 p-5 sm:px-6">
+          {!extraOpen && (
+            <span aria-hidden className="mt-0.5 flex h-6 w-6 flex-none items-center justify-center rounded-full bg-accent text-accent-ink">✓</span>
+          )}
+          <div className="min-w-0 flex-1">
+            <h2 id="extra-titel" className="text-lg font-semibold tracking-tight">4. Gips / radioscopie</h2>
+            <p className="mt-0.5 text-sm text-muted">
+              {extraOpen ? "Vink aan wat van toepassing is. De keuze komt in de tarificatie hieronder."
+                : gekozenExtra.length ? gekozenExtra.join(" · ") : "Geen gips / radioscopie"}
+            </p>
+          </div>
+          <Uitklapknop open={extraOpen} onClick={() => setExtraOpen(!extraOpen)} label="gips en radioscopie" />
+        </div>
+        <div className={`border-t border-line p-5 sm:p-6 ${extraOpen ? "" : "hidden"}`}>
+          <div className="grid gap-6 sm:grid-cols-2">
+            <fieldset>
+              <legend className="text-sm font-semibold">Radioscopie</legend>
+              <div className="mt-1">
+                {radioscopie.map((r) => (
+                  <label key={r.nc_main} className="flex cursor-pointer items-start gap-2 py-0.5 text-sm">
+                    <input type="checkbox" checked={aanwezig(r.nc_main)} onChange={() => wissel(r.nc_main, "Radioscopie")}
+                      className={`mt-0.5 h-4 w-4 flex-none accent-[var(--color-primary)] ${FOCUS}`} />
+                    <span><span className="font-mono text-xs">{r.nc_main}</span> {r.label}</span>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+            <fieldset>
+              <legend className="text-sm font-semibold">Gips {regio && <span className="font-normal text-muted">· {regio}</span>}</legend>
+              <div className="mt-1">
+                {zichtbareGips.map((g) => (
+                  <label key={g.nc_main} className="flex cursor-pointer items-start gap-2 py-0.5 text-sm">
+                    <input type="checkbox" checked={aanwezig(g.nc_main)} onChange={() => wissel(g.nc_main, "Gips")}
+                      className={`mt-0.5 h-4 w-4 flex-none accent-[var(--color-primary)] ${FOCUS}`} />
+                    <span><span className="font-mono text-xs">{g.nc_main}</span> {g.beschrijving}</span>
+                  </label>
+                ))}
+                {zichtbareGips.length === 0 && <p className="text-sm text-muted">Geen gips voor deze regio.</p>}
+                {nogMeer > 0 && (
+                  <button type="button" onClick={() => setMeerGips(!meerGips)} className={`mt-1 rounded text-xs font-medium text-primary underline ${FOCUS}`}>
+                    {meerGips ? "Minder tonen" : `Meer gipsen (${nogMeer})`}
+                  </button>
+                )}
+              </div>
+            </fieldset>
+          </div>
+        </div>
+      </section>
 
-      <div className="space-y-6 border-t border-line p-5 sm:p-6">
-        <div className="overflow-x-auto rounded-lg border border-line">
-          <table className="w-full text-left text-sm">
-            <thead className="border-b border-line text-xs uppercase tracking-wide text-muted">
-              <tr>
-                <th className="px-3 py-2 font-medium">Nomenclatuur</th>
-                <th className="px-3 py-2 font-medium">N</th>
-                <th className="px-3 py-2 font-medium">Omschrijving</th>
-                <th className="px-3 py-2 font-medium">Lateraliteit</th>
-                <th className="w-10 px-3 py-2"><span className="sr-only">Verwijderen</span></th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-line">
-              {rijen.map((r) => (
-                <tr key={r.id} className="align-top">
-                  <td className="px-3 py-2 font-mono text-xs">{r.code}</td>
-                  <td className="whitespace-nowrap px-3 py-2 text-xs text-muted">{r.n_waarde ?? "—"}</td>
-                  <td className="px-3 py-2">
-                    {r.label ?? <span className="text-muted">Omschrijving niet gevonden</span>}
-                    <span className="block text-xs text-muted">{r.procedure ?? r.soort}</span>
-                  </td>
-                  <td className="whitespace-nowrap px-3 py-2">{[r.zijde, r.straal && `straal ${r.straal}`].filter(Boolean).join(" · ")}</td>
-                  <td className="px-3 py-2 text-right">
-                    <button type="button" onClick={() => (r.procedure ? setUit(new Set(uit).add(r.id)) : wissel(r.code, r.soort))}
-                      aria-label={`Verwijder ${r.code}`} className={`rounded-md px-2 text-lg leading-none text-muted hover:text-primary ${FOCUS}`}>×</button>
+      <section className="rounded-xl border border-line bg-white" aria-labelledby="tarificatie-titel">
+        <div className="p-5 sm:px-6">
+          <h2 id="tarificatie-titel" className="text-lg font-semibold tracking-tight">5. Tarificatie</h2>
+          <p className="mt-0.5 text-sm text-muted">RIZIV-nummers {v}. Verwijder wat niet van toepassing is of voeg toe via de keuzes hierboven.</p>
+        </div>
+
+        <div className="space-y-6 border-t border-line p-5 sm:p-6">
+          <div className="overflow-x-auto rounded-lg border border-line">
+            <table className="w-full text-left text-sm">
+              <thead className="border-b border-line text-xs uppercase tracking-wide text-muted">
+                <tr>
+                  <th className="px-3 py-2 font-medium">Nomenclatuur</th>
+                  <th className="px-3 py-2 font-medium">N</th>
+                  <th className="px-3 py-2 font-medium">Omschrijving</th>
+                  <th className="px-3 py-2 font-medium">Lateraliteit</th>
+                  <th className="w-10 px-3 py-2"><span className="sr-only">Verwijderen</span></th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-line">
+                {rijen.map((r) => (
+                  <tr key={r.id} className={`align-top transition-colors duration-700 ${r.code === nieuweCode ? "bg-accent/20" : ""}`}>
+                    <td className="px-3 py-2 font-mono text-xs">{r.code}</td>
+                    <td className="whitespace-nowrap px-3 py-2 text-xs text-muted">{r.n_waarde ?? "—"}</td>
+                    <td className="px-3 py-2">
+                      {r.label ?? <span className="text-muted">Omschrijving niet gevonden</span>}
+                      <span className="block text-xs text-muted">{r.procedure ?? r.soort}</span>
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-2">{[r.zijde, r.straal && `straal ${r.straal}`].filter(Boolean).join(" · ")}</td>
+                    <td className="px-3 py-2 text-right">
+                      <button type="button" onClick={() => (r.procedure ? setUit(new Set(uit).add(r.id)) : wissel(r.code, r.soort))}
+                        aria-label={`Verwijder ${r.code}`} className={`rounded-md px-2 text-lg leading-none text-muted hover:text-primary ${FOCUS}`}>×</button>
+                    </td>
+                  </tr>
+                ))}
+                {rijen.length === 0 && (
+                  <tr><td colSpan={5} className="px-3 py-6 text-center text-muted">Geen codes. Kies een procedure, vink hierboven iets aan of voeg manueel een nummer toe.</td></tr>
+                )}
+                <tr>
+                  <td colSpan={5} className="px-3 py-1.5 text-right">
+                    <button type="button" onClick={() => setZoekOpen(true)}
+                      className={`inline-flex items-center gap-1 rounded px-1.5 py-1 text-xs text-muted hover:text-primary ${FOCUS}`}>
+                      <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden>
+                        <path d="M6 1.5v9M1.5 6h9" />
+                      </svg>
+                      Voeg manueel een RIZIV-nummer toe
+                    </button>
                   </td>
                 </tr>
-              ))}
-              {rijen.length === 0 && (
-                <tr><td colSpan={5} className="px-3 py-6 text-center text-muted">Geen codes. Voeg er hieronder toe.</td></tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-
-        {(voorstel.aangepast.length > 0 || voorstel.weggelaten.length > 0) && (
-          <div className="space-y-1 text-xs text-muted">
-            {voorstel.aangepast.length > 0 && <p>Aangepast aan {v}: {voorstel.aangepast.join(", ")}.</p>}
-            {voorstel.weggelaten.map((w) => <p key={w}>Weggelaten: {w}.</p>)}
+              </tbody>
+            </table>
           </div>
-        )}
 
-        <div className="grid gap-6 sm:grid-cols-2">
-          <fieldset>
-            <legend className="text-sm font-semibold">Radioscopie</legend>
-            <div className="mt-1">
-              {radioscopie.map((r) => (
-                <label key={r.nc_main} className="flex cursor-pointer items-start gap-2 py-0.5 text-sm">
-                  <input type="checkbox" checked={aanwezig(r.nc_main)} onChange={() => wissel(r.nc_main, "Radioscopie")}
-                    className={`mt-0.5 h-4 w-4 flex-none accent-[var(--color-primary)] ${FOCUS}`} />
-                  <span><span className="font-mono text-xs">{r.nc_main}</span> {r.label}</span>
-                </label>
-              ))}
+          {(voorstel.aangepast.length > 0 || voorstel.weggelaten.length > 0) && (
+            <div className="space-y-1 text-xs text-muted">
+              {voorstel.aangepast.length > 0 && <p>Aangepast aan {v}: {voorstel.aangepast.join(", ")}.</p>}
+              {voorstel.weggelaten.map((w) => <p key={w}>Weggelaten: {w}.</p>)}
             </div>
-          </fieldset>
-          <fieldset>
-            <legend className="text-sm font-semibold">Gips {regio && <span className="font-normal text-muted">· {regio}</span>}</legend>
-            <div className="mt-1">
-              {zichtbareGips.map((g) => (
-                <label key={g.nc_main} className="flex cursor-pointer items-start gap-2 py-0.5 text-sm">
-                  <input type="checkbox" checked={aanwezig(g.nc_main)} onChange={() => wissel(g.nc_main, "Gips")}
-                    className={`mt-0.5 h-4 w-4 flex-none accent-[var(--color-primary)] ${FOCUS}`} />
-                  <span><span className="font-mono text-xs">{g.nc_main}</span> {g.beschrijving}</span>
-                </label>
-              ))}
-              {zichtbareGips.length === 0 && <p className="text-sm text-muted">Geen gips voor deze regio.</p>}
-              {nogMeer > 0 && (
-                <button type="button" onClick={() => setMeerGips(!meerGips)} className={`mt-1 rounded text-xs font-medium text-primary underline ${FOCUS}`}>
-                  {meerGips ? "Minder tonen" : `Meer gipsen (${nogMeer})`}
-                </button>
-              )}
-            </div>
-          </fieldset>
+          )}
+          <div className="flex flex-wrap items-center gap-4 border-t border-line pt-5">
+            <button type="button" disabled={rijen.length === 0 || bezig} onClick={bewaar}
+              className={KNOP_ACCENT}>
+              <IcoonOpslaan />{bezig ? "Opslaan…" : "Tarificatie opslaan"}
+            </button>
+            {opslagFout && <p role="alert" className="text-sm text-red-700">{opslagFout}</p>}
+          </div>
         </div>
-
-        <div className="flex flex-wrap items-center gap-4 border-t border-line pt-5">
-          <button type="button" disabled={rijen.length === 0 || bezig} onClick={bewaar}
-            className={KNOP_ACCENT}>
-            <IcoonOpslaan />{bezig ? "Opslaan…" : "Tarificatie opslaan"}
-          </button>
-          {opslagFout && <p role="alert" className="text-sm text-red-700">{opslagFout}</p>}
-        </div>
-      </div>
-    </section>
+      </section>
+      {zoekOpen && <RizivZoeken verblijf={v} aanwezig={aanwezig} onKies={kies} onSluit={() => setZoekOpen(false)} />}
+    </>
   );
 }
