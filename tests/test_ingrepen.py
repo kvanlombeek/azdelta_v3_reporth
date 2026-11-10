@@ -146,7 +146,7 @@ TARIEF = [
     {"nomenclatuur": "A1", "n_waarde": "N 100", "lateraliteit": "Links", "straal": None, "label_short_nl": "Hoofd"},
     {"nomenclatuur": "ZZ", "n_waarde": None, "lateraliteit": None, "straal": None, "label_short_nl": None},
 ]
-P1 = {"procedure_key": "p1", "procedure_name": "Eerste", "nc_main_A": "A1", "nc_main_H": "H1", "nc_extra": ["RA"], "nc_gips": [], "nc_beeldvorming": [], "verschillende_stralen": False}
+P1 = {"procedure_key": "p1", "procedure_name": "Eerste", "nc_main_a": "A1", "nc_main_h": "H1", "nc_extra": ["RA"], "nc_gips": [], "nc_beeldvorming": [], "verschillende_stralen": False}
 
 
 def fake_bestaand(monkeypatch, ingreep=INGREEP, assistent=False):

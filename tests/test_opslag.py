@@ -17,7 +17,7 @@ from tests.test_tarificatie import CAMPUSSEN, PLAN
 ARTS = {"naam": "dr. Test", "email": "Dr.Test@azdelta.be", "rizivnr": "1-23456-78-901", "internnummer": "11"}
 COLLEGA = {"naam": "dr. Andere", "email": "andere@azdelta.be", "rizivnr": "1-11111-11-111", "internnummer": "22"}
 PROCEDURE = {
-    "procedure_key": "K1", "procedure_name": "TKP", "nc_main_A": "100001", "nc_main_H": "100002", "nc_extra": [], "nc_gips": [],
+    "procedure_key": "K1", "procedure_name": "TKP", "nc_main_a": "100001", "nc_main_h": "100002", "nc_extra": [], "nc_gips": [],
     "nc_beeldvorming": [], "verschillende_stralen": False,
 }
 NOMENCLATUUR = {

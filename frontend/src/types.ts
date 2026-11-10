@@ -79,8 +79,8 @@ export type Procedure = {
   procedure_key: string;
   procedure_name: string | null;
   domein: string | null;
-  nc_main_A: string | null;
-  nc_main_H: string | null;
+  nc_main_a: string | null;
+  nc_main_h: string | null;
   label_A: string | null; // korte RIZIV-omschrijving (label_short_nl) bij de ambulante code
   label_H: string | null;
   verschillende_stralen: boolean; // de arts geeft aan op welke stralen (1-5) de procedure gebeurde
@@ -94,8 +94,8 @@ export type CatalogusProcedure = {
   procedure_key: string;
   procedure_name: string | null;
   domein: string | null;
-  nc_main_A: string | null;
-  nc_main_H: string | null;
+  nc_main_a: string | null;
+  nc_main_h: string | null;
   nc_extra: string[];
   nc_gips: string[];
   nc_beeldvorming: string[];

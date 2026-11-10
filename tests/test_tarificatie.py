@@ -253,7 +253,7 @@ NOMENCLATUUR = {
 
 def proc(key, a=None, h=None, extra=(), beeld=(), gips=(), stralen=False):
     return {
-        "procedure_key": key, "procedure_name": key.title(), "nc_main_A": a, "nc_main_H": h,
+        "procedure_key": key, "procedure_name": key.title(), "nc_main_a": a, "nc_main_h": h,
         "nc_extra": list(extra), "nc_beeldvorming": list(beeld), "nc_gips": list(gips), "verschillende_stralen": stralen,
     }
 

@@ -11,7 +11,7 @@ const FOCUS = "focus:outline-none focus-visible:ring-2 focus-visible:ring-primar
 // Het verblijf bepaalt welke RIZIV-nomenclatuurcode (en omschrijving) geldt: A = ambulant, H = gehospitaliseerd.
 function Rizivregel({ p, verblijf }: { p: Procedure; verblijf: string }) {
   const h = verblijf === "Gehospitaliseerd";
-  const nummer = h ? p.nc_main_H : p.nc_main_A;
+  const nummer = h ? p.nc_main_h : p.nc_main_a;
   const label = h ? p.label_H : p.label_A;
   if (!nummer) return <span className="text-xs text-muted">Geen RIZIV-code {h ? "gehospitaliseerd" : "ambulant"}</span>;
   return (

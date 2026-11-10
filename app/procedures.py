@@ -31,11 +31,11 @@ DOMEIN_FILTER = "(%(domein)s::text IS NULL OR domein = %(domein)s)"
 
 SQL_CODE = f"""
     SELECT procedure_key,
-           "nc_main_A" LIKE ANY(%(prefixes)s) AS match_a,
-           "nc_main_H" LIKE ANY(%(prefixes)s) AS match_h,
-           ("nc_main_A" = ANY(%(parts)s) OR "nc_main_H" = ANY(%(parts)s)) AS exact
+           "nc_main_a" LIKE ANY(%(prefixes)s) AS match_a,
+           "nc_main_h" LIKE ANY(%(prefixes)s) AS match_h,
+           ("nc_main_a" = ANY(%(parts)s) OR "nc_main_h" = ANY(%(parts)s)) AS exact
     FROM curated_form_fields.procedure_embeddings
-    WHERE ("nc_main_A" LIKE ANY(%(prefixes)s) OR "nc_main_H" LIKE ANY(%(prefixes)s)) AND {DOMEIN_FILTER}
+    WHERE ("nc_main_a" LIKE ANY(%(prefixes)s) OR "nc_main_h" LIKE ANY(%(prefixes)s)) AND {DOMEIN_FILTER}
     LIMIT 200
 """
 SQL_VECTOR = f"""
@@ -59,19 +59,19 @@ SQL_POPULAIR = f"""
 """
 # label_short_nl: de korte omschrijving die het RIZIV aan de nomenclatuurcode geeft (A = ambulant, H = gehospitaliseerd).
 SQL_DETAILS = """
-    SELECT e.procedure_key, e.search_text, e.domein, e."nc_main_A", e."nc_main_H", e.frequentie,
+    SELECT e.procedure_key, e.search_text, e.domein, e."nc_main_a", e."nc_main_h", e.frequentie,
            a.label_short_nl AS label_a, h.label_short_nl AS label_h, pr.verschillende_stralen
     FROM curated_form_fields.procedure_embeddings e
     LEFT JOIN curated_form_fields.procedures pr ON pr.procedure_key = e.procedure_key
-    LEFT JOIN curated_form_fields.nomenclatuur a ON a.nc_main = e."nc_main_A"
-    LEFT JOIN curated_form_fields.nomenclatuur h ON h.nc_main = e."nc_main_H"
+    LEFT JOIN curated_form_fields.nomenclatuur a ON a.nc_main = e."nc_main_a"
+    LEFT JOIN curated_form_fields.nomenclatuur h ON h.nc_main = e."nc_main_h"
     WHERE e.procedure_key = ANY(%(keys)s)
 """
 
 # Catalogus: alle (niet-draft) procedures met hun RIZIV-codes, één keer op te halen door de frontend.
 # Zonder lange tekstvelden (Contentfull_brief e.d.), zodat het klein blijft.
 SQL_CATALOGUS = """
-    SELECT procedure_key, procedure_name, domein, "nc_main_A", "nc_main_H",
+    SELECT procedure_key, procedure_name, domein, "nc_main_a", "nc_main_h",
            nc_extra, nc_gips, nc_beeldvorming, infiltratie, courant, revisie, detail_formulier, verschillende_stralen
     FROM curated_form_fields.procedures
     WHERE NOT draft
@@ -190,8 +190,8 @@ def resultaat(sleutel: str, d: dict, code_match: list[str]) -> dict:
         "procedure_key": sleutel,
         "procedure_name": procedure_naam(d["search_text"]),
         "domein": d["domein"],
-        "nc_main_A": d["nc_main_A"],
-        "nc_main_H": d["nc_main_H"],
+        "nc_main_a": d["nc_main_a"],
+        "nc_main_h": d["nc_main_h"],
         "label_A": d["label_a"],
         "label_H": d["label_h"],
         "verschillende_stralen": bool(d["verschillende_stralen"]),
@@ -262,7 +262,7 @@ async def zoek(q: str, domein: str | None, k: int, sorteer: str = "fit") -> dict
             details = await _details(cur, sleutels)
             gerangschikt = [(s, []) for s in sleutels]
         elif CODE_RE.match(q):
-            # Een cijfercode zoekt enkel op nc_main_A / nc_main_H: exacte treffers eerst.
+            # Een cijfercode zoekt enkel op "nc_main_a" / "nc_main_h": exacte treffers eerst.
             delen = code_parts(q)
             await cur.execute(SQL_CODE, {**params, "parts": delen, "prefixes": [p + "%" for p in delen]})
             treffers = await cur.fetchall()
@@ -320,8 +320,8 @@ def catalogusregel(r: dict) -> dict:
         "procedure_key": r["procedure_key"],
         "procedure_name": r["procedure_name"],
         "domein": r["domein"],
-        "nc_main_A": r["nc_main_A"] or None,
-        "nc_main_H": r["nc_main_H"] or None,
+        "nc_main_a": r["nc_main_a"] or None,
+        "nc_main_h": r["nc_main_h"] or None,
         "nc_extra": codes(r["nc_extra"]),
         "nc_gips": codes(r["nc_gips"]),
         "nc_beeldvorming": codes(r["nc_beeldvorming"]),
@@ -379,7 +379,7 @@ async def catalogus() -> dict:
         ]
         lijst = [catalogusregel(r) for r in rijen]
         alle = sorted(
-            {c for p in lijst for c in (p["nc_main_A"], p["nc_main_H"], *p["nc_extra"], *p["nc_gips"], *p["nc_beeldvorming"]) if c}
+            {c for p in lijst for c in (p["nc_main_a"], p["nc_main_h"], *p["nc_extra"], *p["nc_gips"], *p["nc_beeldvorming"]) if c}
             | {r["nc_main"] for r in radioscopie} | {g["nc_main"] for g in gips}
         )
         nomenclatuur = await nomenclatuur_info(cur, alle, gips)

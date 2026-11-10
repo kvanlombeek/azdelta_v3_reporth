@@ -22,7 +22,7 @@ VERBLIJVEN = {"Ambulant": "ambulant", "Gehospitaliseerd": "gehospitaliseerd"}
 ZIJDEN = ("Links", "Rechts", "Geen")  # Geen = lateraliteit niet van toepassing
 
 SQL_PROCEDURES = """
-    SELECT procedure_key, procedure_name, domein, "nc_main_A", "nc_main_H",
+    SELECT procedure_key, procedure_name, domein, "nc_main_a", "nc_main_h",
            nc_extra, nc_gips, nc_beeldvorming, infiltratie, courant, revisie, detail_formulier, verschillende_stralen
     FROM curated_form_fields.procedures
     WHERE NOT draft AND procedure_key = ANY(%(keys)s)
@@ -36,7 +36,7 @@ def n_getal(n_waarde: str | None) -> int:
 
 
 def hoofdcode(p: dict, verblijf: str) -> str | None:
-    return p["nc_main_H"] if verblijf == "gehospitaliseerd" else p["nc_main_A"]
+    return p["nc_main_h"] if verblijf == "gehospitaliseerd" else p["nc_main_a"]
 
 
 def ingreep_procedure_key(gekozen: list[dict], verblijf: str, nomenclatuur: dict) -> str | None:
@@ -74,7 +74,7 @@ def soort_van(code: str, gekozen: list[dict], nomenclatuur: dict) -> tuple[str, 
     Ook de partnercode (A <-> H) telt mee. Onbekend: 'Overig' (bv. een door de arts toegevoegde code).
     """
     for p in gekozen:
-        if code in (p["nc_main_A"], p["nc_main_H"]):
+        if code in (p["nc_main_a"], p["nc_main_h"]):
             return "Procedure", p["procedure_name"] or p["procedure_key"]
     partner = (nomenclatuur.get(code) or {}).get("partner")
     for soort, veld in (("Extra", "nc_extra"), ("Beeldvorming", "nc_beeldvorming"), ("Gips", "nc_gips")):
@@ -177,7 +177,7 @@ async def laad(keys: list[str], streng: bool = True) -> tuple[list[dict], dict]:
             raise OnbekendeProcedure
         gekozen = [per_key[k] for k in keys if k in per_key]
         alle = sorted({
-            c for p in gekozen for c in (p["nc_main_A"], p["nc_main_H"], *p["nc_extra"], *p["nc_gips"], *p["nc_beeldvorming"]) if c
+            c for p in gekozen for c in (p["nc_main_a"], p["nc_main_h"], *p["nc_extra"], *p["nc_gips"], *p["nc_beeldvorming"]) if c
         })
         await cur.execute(procedures.SQL_GIPS)
         nomenclatuur = await procedures.nomenclatuur_info(cur, alle, await cur.fetchall())
