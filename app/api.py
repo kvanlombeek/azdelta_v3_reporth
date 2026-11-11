@@ -389,6 +389,8 @@ async def detailformulier_openen(formulier: str, ingreep_id: int, request: Reque
             raise HTTPException(404)
         procedure_rijen, _ = await tarificatie.opgeslagen_rijen(ingreep_id)
         opties = await detailformulier.opties(formulier)
+        if detailformulier.FORMULIEREN[formulier].algemeen_per_procedure:
+            opties = {**opties, **await detailformulier.algemene_opties_voor_procedures(detailformulier.FORMULIEREN[formulier], [r["procedure_key"] for r in procedure_rijen if r["procedure_key"]])}
     except HTTPException:
         raise
     except Exception as exc:

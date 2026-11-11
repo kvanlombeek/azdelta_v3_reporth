@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { isLeeg } from "./formulieren/hulp";
 import type { Keuze, Soort, VeldStatus, Waarde } from "./formulieren/types";
-import { INPUT, SELECT, Keuzerondjes, sorteerOpties } from "./velden";
+import { INPUT, SELECT, Keuzerondjes, randOpties, sorteerOpties } from "./velden";
 
 const FOCUS = "focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40";
 
@@ -25,7 +25,7 @@ export function DetailVeld({ code, soort, rijen, label, waarde, status, opties, 
       <fieldset>
         <legend className="text-sm font-medium">{label}{verplicht && <span className="text-red-600" aria-hidden> *</span>}</legend>
         <div className="mt-1 grid">
-          {lijst.map((o) => (
+          {randOpties(lijst).map((o) => (
             <label key={o.waarde} className="flex cursor-pointer items-center gap-2 py-0.5 text-[13px] text-muted">
               <input type="checkbox" checked={gekozen.includes(o.waarde)} className={`h-4 w-4 accent-[var(--color-primary)] ${FOCUS}`}
                 onChange={(e) => onChange(e.target.checked ? [...gekozen, o.waarde] : gekozen.filter((v) => v !== o.waarde))} />

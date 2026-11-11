@@ -7,6 +7,8 @@ export const GEEN = "260413007";
 export const tekst = (w: Waarden, c: string) => (typeof w[c] === "string" ? (w[c] as string) : "");
 export const lijst = (w: Waarden, c: string) => (Array.isArray(w[c]) ? (w[c] as string[]) : []);
 export const isLeeg = (v: Waarde | undefined) => v === undefined || v === "" || (Array.isArray(v) && v.length === 0);
+// Vandaag als `YYYY-MM-DD`, in de tijdzone van de ziekenhuizen (niet die van de browser).
+export const vandaag = () => new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Brussels" });
 export const wis = (w: Waarden, ...codes: string[]) => codes.forEach((c) => delete w[c]);
 
 export const altijd = () => true;

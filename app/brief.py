@@ -151,10 +151,7 @@ def waarschuwingen_van(ingreep: dict, blokken: list[dict], contentful_fout: bool
     """Wat de arts of Kasper moet weten voor het genereren. Nooit patiëntgegevens in de tekst."""
     w = []
     rijen = [r for b in blokken for r in b.get("rijen", [])]
-    onvertaald = sum(r["status"] == parsers.ONVERTAALD for r in rijen)
-    onbekend = sum(r["status"] == parsers.ONBEKEND for r in rijen)
-    if onvertaald:
-        w.append(f"{onvertaald} veld(en) zijn niet vertaald: het model krijgt daar nog een code of technische naam.")
+    onbekend = sum(r["status"] == parsers.ONBEKEND for r in rijen)  # onvertaalde velden staan rood op het inspectiescherm, geen aparte waarschuwing
     if onbekend:
         w.append(f"{onbekend} veld(en) horen niet bij de keuzelijsten van deze procedure: het model krijgt daar de technische naam en de ruwe waarde.")
     formulier = ingreep["detailformulier"]

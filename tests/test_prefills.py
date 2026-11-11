@@ -81,3 +81,25 @@ def test_fout_in_prefills_breekt_het_formulier_niet(monkeypatch):
     monkeypatch.setattr(prefills, "voor_formulier", stuk)
     r = login(monkeypatch).get(URL)
     assert r.status_code == 200 and r.json()["prefills"] == {}
+
+
+def test_ingreep_details_neemt_kale_perop_sleutels_en_postop_mee(monkeypatch):
+    """_3IngreepDetails: peroperatief en postoperatief staan kaal in de oude (Retool-)data; het kenmerk is een kale sleutel."""
+    f = detailformulier.FORMULIEREN["_3IngreepDetails"]
+    assert detailformulier.sleutel_toegelaten(f, "CA_ANESTESIE") and detailformulier.sleutel_toegelaten(f, "CA_DIAGNOSE")
+    assert detailformulier.sleutel_toegelaten(f, "CA_POSTOP_BANDAGE") and detailformulier.sleutel_toegelaten(f, "_3Algemeen_CA_PROCEDURE_DETAILS")
+    assert not detailformulier.sleutel_toegelaten(f, "_3DuimCMC_CD_IMPLANT")
+
+    opgeroepen = {}
+
+    async def voor(procedure_key, arts, emails, voorvoegsel, kenmerk):
+        opgeroepen["kenmerk"] = kenmerk
+        return {}
+
+    monkeypatch.setattr(prefills, "voor_formulier", voor)
+    asyncio.run(detailformulier.prefills_formulier("_3IngreepDetails", {"details": None, "procedure_key": "239478005", "arts_email": "a@x"}, ["a@x"]))
+    assert opgeroepen["kenmerk"] == "CA_DECUBITUS"
+
+    rijen = [{"arts_email": "a@x", "details": {"CA_ANESTESIE": ["27372005"], "CA_DECUBITUS": "40199007", "_3DuimCMC_CD_IMPLANT": "x"}}] * 3
+    uit = prefills.bereken(rijen, "a@x", (f.voorvoegsel, "CA_", "DT_"))
+    assert uit["CA_ANESTESIE"] == {"waarde": ["27372005"], "bron": "arts"} and "_3DuimCMC_CD_IMPLANT" not in uit

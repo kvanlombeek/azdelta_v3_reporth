@@ -42,6 +42,10 @@ export type FormulierConfig = {
   rijen?: Record<string, number>; // hoogte (aantal regels) van tekstvakken, standaard 2
   // De eerste N secties moeten in orde zijn om op te slaan; een volgende sectie verschijnt pas als de vorige in orde is.
   verplichteSecties: number;
+  // Velden die nooit een voorstel uit eerdere ingrepen krijgen (bv. maten per merk): ze blijven blanco tot de arts ze invult.
+  geenVoorstel?: (code: string) => boolean;
+  // Niet-actieve velden verdwijnen uit het scherm in plaats van uitgegrijsd te blijven (compacter bij veel afhankelijke velden).
+  verbergUit?: boolean;
   // Codes die zonder voorvoegsel bewaard worden (het postoperatieve blok van Retool).
   zonderVoorvoegsel?: (code: string) => boolean;
   // Uitzonderingen op `<voorvoegsel><code>`: code -> volledige opslagsleutel (zoals Retool ze historisch bewaarde).

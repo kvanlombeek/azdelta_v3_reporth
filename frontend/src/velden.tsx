@@ -28,9 +28,13 @@ export function Veld({ label, verplicht, hint, fout, htmlFor, children }: {
 // Vaste volgorde van keuzelijsten in de hele app: "Niet van toepassing" bovenaan, "Andere" onderaan, de rest alfabetisch (cijfers numeriek).
 const eerste = (l: string) => /^niet van toepassing/i.test(l.trim());
 const laatste = (l: string) => /^(andere?|anders)\b/i.test(l.trim());
+const rang = (o: { label: string }) => (eerste(o.label) ? 0 : laatste(o.label) ? 2 : 1);
 export function sorteerOpties<T extends { label: string }>(opties: T[]): T[] {
-  const rang = (o: T) => (eerste(o.label) ? 0 : laatste(o.label) ? 2 : 1);
   return [...opties].sort((a, b) => rang(a) - rang(b) || a.label.localeCompare(b.label, "nl", { numeric: true, sensitivity: "base" }));
+}
+// Enkel de randen: "Niet van toepassing" bovenaan, "Andere" onderaan, de rest in de meegegeven volgorde (voor lijsten die de server al ordent).
+export function randOpties<T extends { label: string }>(opties: T[]): T[] {
+  return [...opties].sort((a, b) => rang(a) - rang(b));
 }
 
 // Radio's, compact. `kolommen`: opties verdelen over twee kolommen; `inline`: naast elkaar op één regel.

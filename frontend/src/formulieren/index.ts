@@ -1,4 +1,5 @@
 // Alle formulieren waarvoor v3 een detailformulier heeft, op naam (= `ingrepen.detailformulier`).
+import { DUIM_CMC } from "./duimCMC";
 import { HEUP_ARTRO } from "./heupArtro";
 import { HEUP_THP } from "./heupTHP";
 import { HEUP_THPR } from "./heupTHPR";
@@ -17,7 +18,7 @@ import { KNIE_TKP_REVISIE } from "./knieTkpRevisie";
 import { GENERIEK } from "./generiek";
 import type { FormulierConfig } from "./types";
 
-export const FORMULIEREN: Record<string, FormulierConfig> = Object.fromEntries([KNIE_TKP, KNIE_TKP_REVISIE, KNIE_TKP_R_SPACER, HEUP_THP, HEUP_THPR, HEUP_THPR_SPACER, HEUP_ARTRO, KNIE_ARTRO, POLS_ARTRO, SCHOUDER_ARTRO, SCHOUDER_INSTABILITEIT, SCHOUDER_TSP, SCHOUDER_TSPR, RUG, INGREEP_DETAILS].map((f) => [f.naam, f]));
+export const FORMULIEREN: Record<string, FormulierConfig> = Object.fromEntries([KNIE_TKP, KNIE_TKP_REVISIE, KNIE_TKP_R_SPACER, HEUP_THP, HEUP_THPR, HEUP_THPR_SPACER, HEUP_ARTRO, KNIE_ARTRO, POLS_ARTRO, SCHOUDER_ARTRO, SCHOUDER_INSTABILITEIT, SCHOUDER_TSP, SCHOUDER_TSPR, RUG, DUIM_CMC, INGREEP_DETAILS].map((f) => [f.naam, f]));
 
 export const heeftFormulier = (naam: string | null | undefined): naam is string => !!naam && (naam in FORMULIEREN || naam === GENERIEK);
 export const formulierPad = (naam: string, ingreepId: number) => `/detailformulier/${naam}/${ingreepId}`;

@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { ApiFout, bewaarDetailformulier, haalDetailformulier } from "./api";
 import { Kader } from "./Kader";
-import { codesPerSectie, metVoorstellen, sectieZichtbaar, soortVan, naarDetails, sectiesOk, uitDetails, velden as bereken, wijzig } from "./formulieren/engine";
-import { isLeeg } from "./formulieren/hulp";
+import { codesPerSectie, metGeldigeKeuzes, metVoorstellen, sectieZichtbaar, soortVan, naarDetails, sectiesOk, uitDetails, velden as bereken, wijzig } from "./formulieren/engine";
+import { isLeeg, vandaag } from "./formulieren/hulp";
 import { FORMULIEREN } from "./formulieren";
 import { KOP } from "./formulieren/types";
 import type { Antwoord, FormulierConfig, Keuze, Waarde, Waarden } from "./formulieren/types";
@@ -89,11 +89,16 @@ function PrefillKeuze({ aantal, kies }: { aantal: number; kies: (gebruik: boolea
 function DetailFormulierInhoud({ config, data }: { config: FormulierConfig; data: Antwoord }) {
   const { secties } = config;
   const sectieCodes = useMemo(() => codesPerSectie(config), [config]);
-  // Een nog leeg formulier start met de voorstellen uit eerdere ingrepen; al bewaarde details blijven ongemoeid.
+  const bron = (c: string) => config.optiesVan?.[c] ?? c;
+  const opties = (c: string): Keuze[] => config.opties?.(c, data) ?? data.algemeen[bron(c)] ?? data.velden[bron(c)]?.opties ?? [];
+  // Een nog leeg formulier start met de voorstellen uit eerdere ingrepen (en de ontslagdatum op vandaag); al bewaarde details blijven
+  // ongemoeid, op waarden na die geen keuze meer zijn van hun veld.
   const [start] = useState(() => {
     const bewaard = uitDetails(config, data.details);
-    if (Object.keys(bewaard).length > 0) return { waarden: bewaard, voorgesteld: {} as Record<string, "arts" | "groep"> };
-    return metVoorstellen(config, data.prefills ?? {}, config.beginwaarden?.(data));
+    if (Object.keys(bewaard).length > 0) return { waarden: metGeldigeKeuzes(bewaard, opties), voorgesteld: {} as Record<string, "arts" | "groep"> };
+    const nieuw = metVoorstellen(config, data.prefills ?? {}, config.beginwaarden?.(data), opties);
+    if (sectieCodes.flat().includes("DT_DISCHARGE") && isLeeg(nieuw.waarden.DT_DISCHARGE)) nieuw.waarden = { ...nieuw.waarden, DT_DISCHARGE: vandaag() };
+    return nieuw;
   });
   const [waarden, setWaarden] = useState<Waarden>(start.waarden);
   const [voorgesteld, setVoorgesteld] = useState(start.voorgesteld);
@@ -104,10 +109,13 @@ function DetailFormulierInhoud({ config, data }: { config: FormulierConfig; data
   const status = useMemo(() => bereken(config, waarden), [config, waarden]);
   const ok = useMemo(() => sectiesOk(config, waarden, status), [config, waarden, status]);
 
-  const bron = (c: string) => config.optiesVan?.[c] ?? c;
-  const opties = (c: string): Keuze[] => config.opties?.(c, data) ?? data.algemeen[bron(c)] ?? data.velden[bron(c)]?.opties ?? [];
   const label = (c: string) => config.labels[c] ?? data.velden[bron(c)]?.label ?? data.algemene_labels?.[bron(c)] ?? c;
   const verplicht = config.verplichteSecties;
+  // Met `verbergUit` vallen niet-actieve velden weg, en ook een groepskop waar geen veld meer onder staat.
+  const getoond = (codes: string[]) => {
+    const over = codes.filter((c) => c.startsWith(KOP) || !(config.verbergUit && status[c]?.disabled));
+    return over.filter((c, i) => !c.startsWith(KOP) || (i + 1 < over.length && !over[i + 1].startsWith(KOP)));
+  };
   const zichtbaar = (i: number) => sectieZichtbaar(config, i, waarden) && (i === 0 || i >= verplicht || ok[i - 1]); // een verplichte sectie verschijnt pas als de vorige in orde is
   const naarSectie = (i: number) => {
     setOpen((o) => o.map((v, j) => (j === i ? true : v)));
@@ -153,13 +161,6 @@ function DetailFormulierInhoud({ config, data }: { config: FormulierConfig; data
         {data.procedures.map((p) => `${p.procedure_key} ${p.naam ?? ""}`.trim()).join(", ") || "–"}
       </p>
 
-      {Object.keys(start.voorgesteld).length > 0 && (
-        <p role="status" className="mt-3 rounded-lg bg-surface px-3 py-2 text-sm ring-1 ring-line">
-          Het formulier is voorgesteld op basis van {Object.values(start.voorgesteld).includes("arts") ? "je eerdere ingrepen met deze procedure" : "de ingrepen van de groep"}
-          {Object.values(start.voorgesteld).includes("arts") && Object.values(start.voorgesteld).includes("groep") && " (waar nodig aangevuld met de groep)"}. Controleer alles en pas aan waar nodig.
-        </p>
-      )}
-
       <nav aria-label="Secties" className="sticky top-0 z-10 -mx-1 mt-4 flex gap-1 overflow-x-auto border-b border-line bg-white/95 px-1 py-2 backdrop-blur">
         {secties.map((sectie, i) => sectieZichtbaar(config, i, waarden) && (
           <button key={sectie.titel} type="button" disabled={!zichtbaar(i)} onClick={() => naarSectie(i)}
@@ -192,7 +193,7 @@ function DetailFormulierInhoud({ config, data }: { config: FormulierConfig; data
                       {rij.kolommen.map((codes, k) => (
                         <div key={k} className="space-y-4">
                           {rij.koppen && <h3 className="text-sm font-semibold text-primary">{rij.koppen[k]}</h3>}
-                          {codes.map((c) => c.startsWith(KOP) ? (
+                          {getoond(codes).map((c) => c.startsWith(KOP) ? (
                             <h3 key={c} className="border-t border-line pt-3 text-xs font-semibold uppercase tracking-wide text-muted first:border-0 first:pt-0">{c.slice(2)}</h3>
                           ) : (
                             <DetailVeld key={c} code={c} rijen={config.rijen?.[c]} soort={soortVan(config, c)} label={label(c)} waarde={waarden[c]}

@@ -7,6 +7,7 @@ De indeling, labels en regels zitten in de frontend. Opslaan zit in app/opslag.p
 from dataclasses import dataclass
 
 from app import prefills, tarificatie
+from app.formulier_override import formulier_voor
 from app.cache import gecached
 
 CEMENT_LIJSTEN = ("CEMENT_NAME_81", "CEMENT_NAME_83")  # met resp. zonder antibiotica
@@ -26,6 +27,8 @@ class Formulier:
     cementen: bool = False
     extra_voorvoegsels: tuple[str, ...] = ()  # historische uitzonderingen (bv. `_3KnieTKPR_CA_ANESTESIE`)
     postop: bool = False  # bevat het postoperatieve blok (sleutels `CA_POSTOP_*` en `DT_DISCHARGE` zonder voorvoegsel)
+    algemeen_per_procedure: bool = False  # opties van de algemene velden volgen het domein en de procedure_key van de ingreep (zoals Retool)
+    kenmerk_kaal: bool = False  # `kenmerk` staat zonder voorvoegsel in de data (peroperatieve `CA_*`-sleutels, zoals in de Retool-module)
 
 
 # Toegelaten tabellen (de naam komt in de SQL: enkel uit deze lijst).
@@ -56,7 +59,10 @@ FORMULIEREN: dict[str, Formulier] = {
         Formulier("_3SchouderTSP", "_3SchouderTSP_", "CD_TSPA_LIMA_GLEN", (("schouder", None),), algemeen="Schouder", postop=True),
         Formulier("_3SchouderTSPR", "_3SchouderTSPR_", "CD_TSPR_LIMA_GLEN", (("schouder", None), ("thptkp", "knieprothese")), algemeen="Schouder", postop=True),
         Formulier("_3Rug", "_3Spine_", "CD_Techniek", (("spine", None),)),
-        Formulier("_3IngreepDetails", "_3Algemeen_", "CA_PROCEDURE_DETAILS", (), algemeen="Algemeen", postop=True),
+        Formulier("_3IngreepDetails", "_3Algemeen_", "CA_DECUBITUS", (), algemeen="Algemeen", postop=True, kenmerk_kaal=True, algemeen_per_procedure=True),
+        Formulier(
+            "_3DuimCMC", "_3DuimCMC_", "CD_IMPLANT", (("handpols", None),), algemeen="Hand/Pols", postop=True, algemeen_per_procedure=True,
+        ),
         Formulier("_3KnieTKPRSpacer", "_3KnieTKPRSpacer_", "CD_TPE_RSCT", (("thptkp", "knieprothese"),), algemeen="Knie"),
     ]
 }
@@ -70,13 +76,12 @@ FROM procedures_production.ingrepen
 WHERE ingreep_id = %(ingreep_id)s
 """
 
-# Heeft een van de getarificeerde procedures dit detailformulier? (nodig zolang `detailformulier` nog niet ingevuld is)
-HEEFT_FORMULIER_SQL = """
-SELECT 1
+# Detailformulieren van de getarificeerde procedures (nodig zolang `detailformulier` nog niet ingevuld is)
+PROCEDURE_FORMULIEREN_SQL = """
+SELECT i.procedure_key, c.detail_formulier
 FROM procedures_production.procedures_ingrepen_autoid i
-JOIN curated_form_fields.procedures c ON c.procedure_key = i.procedure_key
-WHERE i.ingreep_id = %(ingreep_id)s AND c.detail_formulier = %(formulier)s
-LIMIT 1
+LEFT JOIN curated_form_fields.procedures c ON c.procedure_key = i.procedure_key
+WHERE i.ingreep_id = %(ingreep_id)s
 """
 
 # `{tabel}` komt uit TABELLEN (geen invoer van buiten). Enkel thptkp heeft een domein en een verplicht-kolom.
@@ -91,8 +96,14 @@ WHERE domein = %(domein)s
 """
 
 ALGEMENE_VELDEN_SQL = """
-SELECT fieldname, fieldlabel, optionlabel, optionvalue, domeinen, zindex
+SELECT fieldname, fieldlabel, optionlabel, optionvalue, domeinen, procedure_key, zindex
 FROM curated_form_fields.algemene_velden
+"""
+
+PROCEDURE_DOMEINEN_SQL = """
+SELECT DISTINCT domein
+FROM curated_form_fields.procedures
+WHERE procedure_key = ANY(%(keys)s) AND domein IS NOT NULL
 """
 
 CEMENTEN_SQL = """
@@ -122,7 +133,8 @@ async def hoort_bij_formulier(ingreep: dict, formulier: str) -> bool:
         return True
     if ingreep["detailformulier"]:
         return False
-    return bool(await tarificatie._alle(HEEFT_FORMULIER_SQL, {"ingreep_id": ingreep["ingreep_id"], "formulier": formulier}))
+    rijen = await tarificatie._alle(PROCEDURE_FORMULIEREN_SQL, {"ingreep_id": ingreep["ingreep_id"]})
+    return any(formulier_voor(r["procedure_key"], r["detail_formulier"]) == formulier for r in rijen)
 
 
 def _optie(o) -> dict | None:
@@ -142,22 +154,41 @@ def velden_json(rijen: list[dict]) -> dict[str, dict]:
     return uit
 
 
-def algemene_opties(rijen: list[dict], domein: str | None) -> dict[str, list[dict]]:
-    """{veldnaam: [{label, waarde}]} voor de rijen die tot het domein behoren (domeinen is komma-gescheiden of NULL)."""
+def _volgorde(r: dict) -> tuple:
+    """Zoals Retool: eerst `zindex` (leeg = achteraan), dan alfabetisch op label."""
+    return (r["zindex"] is None, r["zindex"] or 0, (r["optionlabel"] or "").casefold())
+
+
+def _hoort_bij(r: dict, domeinen: set[str], procedure_keys: set[str] | None) -> bool:
+    """Behoort een rij van `algemene_velden` tot een van de domeinen en (indien opgegeven) tot een van de procedures?
+
+    `procedure_key` leeg = geldt voor elke procedure; anders een door komma's gescheiden lijst.
+    """
+    if not r["fieldname"] or not domeinen & {d.strip() for d in (r["domeinen"] or "").split(",")}:
+        return False
+    sleutels = {k.strip() for k in (r.get("procedure_key") or "").split(",") if k.strip()}
+    return procedure_keys is None or not sleutels or bool(sleutels & procedure_keys)
+
+
+def algemene_opties(rijen: list[dict], domein: str | set[str] | None, procedure_keys: set[str] | None = None) -> dict[str, list[dict]]:
+    """{veldnaam: [{label, waarde}]} voor de rijen die tot het domein behoren (domeinen is komma-gescheiden of NULL).
+
+    Met `procedure_keys` vallen ook de rijen af die enkel voor andere procedures gelden.
+    """
+    domeinen = {domein} if isinstance(domein, str) else set(domein or ())
     uit: dict[str, list[dict]] = {}
-    for r in sorted(rijen, key=lambda r: (r["zindex"] is None, r["zindex"] or 0)):
-        domeinen = {d.strip() for d in (r["domeinen"] or "").split(",")}
-        if domein in domeinen and r["fieldname"]:
+    for r in sorted(rijen, key=_volgorde):
+        if _hoort_bij(r, domeinen, procedure_keys):
             uit.setdefault(r["fieldname"], []).append({"label": r["optionlabel"], "waarde": r["optionvalue"]})
     return uit
 
 
-def algemene_labels(rijen: list[dict], domein: str | None) -> dict[str, str]:
+def algemene_labels(rijen: list[dict], domein: str | set[str] | None, procedure_keys: set[str] | None = None) -> dict[str, str]:
     """{veldnaam: label} voor de algemene velden van het domein (de eerste rij met een label wint)."""
+    domeinen = {domein} if isinstance(domein, str) else set(domein or ())
     uit: dict[str, str] = {}
-    for r in sorted(rijen, key=lambda r: (r["zindex"] is None, r["zindex"] or 0)):
-        domeinen = {d.strip() for d in (r["domeinen"] or "").split(",")}
-        if domein in domeinen and r["fieldname"] and r["fieldlabel"]:
+    for r in sorted(rijen, key=_volgorde):
+        if r["fieldlabel"] and _hoort_bij(r, domeinen, procedure_keys):
             uit.setdefault(r["fieldname"], r["fieldlabel"])
     return uit
 
@@ -168,6 +199,28 @@ def cementen_json(rijen: list[dict]) -> dict[str, list[dict]]:
         if r["codelist"] in uit:
             uit[r["codelist"]].append({"label": r["label"], "waarde": r["waarde"]})
     return uit
+
+
+@gecached(CACHE_SECONDEN)
+async def algemene_velden_rijen() -> list[dict]:
+    return await tarificatie._alle(ALGEMENE_VELDEN_SQL, {})
+
+
+@gecached(CACHE_SECONDEN)
+async def procedure_domeinen(keys: tuple[str, ...]) -> set[str]:
+    return {r["domein"] for r in await tarificatie._alle(PROCEDURE_DOMEINEN_SQL, {"keys": list(keys)})}
+
+
+async def algemene_opties_voor_procedures(f: Formulier, keys: list[str]) -> dict:
+    """De algemene opties en labels van een formulier met `algemeen_per_procedure`: het domein en de procedure_key komen van de ingreep.
+
+    Zonder bekend domein valt het terug op het vaste domein van het formulier.
+    """
+    rijen = await algemene_velden_rijen()
+    domeinen = await procedure_domeinen(tuple(sorted(set(keys)))) if keys else set()
+    domeinen = domeinen or {f.algemeen}
+    sleutels = set(keys)
+    return {"algemeen": algemene_opties(rijen, domeinen, sleutels), "algemene_labels": algemene_labels(rijen, domeinen, sleutels)}
 
 
 @gecached(CACHE_SECONDEN)
@@ -192,7 +245,8 @@ async def prefills_formulier(naam: str, ingreep: dict, groep_emails: list[str]) 
         return {}
     f = FORMULIEREN[naam]
     voorvoegsels = (f.voorvoegsel, *f.extra_voorvoegsels, *(POSTOP_VOORVOEGSELS if f.postop else ()))
-    return await prefills.voor_formulier(ingreep["procedure_key"], ingreep["arts_email"] or "", groep_emails, voorvoegsels, f.voorvoegsel + f.kenmerk)
+    kenmerk = f.kenmerk if f.kenmerk_kaal else f.voorvoegsel + f.kenmerk
+    return await prefills.voor_formulier(ingreep["procedure_key"], ingreep["arts_email"] or "", groep_emails, voorvoegsels, kenmerk)
 
 
 def details_json(details) -> dict:

@@ -42,7 +42,7 @@ GENERIEK, GENERIEK_TAG = "_3GenericDetailForm", "generic_form_details"
 EXTRA_LABELS = {
     "TX_DIAGS_OTH": "Andere diagnose", "TX_KNEE_TKP_NAME_OTH": "Andere prothese", "EXTRA_INFO_DIAGNOSE": "Extra informatie diagnose",
     "TX_ExtraInfo": "Extra informatie", "TX_OPDETAILS_OTH": "Extra details operatie", "TX_TPE_ROBOT_OTH": "Ander type robot",
-    "TX_FEMO_SIZE_OTH": "Andere maat femoraal", "TX_TIB_SIZE_OTH": "Andere maat tibiaal", "TX_PTR_SIZE_OTH": "Andere maat patellair",
+    "RG_REVISIE": "Revisie", "TX_FEMO_SIZE_OTH": "Andere maat femoraal", "TX_TIB_SIZE_OTH": "Andere maat tibiaal", "TX_PTR_SIZE_OTH": "Andere maat patellair",
 }
 
 # Patiënt: enkel deze kolommen, in deze volgorde. BMI alleen waar het voor de ingreep telt.

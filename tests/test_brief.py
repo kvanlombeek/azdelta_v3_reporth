@@ -279,11 +279,11 @@ def test_prompt_met_voorbeelden_en_correcties():
     assert prompt.index("<ai_correcties>") < prompt.index("<patient_informatie>") < prompt.index("<selflearningbrieven>") < prompt.index("<stijlbrief>") < prompt.index("<voorbeeldbrieven>")
 
 
-def test_waarschuwingen_tellen_onvertaalde_velden():
+def test_waarschuwingen_tellen_onbekende_velden_maar_niet_de_onvertaalde():
     ingreep = sample_ingreep(details={"_3KnieTKP_CD_IMPLANT": "fout", "_3KnieTKP_CA_VREEMD": "x"})
     blokken = brief.bouw_blokken(ingreep, None, [], [], ALGEMEEN, {"velden": THPTKP, "cementen": CEMENTEN}, {"tekst": "s", "bron": "standaard"}, [], [], [])
     w = brief.waarschuwingen_van(ingreep, blokken, contentful_fout=False, referenties=[])
-    assert any(t.startswith("1 veld(en) zijn niet vertaald") for t in w)
+    assert not any("niet vertaald" in t for t in w)
     assert any(t.startswith("1 veld(en) horen niet bij de keuzelijsten") for t in w)
     assert any("geen medische referentiebrieven" in t for t in w)
     assert "Genereren is uitgeschakeld" in " ".join(brief.waarschuwingen_van(ingreep, blokken, True, []))
@@ -527,7 +527,7 @@ def test_generiek_waarschuwingen_geen_nog_niet_vertaalbaar_maar_wel_onvertaald_e
     ingreep, blokken = generiek_blokken({"CD_DIAGNOSIS": "FOUT", "CD_VERDWENEN": "1"})
     w = brief.waarschuwingen_van(ingreep, blokken, False, [BRIEVEN[0]])
     assert not any("nog niet vertalen" in t for t in w)
-    assert any(t.startswith("1 veld(en) zijn niet vertaald") for t in w) and any(t.startswith("1 veld(en) horen niet bij de keuzelijsten") for t in w)
+    assert not any("niet vertaald" in t for t in w) and any(t.startswith("1 veld(en) horen niet bij de keuzelijsten") for t in w)
 
 
 def test_bouw_labels_actieve_opties_van_de_procedure_gaan_voor_maar_oude_blijven_vertaalbaar():

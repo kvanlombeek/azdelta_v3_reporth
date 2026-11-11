@@ -272,7 +272,7 @@ def fake_bestaande(monkeypatch, arts_email="dr.test@azdelta.be", formulier=None,
         return {"ingreep_id": ingreep_id, "arts_email": arts_email, "detailformulier": formulier, "details": None}
 
     async def heeft_formulier(sql, params):
-        return [1] if heeft else []
+        return [{"procedure_key": "X", "detail_formulier": "_3KnieTKP"}] if heeft else []
 
     monkeypatch.setattr(tarificatie, "bestaande_ingreep", bestaande)
     monkeypatch.setattr(detailformulier, "ingreep_met_details", met_details)

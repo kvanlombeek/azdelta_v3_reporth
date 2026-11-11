@@ -10,6 +10,7 @@ import re
 from psycopg.rows import dict_row
 
 from app import db
+from app.formulier_override import formulier_voor
 from app.cache import gecached
 from app.config import settings
 
@@ -311,7 +312,7 @@ def catalogusregel(r: dict) -> dict:
         "infiltratie": bool(r["infiltratie"]),
         "courant": bool(r["courant"]),
         "revisie": bool(r["revisie"]),
-        "detail_formulier": r["detail_formulier"] or None,
+        "detail_formulier": formulier_voor(r["procedure_key"], r["detail_formulier"] or None),
         "verschillende_stralen": bool(r["verschillende_stralen"]),
     }
 

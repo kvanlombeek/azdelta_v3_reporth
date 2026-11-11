@@ -3,7 +3,7 @@
 
 import { isLeeg } from "./hulp";
 import { KOP } from "./types";
-import type { FormulierConfig, Soort, VeldStatus, Waarde, Waarden } from "./types";
+import type { FormulierConfig, Keuze, Soort, VeldStatus, Waarde, Waarden } from "./types";
 
 export const codesPerSectie = (c: FormulierConfig): string[][] =>
   c.secties.map((s) => s.rijen.flatMap((r) => r.kolommen.flat()).filter((code) => !code.startsWith(KOP)));
@@ -56,13 +56,14 @@ export function wijzig(c: FormulierConfig, oud: Waarden, code: string, waarde: W
   return w;
 }
 
-// De opgeslagen details (plat object) naar formulierwaarden. Sleutels van het formulier die niet (meer) in de indeling staan
-// blijven behouden, zodat opnieuw opslaan geen oude gegevens wist; sleutels van andere formulieren vallen weg.
+// De opgeslagen details (plat object) naar formulierwaarden. Enkel velden die in de indeling van het formulier staan komen mee: wat de arts
+// niet ziet, wordt bij het opslaan ook niet bewaard (en dus niet naar de AI-brief gestuurd). Sleutels van andere formulieren vallen weg.
 export function uitDetails(c: FormulierConfig, details: Record<string, unknown>): Waarden {
   const w: Waarden = {};
+  const inFormulier = new Set(codesPerSectie(c).flat());
   for (const [sleutel, v] of Object.entries(details)) {
     const code = codeVan(c, sleutel);
-    if (code === null) continue;
+    if (code === null || !inFormulier.has(code)) continue;
     if (typeof v === "string") w[code] = v;
     else if (Array.isArray(v)) w[code] = v.filter((x): x is string => typeof x === "string");
   }
@@ -78,21 +79,49 @@ export function naarDetails(c: FormulierConfig, w: Waarden, status = velden(c, w
   );
 }
 
+// Waarden die geen keuze (meer) zijn van hun veld verwijderen, bv. een code die uit de keuzelijst verdween. De arts ziet ze niet, maar ze zouden
+// bewaard worden en naar de AI-brief gaan. Velden zonder keuzelijst (vrije tekst, datums) blijven ongemoeid.
+export function metGeldigeKeuzes(w: Waarden, opties: (code: string) => Keuze[]): Waarden {
+  const uit: Waarden = {};
+  for (const [code, v] of Object.entries(w)) {
+    const toegelaten = new Set(opties(code).map((o) => o.waarde));
+    const waarde = toegelaten.size === 0 ? v : Array.isArray(v) ? v.filter((x) => toegelaten.has(x)) : toegelaten.has(v) ? v : "";
+    if (!isLeeg(waarde)) uit[code] = waarde;
+  }
+  return uit;
+}
+
 export type Voorstellen = Record<string, { waarde: Waarde; bron: "arts" | "groep" }>;
 
 // Voorstellen uit eerdere ingrepen invullen in de volgorde van het formulier, via dezelfde regels als bij een handmatige keuze
 // (zo ontstaan geen uitgeschakelde of tegenstrijdige velden). `voorgesteld`: de velden die zo ingevuld zijn en nog zo staan.
-export function metVoorstellen(c: FormulierConfig, voorstellen: Voorstellen, start: Waarden = {}): { waarden: Waarden; voorgesteld: Record<string, "arts" | "groep"> } {
+// `opties`: de keuzes van een veld. Een voorstel bevat enkel waarden die een keuze zijn (een verouderde code uit de historiek wordt niet
+// ingevuld: de arts zou ze niet zien, maar ze zou wel bewaard worden en naar de AI-brief gaan). Velden zonder keuzelijst zijn vrije tekst.
+export function metVoorstellen(
+  c: FormulierConfig, voorstellen: Voorstellen, start: Waarden = {}, opties?: (code: string) => Keuze[],
+): { waarden: Waarden; voorgesteld: Record<string, "arts" | "groep"> } {
   let w: Waarden = Object.entries(start).reduce((acc, [code, waarde]) => wijzig(c, acc, code, waarde), {} as Waarden);
   const gekozen: Record<string, "arts" | "groep"> = {};
+  const gebruikt: Record<string, Waarde> = {};
   for (const code of codesPerSectie(c).flat()) {
     const v = voorstellen[opslagSleutel(c, code)];
-    if (!v || velden(c, w)[code]?.disabled) continue;
-    w = wijzig(c, w, code, v.waarde);
+    if (!v || c.geenVoorstel?.(code) || soortVan(c, code) === "datum" || velden(c, w)[code]?.disabled) continue; // een datum uit het verleden is nooit een voorstel
+    const toegelaten = new Set((opties?.(code) ?? []).map((o) => o.waarde));
+    const waarde = toegelaten.size === 0 ? v.waarde : Array.isArray(v.waarde) ? v.waarde.filter((x) => toegelaten.has(x)) : toegelaten.has(v.waarde) ? v.waarde : [];
+    if (isLeeg(waarde)) continue;
+    w = wijzig(c, w, code, waarde);
     gekozen[code] = v.bron;
+    gebruikt[code] = waarde;
   }
-  const voorgesteld = Object.fromEntries(
-    Object.entries(gekozen).filter(([code]) => JSON.stringify(w[code]) === JSON.stringify(voorstellen[opslagSleutel(c, code)].waarde)),
-  );
+  // Een voorstel mag nooit in een niet-actief veld blijven staan (ook niet als een latere keuze het veld uitschakelde): het zou bewaard
+  // worden en naar de AI-brief gaan.
+  const status = velden(c, w);
+  for (const code of Object.keys(gekozen)) {
+    if (status[code]?.disabled) {
+      delete w[code];
+      delete gekozen[code];
+    }
+  }
+  const voorgesteld = Object.fromEntries(Object.entries(gekozen).filter(([code]) => JSON.stringify(w[code]) === JSON.stringify(gebruikt[code])));
   return { waarden: w, voorgesteld };
 }

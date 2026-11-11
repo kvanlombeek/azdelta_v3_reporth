@@ -144,3 +144,73 @@ def test_algemene_labels_per_domein():
         {"fieldname": "CA_ANDERS", "fieldlabel": "Anders", "optionlabel": "y", "optionvalue": "2", "domeinen": "Heup", "zindex": 2},
     ]
     assert detailformulier.algemene_labels(rijen, "Schouder") == {"CA_POSTOP_PAINKILLERS": "Pijnstilling"}
+
+
+def _rij(veld, waarde, domeinen, key=None):
+    return {"fieldname": veld, "fieldlabel": "Incisie", "optionlabel": waarde, "optionvalue": waarde, "domeinen": domeinen, "procedure_key": key, "zindex": None}
+
+
+def test_algemene_opties_volgen_domein_en_procedure_key():
+    rijen = [
+        _rij("CA_INCISIE", "INC_DORSAL_CMC", "Hand/Pols", "239478005"),
+        _rij("CA_INCISIE", "INC_ANDERE_HAND", "Hand/Pols", "111, 222"),
+        _rij("CA_INCISIE", "INC_ALGEMEEN", "Hand/Pols"),
+        _rij("CA_INCISIE", "INC_KNIE", "Knie"),
+    ]
+    waarden = lambda uit: [o["waarde"] for o in uit["CA_INCISIE"]]
+    assert waarden(detailformulier.algemene_opties(rijen, {"Hand/Pols"}, {"239478005"})) == ["INC_ALGEMEEN", "INC_DORSAL_CMC"]
+    assert waarden(detailformulier.algemene_opties(rijen, {"Hand/Pols"}, {"222"})) == ["INC_ALGEMEEN", "INC_ANDERE_HAND"]
+    assert waarden(detailformulier.algemene_opties(rijen, {"Hand/Pols", "Knie"}, {"999"})) == ["INC_ALGEMEEN", "INC_KNIE"]
+    # zonder procedure_keys (andere formulieren) geen sleutelfilter; een vaste domeinnaam blijft werken
+    assert len(waarden(detailformulier.algemene_opties(rijen, "Hand/Pols"))) == 3
+    assert detailformulier.algemene_labels(rijen, {"Hand/Pols"}, {"239478005"}) == {"CA_INCISIE": "Incisie"}
+
+
+def test_ingreep_details_krijgt_opties_van_het_domein_van_de_procedure(monkeypatch):
+    rijen = [_rij("CA_INCISIE", "INC_DORSAL_CMC", "Hand/Pols", "239478005"), _rij("CA_INCISIE", "INC_KNIE", "Algemeen")]
+
+    async def alle(sql, params):
+        return [{"domein": "Hand/Pols"}] if "FROM curated_form_fields.procedures" in sql else rijen
+
+    monkeypatch.setattr(tarificatie, "_alle", alle)
+    f = detailformulier.FORMULIEREN["_3IngreepDetails"]
+    import asyncio
+    uit = asyncio.run(detailformulier.algemene_opties_voor_procedures(f, ["239478005"]))
+    assert [o["waarde"] for o in uit["algemeen"]["CA_INCISIE"]] == ["INC_DORSAL_CMC"]
+
+
+def test_algemene_opties_op_zindex_dan_label():
+    rijen = [_rij("CA_X", "b", "Knie"), {**_rij("CA_X", "a", "Knie"), "zindex": 2}, {**_rij("CA_X", "c", "Knie"), "zindex": 1}, _rij("CA_X", "A", "Knie")]
+    assert [o["waarde"] for o in detailformulier.algemene_opties(rijen, "Knie")["CA_X"]] == ["c", "a", "A", "b"]
+
+
+def test_duim_cmc_laat_de_sleutels_van_een_retool_ingreep_toe():
+    """Een echte duim-CMC-ingreep uit Retool: `_3DuimCMC_…` voor de prothese, kale sleutels voor peroperatief en postoperatief."""
+    f = detailformulier.FORMULIEREN["_3DuimCMC"]
+    assert f.postop and f.kenmerk == "CD_IMPLANT" and f.voorvoegsel == "_3DuimCMC_"
+    sleutels = [
+        "CA_GARROT", "CA_INCISIE", "CA_DIAGNOSE", "CA_ANESTESIE", "CA_DECUBITUS", "DT_DISCHARGE", "CA_POSTOP_BANDAGE", "CA_POSTOP_CHECK_PO",
+        "_3DuimCMC_CD_IMPLANT", "_3DuimCMC_RG_REVISIE", "_3DuimCMC_CD_CMCC_CEM", "_3DuimCMC_CD_CMCT_CEM", "_3DuimCMC_CD_CMC_KOPJE",
+        "_3DuimCMC_CD_FRICT_TORQ", "_3DuimCMC_CD_CMC_TOUCHDMCUP", "_3DuimCMC_CD_CMC_TOUCHDMHALS", "_3DuimCMC_CD_CMC_TOUCHDMSTEEL",
+        "_3DuimCMC_CA_PROCEDURE_DETAILS",
+    ]
+    assert all(detailformulier.sleutel_toegelaten(f, s) for s in sleutels)
+    assert not detailformulier.sleutel_toegelaten(f, "_3KnieTKP_CD_TKP_TYPE")
+
+
+def test_formulier_override_gaat_voor_op_de_database(monkeypatch):
+    import asyncio
+
+    from app.formulier_override import formulier_voor
+
+    assert formulier_voor("239478005", "_3IngreepDetails") == "_3DuimCMC"
+    assert formulier_voor("12345", "_3KnieTKP") == "_3KnieTKP" and formulier_voor("12345", None) is None
+
+    async def alle(sql, params):
+        return [{"procedure_key": "239478005", "detail_formulier": "_3IngreepDetails"}]
+
+    monkeypatch.setattr(tarificatie, "_alle", alle)
+    ingreep = {"ingreep_id": 17508, "detailformulier": None}
+    assert asyncio.run(detailformulier.hoort_bij_formulier(ingreep, "_3DuimCMC"))
+    assert not asyncio.run(detailformulier.hoort_bij_formulier(ingreep, "_3IngreepDetails"))
+    assert not asyncio.run(detailformulier.hoort_bij_formulier({**ingreep, "detailformulier": "Algemeen"}, "_3DuimCMC"))
