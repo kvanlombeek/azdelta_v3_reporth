@@ -114,6 +114,7 @@ export const SCHOUDER_ARTRO: FormulierConfig = {
   afbeeldingen: [
     { voor: "CD_SUBSCAP_LAFOSSE", src: "/classificaties/lafosse.png", alt: "Lafosse-classificatie van de subscapularis" },
     { voor: "CD_BIC_PULLEY_CLASS", src: "/classificaties/habermeyer.png", alt: "Habermeyer-classificatie van de biceps pulley" },
+    { voor: "CD_CUFF_RETRAC", src: "/classificaties/patte.png", alt: "Patte-classificatie van de retractie van de peesrand" },
     { voor: "CD_CUFF_GOUTALLIER", src: "/classificaties/goutallier.png", alt: "Goutallier-classificatie van de vetinfiltratie" },
   ],
 };

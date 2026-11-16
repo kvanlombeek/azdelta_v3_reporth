@@ -84,6 +84,11 @@ def test_opties_ouder_afbeelding_en_placeholder():
     assert uit[1]["afbeelding"] is None
 
 
+def test_mayo_afbeelding_komt_van_eigen_server():
+    rijen = [optie(value="hd", image_url="https://i.imgur.com/FL9bbk8.png")]
+    assert generic_formulier.bouw_opties(rijen, "A")["OPT"][0]["afbeelding"] == "/classificaties/mayo.png"
+
+
 # --- velden ---
 
 

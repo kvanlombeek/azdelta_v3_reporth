@@ -149,7 +149,10 @@ function GeneriekVeld({ veld, formulier, waarden, fout, onChange }: {
   if (veld.soort === "single_select" || veld.soort === "multi_select") {
     const opties = optiesVoor(veld, formulier, waarden).map((o) => ({ waarde: o.waarde, label: o.label ?? o.waarde }));
     const gekozen = Array.isArray(w) ? w : typeof w === "string" ? [w] : [];
-    const afbeelding = formulier.opties[veld.opties_sleutel ?? ""]?.find((o) => gekozen.includes(o.waarde) && o.afbeelding)?.afbeelding;
+    const metAfbeelding = (formulier.opties[veld.opties_sleutel ?? ""] ?? []).filter((o) => o.afbeelding);
+    // Eén gedeelde afbeelding voor alle opties (bv. Mayo-FJD) is een overzicht: altijd tonen, ook vóór de keuze. Anders de afbeelding van de gekozen optie.
+    const overzicht = metAfbeelding.length > 1 && metAfbeelding.every((o) => o.afbeelding === metAfbeelding[0].afbeelding);
+    const afbeelding = overzicht ? metAfbeelding[0].afbeelding : metAfbeelding.find((o) => gekozen.includes(o.waarde))?.afbeelding;
     if (veld.zonder_opties) {
       inhoud = (
         <div>
@@ -160,7 +163,7 @@ function GeneriekVeld({ veld, formulier, waarden, fout, onChange }: {
     } else if (veld.soort === "single_select") {
       inhoud = (
         <div>
-          {afbeelding && <img src={afbeelding} alt="" loading="lazy" className="mb-2 max-h-64 rounded-lg" onError={(e) => { e.currentTarget.style.display = "none"; }} />}
+          {afbeelding && <img src={afbeelding} alt="" loading="lazy" className="mb-2 max-h-96 max-w-full rounded-lg" onError={(e) => { e.currentTarget.style.display = "none"; }} />}
           <Keuzerondjes legende={label} verplicht={verplicht} naam={id} rustig vast opties={opties} waarde={typeof w === "string" ? w : null} onChange={onChange} fout={melding} />
           {!isLeeg(w) && !verplicht && (
             <button type="button" onClick={() => onChange("")} className={`mt-1 text-xs text-muted underline hover:text-primary ${FOCUS}`}>Keuze wissen</button>

@@ -24,6 +24,8 @@ SOORTEN = {"single_select", "multi_select", "textarea", "switch", "text", "numbe
 VERPLICHT_WAARDEN = {"y", "yes", "true", "1"}
 JA_WAARDEN = {"1", "yes", "true", "ja", "y"}
 PLACEHOLDER_AFBEELDING = "https://jouw-domein"
+# Externe afbeeldingen in `generic_options.image_url` die we zelf hosten (geen externe links in v3); bestanden in `frontend/public/classificaties/`.
+LOKALE_AFBEELDINGEN = {"https://i.imgur.com/FL9bbk8.png": "/classificaties/mayo.png"}  # Mayo-FJD, proximale humerusfractuur
 GEEN_VOLGORDE = 10**9
 
 VELDEN_SQL = """
@@ -131,7 +133,7 @@ def bouw_opties(rijen: list[dict], procedure_key: str) -> dict[str, list[dict]]:
                 "waarde": r["value"],
                 "label": r["label"],
                 "ouder_waarde": ouder,
-                "afbeelding": None if not afbeelding or afbeelding.startswith(PLACEHOLDER_AFBEELDING) else afbeelding,
+                "afbeelding": None if not afbeelding or afbeelding.startswith(PLACEHOLDER_AFBEELDING) else LOKALE_AFBEELDINGEN.get(afbeelding, afbeelding),
                 "extra": (r["extra_info"] or "").strip() or None,
             }
         )
