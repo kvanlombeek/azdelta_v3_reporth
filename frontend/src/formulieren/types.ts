@@ -16,7 +16,8 @@ export type Regel = {
 export const KOP = "# ";
 export type Rij = { koppen?: string[]; kolommen: string[][] };
 // `toon`: de sectie (en al haar velden) bestaat enkel in bepaalde gevallen, bv. per type ingreep; verborgen velden worden niet bewaard.
-export type Sectie = { titel: string; rijen: Rij[]; toon?: (w: Waarden) => boolean };
+// `knop`: een snelknop bovenaan de sectie die de opgegeven waarden in één keer invult (bv. "Vlot verloop" bij het postoperatieve blok).
+export type Sectie = { titel: string; rijen: Rij[]; toon?: (w: Waarden) => boolean; knop?: { tekst: string; waarden: () => Waarden } };
 
 export type Keuze = { label: string | null; waarde: string | null };
 export type Antwoord = {
@@ -24,6 +25,7 @@ export type Antwoord = {
   procedures: { procedure_key: string; naam: string | null }[];
   details: Record<string, unknown>;
   prefills: Record<string, { waarde: string | string[]; bron: "arts" | "groep" }>; // sleutels zoals in `details`; enkel bij een nog leeg formulier
+  operatienummer?: string | null; // enkel rug: "ambulante code - gehospitaliseerde code" van de hoogste N-waarde (voorstel voor CD_BILL)
   prefills_vraag?: boolean; // demo: vraag de bezoeker of hij de voorstellen wil gebruiken of blanco wil starten
   velden: Record<string, { label: string | null; verplicht: string | null; opties: Keuze[] }>;
   algemeen: Record<string, Keuze[]>;

@@ -241,3 +241,46 @@ def test_formulier_override_gaat_voor_op_de_database(monkeypatch):
     assert asyncio.run(detailformulier.hoort_bij_formulier(ingreep, "_3DuimCMC"))
     assert not asyncio.run(detailformulier.hoort_bij_formulier(ingreep, "_3IngreepDetails"))
     assert not asyncio.run(detailformulier.hoort_bij_formulier({**ingreep, "detailformulier": "Algemeen"}, "_3DuimCMC"))
+
+
+NOMENCLATUUR = {
+    "111111": {"label": "A", "n_waarde": "N 100", "verblijf": "ambulant", "partner": "111222"},
+    "111222": {"label": "A", "n_waarde": "N 100", "verblijf": "gehospitaliseerd", "partner": "111111"},
+    "222333": {"label": "B", "n_waarde": "N 300", "verblijf": "gehospitaliseerd", "partner": "222111"},
+    "222111": {"label": "B", "n_waarde": "N 300", "verblijf": "ambulant", "partner": "222333"},
+    "333444": {"label": "C", "n_waarde": "N 300", "verblijf": "ambulant", "partner": None},
+}
+
+
+def test_operatienummer_hoogste_n_waarde_ambulant_dan_gehospitaliseerd():
+    from app import tarificatie_codes
+
+    tarief = [{"nomenclatuur": "111222", "n_waarde": "N 100"}, {"nomenclatuur": "222333", "n_waarde": "N 300"}]
+    assert tarificatie_codes.operatienummer(tarief, NOMENCLATUUR) == "222111 - 222333"
+
+
+def test_operatienummer_gelijke_stand_eerste_rij_en_ontbrekende_partner():
+    from app import tarificatie_codes
+
+    tarief = [{"nomenclatuur": "333444", "n_waarde": "N 300"}, {"nomenclatuur": "222333", "n_waarde": "N 300"}]
+    assert tarificatie_codes.operatienummer(tarief, NOMENCLATUUR) == "333444 - ?"
+    assert tarificatie_codes.operatienummer([], NOMENCLATUUR) is None
+
+
+def test_operatienummer_in_antwoord_enkel_voor_rug(monkeypatch):
+    from app import tarificatie_codes
+
+    fake(monkeypatch, formulier="_3Rug", details={})
+
+    async def rijen(ingreep_id):
+        return [{"procedure_key": "K1", "procedure_name": "Rug"}], [{"nomenclatuur": "222333", "n_waarde": "N 300"}]
+
+    async def info(codes):
+        return NOMENCLATUUR
+
+    monkeypatch.setattr(tarificatie, "opgeslagen_rijen", rijen)
+    monkeypatch.setattr(tarificatie_codes, "nomenclatuur_van", info)
+    assert login(monkeypatch).get("/api/detailformulier/_3Rug/7").json()["operatienummer"] == "222111 - 222333"
+    fake(monkeypatch)
+    monkeypatch.setattr(tarificatie, "opgeslagen_rijen", rijen)
+    assert login(monkeypatch).get(URL).json()["operatienummer"] is None

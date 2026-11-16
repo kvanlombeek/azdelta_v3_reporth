@@ -234,6 +234,10 @@ def algemene_rijen(details: dict, velden: dict[str, dict], *, postop: bool) -> l
     return uit
 
 
+# Administratieve velden (operatienummer van de rug, `CD_BILL`): worden bewaard maar zijn geen medische inhoud voor de brief.
+NIET_NAAR_BRIEF = {"CD_BILL"}
+
+
 def detail_rijen(voorvoegsels: tuple[str, ...], details: dict, velden: dict[str, dict], cementen: dict[str, list[dict]]) -> list[dict]:
     """Een detailformulier (`_3KnieTKP`, `_3HeupTHP`, …): `voorvoegsels` = die van de sleutels in `details` (het eigen voorvoegsel eerst),
     `velden` = {technische naam: {label, opties}} uit `curated_form_fields`, `cementen` = {lijst: [{label, waarde}]}."""
@@ -245,6 +249,8 @@ def detail_rijen(voorvoegsels: tuple[str, ...], details: dict, velden: dict[str,
         naam = sleutel[len(voorvoegsel):]
         if naam.startswith("CA_"):
             continue  # anesthesie e.d.: staan bij de algemene velden
+        if naam in NIET_NAAR_BRIEF:
+            continue
         veld = velden.get(naam)
         opties = opties_map(veld["opties"]) if veld else {}
         if naam.endswith("_CEM_NO_AB"):

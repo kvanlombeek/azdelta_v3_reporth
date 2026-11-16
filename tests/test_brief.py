@@ -590,3 +590,9 @@ def test_brieftekst_zonder_brief_404_en_zonder_sessie_401(monkeypatch):
 def test_brieftekst_van_ingreep_buiten_de_groep_404(monkeypatch):
     fake_api(monkeypatch, ingreep={**sample_ingreep(), "arts_email": "vreemd@elders.be"})
     assert login(monkeypatch).get(URL + "/tekst").status_code == 404
+
+
+def test_operatienummer_van_de_rug_gaat_niet_naar_de_brief():
+    details = {"_3Spine_CD_BILL": "222111 - 222333", "_3Spine_CD_SMOK": "x"}
+    rijen = p.detail_rijen(("_3Spine_",), details, {}, {})
+    assert rijen and all("CD_BILL" not in str(r) and "222111" not in str(r) for r in rijen)

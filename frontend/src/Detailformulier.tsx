@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { ApiFout, bewaarDetailformulier, haalDetailformulier } from "./api";
 import { Kader } from "./Kader";
-import { codesPerSectie, metGeldigeKeuzes, metVoorstellen, sectieZichtbaar, soortVan, naarDetails, sectiesOk, uitDetails, velden as bereken, wijzig } from "./formulieren/engine";
+import { codesPerSectie, metGeldigeKeuzes, metVoorstellen, sectieZichtbaar, soortVan, naarDetails, sectiesOk, snelInvullen, uitDetails, velden as bereken, wijzig } from "./formulieren/engine";
 import { isLeeg, vandaag } from "./formulieren/hulp";
 import { FORMULIEREN } from "./formulieren";
 import { KOP } from "./formulieren/types";
@@ -148,6 +148,12 @@ function DetailFormulierInhoud({ config, data }: { config: FormulierConfig; data
     setVoorgesteld(({ [c]: _weg, ...rest }) => rest);
   };
 
+  const snel = (nieuw: Waarden) => {
+    setWaarden((oud) => snelInvullen(config, oud, nieuw, opties));
+    setAangeraakt((a) => new Set([...a, ...Object.keys(nieuw)]));
+    setVoorgesteld((v) => Object.fromEntries(Object.entries(v).filter(([c]) => !(c in nieuw))));
+  };
+
   return (
     <div>
       <a href="/ingrepen" className={`text-sm font-medium text-primary hover:underline ${FOCUS}`}>‹ Terug naar ingrepen</a>
@@ -188,6 +194,12 @@ function DetailFormulierInhoud({ config, data }: { config: FormulierConfig; data
               )}
               {open[i] && (
                 <div className="mt-4 space-y-5">
+                  {sectie.knop && (
+                    <button type="button" onClick={() => snel(sectie.knop!.waarden())}
+                      className={`rounded-full px-3 py-1 text-xs font-medium text-primary ring-1 ring-line hover:bg-surface ${FOCUS}`}>
+                      {sectie.knop.tekst}
+                    </button>
+                  )}
                   {sectie.rijen.map((rij, r) => (
                     <div key={r} className={`grid gap-x-8 gap-y-4 ${KOLOMMEN[rij.kolommen.length]}`}>
                       {rij.kolommen.map((codes, k) => (

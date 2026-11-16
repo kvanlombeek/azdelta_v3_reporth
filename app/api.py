@@ -387,7 +387,7 @@ async def detailformulier_openen(formulier: str, ingreep_id: int, request: Reque
             raise HTTPException(404)
         if not await detailformulier.hoort_bij_formulier(ingreep, formulier):
             raise HTTPException(404)
-        procedure_rijen, _ = await tarificatie.opgeslagen_rijen(ingreep_id)
+        procedure_rijen, tarief_rijen = await tarificatie.opgeslagen_rijen(ingreep_id)
         opties = await detailformulier.opties(formulier)
         if detailformulier.FORMULIEREN[formulier].algemeen_per_procedure:
             opties = {**opties, **await detailformulier.algemene_opties_voor_procedures(detailformulier.FORMULIEREN[formulier], [r["procedure_key"] for r in procedure_rijen if r["procedure_key"]])}
@@ -405,7 +405,16 @@ async def detailformulier_openen(formulier: str, ingreep_id: int, request: Reque
         log.warning("prefills detailformulier niet berekend formulier=%s fout=%s", formulier, type(exc).__name__)
         voorstellen = {}
 
+    nummer = None
+    if formulier == "_3Rug":  # enkel de rug heeft een operatienummer (`CD_BILL`); zonder voorstel blijft het veld leeg
+        try:
+            codes = [t["nomenclatuur"] for t in tarief_rijen if t["nomenclatuur"]]
+            nummer = tarificatie_codes.operatienummer(tarief_rijen, await tarificatie_codes.nomenclatuur_van(codes)) if codes else None
+        except Exception as exc:
+            log.warning("operatienummer niet berekend fout=%s", type(exc).__name__)
+
     return {
+        "operatienummer": nummer,
         "ingreep": {
             "ingreep_id": ingreep_id,
             "patient_id": ingreep["patient_id"],

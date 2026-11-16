@@ -52,6 +52,20 @@ def ingreep_procedure_key(gekozen: list[dict], verblijf: str, nomenclatuur: dict
     return beste["procedure_key"] if beste else None
 
 
+def operatienummer(tarief: list[dict], nomenclatuur: dict) -> str | None:
+    """Het operatienummer (`CD_BILL` bij rugchirurgie): "ambulante code - gehospitaliseerde code" van de rij met de hoogste N-waarde.
+
+    Bij een gelijke stand telt de eerste rij. Een ontbrekende partner geeft `?`. Zonder tarificatie: None.
+    """
+    beste = max(tarief, key=lambda t: n_getal(t.get("n_waarde")), default=None)
+    if not beste:
+        return None
+    info = nomenclatuur.get(beste["nomenclatuur"]) or {}
+    code, partner = beste["nomenclatuur"], info.get("partner")
+    a, h = (code, partner) if info.get("verblijf") != "gehospitaliseerd" else (partner, code)
+    return f"{a or '?'} - {h or '?'}"
+
+
 def naar_verblijf(code: str, verblijf: str, nomenclatuur: dict) -> tuple[str | None, bool]:
     """(code in het gekozen verblijf, vervangen?). Dezelfde code, de partner (A <-> H) of None."""
     info = nomenclatuur.get(code)

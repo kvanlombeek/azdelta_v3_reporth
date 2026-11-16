@@ -56,6 +56,22 @@ export function wijzig(c: FormulierConfig, oud: Waarden, code: string, waarde: W
   return w;
 }
 
+// Een snelknop: de waarden één voor één doorvoeren (met de automatische gevolgen). Een keuzewaarde die geen keuze is van haar veld
+// (bv. een verouderde code) wordt overgeslagen, net als een veld dat niet actief is: een niet-actief veld heeft nooit een waarde.
+export function snelInvullen(c: FormulierConfig, oud: Waarden, nieuw: Waarden, opties: (code: string, w: Waarden) => Keuze[]): Waarden {
+  let w = oud;
+  for (const [code, waarde] of Object.entries(nieuw)) {
+    if (velden(c, w)[code]?.disabled) continue;
+    const soort = soortVan(c, code);
+    if (soort === "radio" || soort === "select" || soort === "check") {
+      const toegelaten = opties(code, w).map((o) => o.waarde);
+      if ((Array.isArray(waarde) ? waarde : [waarde]).some((v) => !toegelaten.includes(v as string))) continue;
+    }
+    w = wijzig(c, w, code, waarde);
+  }
+  return w;
+}
+
 // De opgeslagen details (plat object) naar formulierwaarden. Enkel velden die in de indeling van het formulier staan komen mee: wat de arts
 // niet ziet, wordt bij het opslaan ook niet bewaard (en dus niet naar de AI-brief gestuurd). Sleutels van andere formulieren vallen weg.
 export function uitDetails(c: FormulierConfig, details: Record<string, unknown>): Waarden {

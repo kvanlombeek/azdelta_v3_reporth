@@ -15,7 +15,7 @@ const SOORTEN: Record<string, Soort> = {
   SPINElumbaal: "check", SPINEsacraal: "check", CD_FSN_MAT: "check", CD_SPINE_LUMB_FIXATION_COMPONENTS: "check",
   CD_POSTOP_GEN_COMPLIC: "check", CD_POSTOP_SURG_COMPLIC: "check", CD_REINTVENT_IDX_SURG: "check",
   CD_SCREWS: "vrij", EXTRA_INFO_DIAGNOSE: "vrij", EXTRA_INFO_INGREEP: "vrij", EXTRA_INFO_IMPLANTAAT: "vrij", DT_DISCH: "datum",
-  CD_HOSP_STAY: "select", CD_DUR_OP: "select",
+  CD_HOSP_STAY: "select", CD_DUR_OP: "select", CD_BILL: "tekst",
 };
 
 const LABELS: Record<string, string> = {
@@ -26,10 +26,17 @@ const LABELS: Record<string, string> = {
   DT_DISCH: "Ontslagdatum",
 };
 
+// "Vlot verloop" (zoals in Retool): ontslag morgen, geen complicaties of reïnterventies, verblijf zonder problemen, therapeutisch doel bereikt.
+const vlotVerloop = (): Waarden => ({
+  DT_DISCH: new Date(Date.now() + 24 * 3600 * 1000).toLocaleDateString("sv-SE", { timeZone: "Europe/Brussels" }),
+  CD_POSTOP_SURG_COMPLIC: ["none"], CD_POSTOP_GEN_COMPLIC: ["none"], CD_REINTVENT_IDX_SURG: ["none"],
+  CD_HOSP_STAY: "uneventful", CD_THERPC_GOA_DISCH: "1",
+});
+
 const SECTIES: Sectie[] = [
   { titel: "3.1 Peroperatieve gegevens", rijen: [
     { kolommen: [
-      ["CD_SMOK", "asia_impairment_scale", "CD_PREV_SPINE_SURG_SAME_LVL", "CD_PREV_SPINE_SURG_OTH_LVL", "CD_DUR_SYMP_TREAT"],
+      ["CD_BILL", "CD_SMOK", "asia_impairment_scale", "CD_PREV_SPINE_SURG_SAME_LVL", "CD_PREV_SPINE_SURG_OTH_LVL", "CD_DUR_SYMP_TREAT"],
       ["CD_MAIN_PATH", "TX_MAIN_PATH", "CD_PRM_DEGNRTN", "TX_PRM_DEGNRTN", "CD_SEC_DEGNRTN", "TX_SEC_DEGNRTN", "CD_LOC_TUMOR", "TX_LOC_TUMOR", "CD_INFECT_SPEC", "TX_INFECT_SPEC", "CD_REAS_REPEAT_SURGE", "TX_REAS_REPEAT_SURGE"],
       ["CD_ADD_PATHO", "TX_ADD_PATHO", "CD_SPL", "CD_DEFRMY", "TX_DEFRMY", "CD_CLINICAL_PRESENTATION"]] },
     { kolommen: [["EXTRA_INFO_DIAGNOSE"]] }] },
@@ -43,7 +50,7 @@ const SECTIES: Sectie[] = [
       ["CD_IMPLANT_USE", "CD_SPINE_FIRM", "TX_SPINE_FIRM_OTHER", "CD_FIXATION_LUMB", "TX_FIXATION_LUMB_OTHER", "CD_FIXATION_CERV", "TX_FIXATION_CERV_OTHER"],
       ["CD_SPINE_LUMB_CAGE_COUNT", "CD_SPINE_LUMB_FIXATION_COMPONENTS", "CD_SCREWS"]] },
     { kolommen: [["EXTRA_INFO_IMPLANTAAT"]] }] },
-  { titel: "3.4 Postoperatief", rijen: [
+  { titel: "3.4 Postoperatief", knop: { tekst: "Vlot verloop", waarden: vlotVerloop }, rijen: [
     { kolommen: [
       ["DT_DISCH", "CD_POSTOP_GEN_COMPLIC", "TX_POSTOP_GEN_COMPLIC", "CD_POSTOP_SURG_COMPLIC", "TX_POSTOP_SURG_COMPLIC", "CD_STA_SURG_COMPLIC"],
       ["CD_REINTVENT_IDX_SURG", "TX_REINTVENT_IDX_SURG", "CD_HOSP_STAY", "CD_THERPC_GOA_DISCH"]] }] },
@@ -176,6 +183,8 @@ export const RUG: FormulierConfig = {
   soorten: SOORTEN,
   regels: REGELS,
   verplichteSecties: 3,
+  // Het operatienummer is een voorstel uit de tarificatie (hoogste N-waarde); niet verplicht en aanpasbaar door de arts.
+  beginwaarden: (data): Waarden => (data.operatienummer ? { CD_BILL: data.operatienummer } : ({} as Waarden)),
   optiesVan: { CD_SPINE_LUMB_FIXATION_COMPONENTS: "CD_SPINE_LUMB_IMPLANT_COMPONENTS" },
   // CD_Techniek staat niet in de database.
   opties: (c) => (c === "CD_Techniek" ? [{ label: "Open operatie", waarde: "open" }, { label: "Endoscopisch", waarde: "endoscopisch" }] : undefined),
