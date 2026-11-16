@@ -1,6 +1,6 @@
 // Knie-TKP (`_3KnieTKP`): indeling, labels en regels (codes zoals in curated_form_fields.thptkp, domein 'knieprothese').
 import { ANDERS, CEMENT_AUTO_AB, CEMENT_MET_AB, GEEN, altijd, alsActief, cementRegels, geenIsExclusief, lijst, maatRegels, tekst, wis, wisAlsNietAnders } from "./hulp";
-import type { FormulierConfig, Regel, Sectie, Soort, Waarden } from "./types";
+import type { Antwoord, FormulierConfig, Keuze, Regel, Sectie, Soort, Waarden } from "./types";
 
 const SOORTEN: Record<string, Soort> = {
   CD_PREO_PROC_KNEE: "check", CA_ANESTESIE: "check", CD_USE_NAV: "check", CD_USE_AR: "check", CD_IMPLANT_INS: "check",
@@ -146,7 +146,8 @@ const REGELS: Record<string, Regel> = {
   },
 
   // 3.4 Maten
-  CD_KNEE_TKP_NAME: { bij: wisAlsNietAnders("TX_KNEE_TKP_NAME_OTH") },
+  // Een andere prothese heeft andere maten: de gekozen maten van de vorige prothese vervallen.
+  CD_KNEE_TKP_NAME: { bij: (w, nieuw, oud) => { wisAlsNietAnders("TX_KNEE_TKP_NAME_OTH")?.(w, nieuw, oud); wis(w, "CD_FEMO_SIZE", "TX_FEMO_SIZE_OTH", "CD_TIB_SIZE", "TX_TIB_SIZE_OTH", "CD_PTR_SIZE", "TX_PTR_SIZE_OTH"); } },
   TX_KNEE_TKP_NAME_OTH: { uit: (w) => tekst(w, "CD_KNEE_TKP_NAME") !== ANDERS },
   ...maatRegels("FEMO", () => false),
   ...maatRegels("TIB", zonderTibia),
@@ -159,6 +160,16 @@ const REGELS: Record<string, Regel> = {
 };
 
 
+// Maten per prothese (database: generic_options), met de algemene lijst als terugval voor een prothese zonder eigen lijst; zoals in Retool
+// hoort `tkp_persona_zimmer` bij de lijst `persona_zimmer`.
+const MATEN_VELDEN = ["CD_FEMO_SIZE", "CD_TIB_SIZE", "CD_PTR_SIZE"];
+function maten(c: string, data: Antwoord, w: Waarden): Keuze[] | undefined {
+  if (!MATEN_VELDEN.includes(c)) return undefined;
+  const prothese = tekst(w, "CD_KNEE_TKP_NAME");
+  const lijst = data.maten?.[c]?.[prothese === "tkp_persona_zimmer" ? "persona_zimmer" : prothese];
+  return lijst && lijst.length > 0 ? lijst : undefined;
+}
+
 export const KNIE_TKP: FormulierConfig = {
   naam: "_3KnieTKP",
   titel: "Registratie knie TKP",
@@ -168,5 +179,5 @@ export const KNIE_TKP: FormulierConfig = {
   soorten: SOORTEN,
   regels: REGELS,
   verplichteSecties: 5,
-  opties: (c, data) => (c.endsWith("_CEM_AB") ? data.cementen.CEMENT_NAME_81 : c.endsWith("_CEM_NO_AB") ? data.cementen.CEMENT_NAME_83 : undefined),
+  opties: (c, data, w) => (c.endsWith("_CEM_AB") ? data.cementen.CEMENT_NAME_81 : c.endsWith("_CEM_NO_AB") ? data.cementen.CEMENT_NAME_83 : maten(c, data, w)),
 };

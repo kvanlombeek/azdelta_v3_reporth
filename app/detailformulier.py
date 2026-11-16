@@ -95,6 +95,18 @@ FROM curated_form_fields.thptkp
 WHERE domein = %(domein)s
 """
 
+# Maten van de knie-TKP per prothese (zoals Retool `GetTKPFilteredSizes`): per prothese (`parent_value`) een eigen lijst; een prothese zonder
+# eigen lijst valt terug op de algemene lijst in `thptkp`. Enkel actieve opties; `order` is soms tekst.
+MATEN_PROCEDURES = ("609588000", "90827004", "27748003")
+MATEN_VELDEN = ("CD_FEMO_SIZE", "CD_TIB_SIZE", "CD_PTR_SIZE")
+MATEN_SQL = """
+SELECT options_key, parent_value, label, value,
+       CASE WHEN "order" ~ '^[0-9]+$' THEN "order"::integer ELSE 9999 END AS volgorde
+FROM curated_form_fields.generic_options
+WHERE procedure_key = ANY(%(procedures)s) AND options_key = ANY(%(velden)s) AND LOWER(enabled) = 'true' AND parent_value IS NOT NULL
+ORDER BY options_key, parent_value, volgorde
+"""
+
 ALGEMENE_VELDEN_SQL = """
 SELECT fieldname, fieldlabel, optionlabel, optionvalue, domeinen, procedure_key, zindex
 FROM curated_form_fields.algemene_velden
@@ -223,6 +235,14 @@ async def algemene_opties_voor_procedures(f: Formulier, keys: list[str]) -> dict
     return {"algemeen": algemene_opties(rijen, domeinen, sleutels), "algemene_labels": algemene_labels(rijen, domeinen, sleutels)}
 
 
+def maten_json(rijen: list[dict]) -> dict[str, dict[str, list[dict]]]:
+    """{veld: {prothese: [{label, waarde}]}}, in de volgorde van de rijen (SQL sorteert al)."""
+    uit: dict[str, dict[str, list[dict]]] = {}
+    for r in rijen:
+        uit.setdefault(r["options_key"], {}).setdefault(r["parent_value"], []).append({"label": r["label"], "waarde": r["value"]})
+    return uit
+
+
 @gecached(CACHE_SECONDEN)
 async def opties(naam: str) -> dict:
     """Keuzelijsten van een formulier (de data is voor alle ziekenhuizen gelijk)."""
@@ -236,7 +256,10 @@ async def opties(naam: str) -> dict:
             velden += await tarificatie._alle(VELDEN_SQL.format(tabel=tabel), {})
     algemeen = await tarificatie._alle(ALGEMENE_VELDEN_SQL, {}) if f.algemeen else []
     cementen = await tarificatie._alle(CEMENTEN_SQL, {"lijsten": list(CEMENT_LIJSTEN)}) if f.cementen else []
-    return {"velden": velden_json(velden), "algemeen": algemene_opties(algemeen, f.algemeen), "algemene_labels": algemene_labels(algemeen, f.algemeen), "cementen": cementen_json(cementen)}
+    uit = {"velden": velden_json(velden), "algemeen": algemene_opties(algemeen, f.algemeen), "algemene_labels": algemene_labels(algemeen, f.algemeen), "cementen": cementen_json(cementen)}
+    if naam == "_3KnieTKP":
+        uit["maten"] = maten_json(await tarificatie._alle(MATEN_SQL, {"procedures": list(MATEN_PROCEDURES), "velden": list(MATEN_VELDEN)}))
+    return uit
 
 
 async def prefills_formulier(naam: str, ingreep: dict, groep_emails: list[str]) -> dict[str, dict]:

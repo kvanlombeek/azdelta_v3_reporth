@@ -127,7 +127,34 @@ def test_opties_worden_gecachet(monkeypatch):
     monkeypatch.setattr(tarificatie, "_alle", alle)
     eerste = asyncio.run(detailformulier.opties("_3KnieTKP"))
     assert asyncio.run(detailformulier.opties("_3KnieTKP")) is eerste
-    assert len(oproepen) == 3  # één keer ophalen
+    assert len(oproepen) == 4  # één keer ophalen (inclusief de maten per prothese)
+
+
+def test_maten_json_groepeert_per_veld_en_prothese():
+    rijen = [
+        {"options_key": "CD_FEMO_SIZE", "parent_value": "persona_zimmer", "label": "1", "value": "1"},
+        {"options_key": "CD_FEMO_SIZE", "parent_value": "persona_zimmer", "label": "Andere", "value": "74964007"},
+        {"options_key": "CD_FEMO_SIZE", "parent_value": "attune_depuy", "label": "1N", "value": "1N"},
+        {"options_key": "CD_TIB_SIZE", "parent_value": "attune_depuy", "label": "2", "value": "2"},
+    ]
+    assert detailformulier.maten_json(rijen) == {
+        "CD_FEMO_SIZE": {"persona_zimmer": [{"label": "1", "waarde": "1"}, {"label": "Andere", "waarde": "74964007"}], "attune_depuy": [{"label": "1N", "waarde": "1N"}]},
+        "CD_TIB_SIZE": {"attune_depuy": [{"label": "2", "waarde": "2"}]},
+    }
+
+
+def test_maten_per_prothese_enkel_bij_knie_tkp(monkeypatch):
+    import asyncio
+
+    async def alle(sql, params):
+        if "generic_options" in sql:
+            assert params["procedures"] == ["609588000", "90827004", "27748003"]
+            return [{"options_key": "CD_FEMO_SIZE", "parent_value": "attune_depuy", "label": "1", "value": "1"}]
+        return []
+
+    monkeypatch.setattr(tarificatie, "_alle", alle)
+    assert asyncio.run(detailformulier.opties("_3KnieTKP"))["maten"]["CD_FEMO_SIZE"]["attune_depuy"] == [{"label": "1", "waarde": "1"}]
+    assert "maten" not in asyncio.run(detailformulier.opties("_3HeupTHP"))
 
 
 def test_register_is_consistent():

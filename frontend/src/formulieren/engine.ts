@@ -81,10 +81,10 @@ export function naarDetails(c: FormulierConfig, w: Waarden, status = velden(c, w
 
 // Waarden die geen keuze (meer) zijn van hun veld verwijderen, bv. een code die uit de keuzelijst verdween. De arts ziet ze niet, maar ze zouden
 // bewaard worden en naar de AI-brief gaan. Velden zonder keuzelijst (vrije tekst, datums) blijven ongemoeid.
-export function metGeldigeKeuzes(w: Waarden, opties: (code: string) => Keuze[]): Waarden {
+export function metGeldigeKeuzes(w: Waarden, opties: (code: string, w: Waarden) => Keuze[]): Waarden {
   const uit: Waarden = {};
   for (const [code, v] of Object.entries(w)) {
-    const toegelaten = new Set(opties(code).map((o) => o.waarde));
+    const toegelaten = new Set(opties(code, w).map((o) => o.waarde));
     const waarde = toegelaten.size === 0 ? v : Array.isArray(v) ? v.filter((x) => toegelaten.has(x)) : toegelaten.has(v) ? v : "";
     if (!isLeeg(waarde)) uit[code] = waarde;
   }
@@ -98,7 +98,7 @@ export type Voorstellen = Record<string, { waarde: Waarde; bron: "arts" | "groep
 // `opties`: de keuzes van een veld. Een voorstel bevat enkel waarden die een keuze zijn (een verouderde code uit de historiek wordt niet
 // ingevuld: de arts zou ze niet zien, maar ze zou wel bewaard worden en naar de AI-brief gaan). Velden zonder keuzelijst zijn vrije tekst.
 export function metVoorstellen(
-  c: FormulierConfig, voorstellen: Voorstellen, start: Waarden = {}, opties?: (code: string) => Keuze[],
+  c: FormulierConfig, voorstellen: Voorstellen, start: Waarden = {}, opties?: (code: string, w: Waarden) => Keuze[],
 ): { waarden: Waarden; voorgesteld: Record<string, "arts" | "groep"> } {
   let w: Waarden = Object.entries(start).reduce((acc, [code, waarde]) => wijzig(c, acc, code, waarde), {} as Waarden);
   const gekozen: Record<string, "arts" | "groep"> = {};
@@ -106,7 +106,7 @@ export function metVoorstellen(
   for (const code of codesPerSectie(c).flat()) {
     const v = voorstellen[opslagSleutel(c, code)];
     if (!v || c.geenVoorstel?.(code) || soortVan(c, code) === "datum" || velden(c, w)[code]?.disabled) continue; // een datum uit het verleden is nooit een voorstel
-    const toegelaten = new Set((opties?.(code) ?? []).map((o) => o.waarde));
+    const toegelaten = new Set((opties?.(code, w) ?? []).map((o) => o.waarde));
     const waarde = toegelaten.size === 0 ? v.waarde : Array.isArray(v.waarde) ? v.waarde.filter((x) => toegelaten.has(x)) : toegelaten.has(v.waarde) ? v.waarde : [];
     if (isLeeg(waarde)) continue;
     w = wijzig(c, w, code, waarde);

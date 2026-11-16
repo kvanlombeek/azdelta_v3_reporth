@@ -29,6 +29,7 @@ export type Antwoord = {
   algemeen: Record<string, Keuze[]>;
   algemene_labels: Record<string, string>; // labels van de algemene velden (postoperatief, anesthesie, …)
   cementen: Record<string, Keuze[]>;
+  maten?: Record<string, Record<string, Keuze[]>>; // knie-TKP: {veld: {prothese: maten}}
 };
 
 export type FormulierConfig = {
@@ -54,6 +55,9 @@ export type FormulierConfig = {
   optiesVan?: Record<string, string>;
   // Beginwaarden voor een nieuw formulier (bv. afgeleid van de getarificeerde procedure); voorstellen uit eerdere ingrepen gaan voor.
   beginwaarden?: (data: Antwoord) => Waarden;
+  // Verklarende afbeelding (bv. een classificatieschema) boven een veld; enkel zichtbaar als het veld actief is en `toon` (indien opgegeven) waar is.
+  // De bestanden staan in `frontend/public` (geen externe links); ontbreekt het bestand dan blijft de plaats leeg.
+  afbeeldingen?: { voor: string; src: string; alt: string; toon?: (w: Waarden) => boolean }[];
   // Opties die niet uit `velden` komen (bv. cementen); `undefined` = standaard (algemeen, dan velden).
-  opties?: (code: string, data: Antwoord) => Keuze[] | undefined;
+  opties?: (code: string, data: Antwoord, w: Waarden) => Keuze[] | undefined;
 };

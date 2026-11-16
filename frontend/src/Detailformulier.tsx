@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import { ApiFout, bewaarDetailformulier, haalDetailformulier } from "./api";
 import { Kader } from "./Kader";
 import { codesPerSectie, metGeldigeKeuzes, metVoorstellen, sectieZichtbaar, soortVan, naarDetails, sectiesOk, uitDetails, velden as bereken, wijzig } from "./formulieren/engine";
@@ -90,7 +90,7 @@ function DetailFormulierInhoud({ config, data }: { config: FormulierConfig; data
   const { secties } = config;
   const sectieCodes = useMemo(() => codesPerSectie(config), [config]);
   const bron = (c: string) => config.optiesVan?.[c] ?? c;
-  const opties = (c: string): Keuze[] => config.opties?.(c, data) ?? data.algemeen[bron(c)] ?? data.velden[bron(c)]?.opties ?? [];
+  const opties = (c: string, w: Waarden = {}): Keuze[] => config.opties?.(c, data, w) ?? data.algemeen[bron(c)] ?? data.velden[bron(c)]?.opties ?? [];
   // Een nog leeg formulier start met de voorstellen uit eerdere ingrepen (en de ontslagdatum op vandaag); al bewaarde details blijven
   // ongemoeid, op waarden na die geen keuze meer zijn van hun veld.
   const [start] = useState(() => {
@@ -126,7 +126,7 @@ function DetailFormulierInhoud({ config, data }: { config: FormulierConfig; data
       .filter((c) => !status[c]?.disabled && !isLeeg(waarden[c]))
       .map((c) => {
         const w = waarden[c];
-        const tekst = (Array.isArray(w) ? w : [w]).map((v) => opties(c).find((o) => o.waarde === v)?.label ?? v).join(", ");
+        const tekst = (Array.isArray(w) ? w : [w]).map((v) => opties(c, waarden).find((o) => o.waarde === v)?.label ?? v).join(", ");
         return `${label(c)}: ${tekst}`;
       })
       .join(" · ");
@@ -196,8 +196,13 @@ function DetailFormulierInhoud({ config, data }: { config: FormulierConfig; data
                           {getoond(codes).map((c) => c.startsWith(KOP) ? (
                             <h3 key={c} className="border-t border-line pt-3 text-xs font-semibold uppercase tracking-wide text-muted first:border-0 first:pt-0">{c.slice(2)}</h3>
                           ) : (
-                            <DetailVeld key={c} code={c} rijen={config.rijen?.[c]} soort={soortVan(config, c)} label={label(c)} waarde={waarden[c]}
-                              status={status[c]} opties={opties(c)} voorgesteld={voorgesteld[c]} aangeraakt={aangeraakt.has(c)} onChange={(w) => zet(c, w)} />
+                            <Fragment key={c}>
+                              {config.afbeeldingen?.filter((a) => a.voor === c && !status[c]?.disabled && (a.toon?.(waarden) ?? true)).map((a) => (
+                                <img key={a.src} src={a.src} alt={a.alt} loading="lazy" className="max-h-64 rounded-lg" onError={(e) => { e.currentTarget.style.display = "none"; }} />
+                              ))}
+                              <DetailVeld code={c} rijen={config.rijen?.[c]} soort={soortVan(config, c)} label={label(c)} waarde={waarden[c]}
+                                status={status[c]} opties={opties(c, waarden)} voorgesteld={voorgesteld[c]} aangeraakt={aangeraakt.has(c)} onChange={(w) => zet(c, w)} />
+                            </Fragment>
                           ))}
                         </div>
                       ))}

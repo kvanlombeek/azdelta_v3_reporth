@@ -34,7 +34,7 @@ const SECTIES: Sectie[] = [
       ["# Bicepsregio", "CD_BIC_PULLEY", "CD_BIC_PULLEY_CLASS", "CD_BIC_ANKER", "CD_BIC_QUAL", "CD_BIC_TREAT"]] },
     { kolommen: [["CD_EXTRA_INFO_GLENOHUMERAAL"]] }] },
   { titel: "3.3A Rotator cuff inspectie", rijen: [
-    { kolommen: [["# Anatomische inspectie", "CD_SUPRA_LESION", "CD_INFRA_LESION"], ["# Evaluatie van scheur en peeskwaliteit", "CD_CUFF_QUAL", "CD_CUFF_RETRAC", "CD_CUFF_MS", "CD_RC_TEAR_TYPE"]] },
+    { kolommen: [["# Anatomische inspectie", "CD_SUPRA_LESION", "CD_INFRA_LESION"], ["# Evaluatie van scheur en peeskwaliteit", "CD_CUFF_QUAL", "CD_CUFF_RETRAC", "CD_CUFF_MS", "CD_RC_TEAR_TYPE", "CD_CUFF_GOUTALLIER"]] },
     { kolommen: [["CD_EXTRA_INFO_ROTATOR_CUFF"]] }] },
   { titel: "3.3B Rotator cuff behandeling", rijen: [
     { kolommen: [["CD_CUFF_TREAT", "CD_RC_AUGMENTATION", "CD_CUFF_TREAT_RESULT", "CD_CUFF_FIX_SUT"],
@@ -80,6 +80,7 @@ const REGELS: Record<string, Regel> = {
   CD_CUFF_RETRAC: { uit: geenLesie },
   CD_CUFF_MS: { uit: geenLesie },
   CD_RC_TEAR_TYPE: { uit: geenLesie },
+  CD_CUFF_GOUTALLIER: { uit: geenLesie }, // niet verplicht: niet elke arts neemt vooraf een MRI
 
   // 3.3B Rotator cuff behandeling: zonder afwijking vervalt alles, zonder herstel vervallen de details van het herstel
   CD_CUFF_TREAT: { ...alsActief((w) => !geenLesie(w)), bij: (w, nieuw) => { if (nieuw === "single_row_repair") delete w.CD_CUFF_FIX_LAT_ANKER; } },
@@ -110,4 +111,9 @@ export const SCHOUDER_ARTRO: FormulierConfig = {
   soorten: SOORTEN,
   regels: { ...PEROP_REGELS, ...POSTOP_REGELS, ...REGELS },
   verplichteSecties: 5,
+  afbeeldingen: [
+    { voor: "CD_SUBSCAP_LAFOSSE", src: "/classificaties/lafosse.png", alt: "Lafosse-classificatie van de subscapularis" },
+    { voor: "CD_BIC_PULLEY_CLASS", src: "/classificaties/habermeyer.png", alt: "Habermeyer-classificatie van de biceps pulley" },
+    { voor: "CD_CUFF_GOUTALLIER", src: "/classificaties/goutallier.png", alt: "Goutallier-classificatie van de vetinfiltratie" },
+  ],
 };
