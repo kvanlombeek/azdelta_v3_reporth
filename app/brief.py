@@ -48,10 +48,10 @@ BEWAAR_SQL = """
 INSERT INTO procedures_production.aibrieven_ingrepen
     (patient_id, ingreep_id, procedure_key, domein, date_entry, aibrief, aibrief_origineel, arts_email, type_ai_brief)
 VALUES (%(patient_id)s, %(ingreep_id)s, %(procedure_key)s, %(domein)s, CURRENT_TIMESTAMP, %(brief)s,
-        COALESCE(%(origineel)s, %(brief)s), %(arts_email)s, 'selfLearning')
+        COALESCE(%(origineel)s::text, %(brief)s::text), %(arts_email)s, 'selfLearning')
 ON CONFLICT (patient_id, ingreep_id, procedure_key)
 DO UPDATE SET date_entry = CURRENT_TIMESTAMP, domein = EXCLUDED.domein, aibrief = EXCLUDED.aibrief,
-              aibrief_origineel = COALESCE(%(origineel)s, aibrieven_ingrepen.aibrief_origineel)
+              aibrief_origineel = COALESCE(%(origineel)s::text, aibrieven_ingrepen.aibrief_origineel)
 """
 
 MAX_BRIEF = 30000  # tekens
