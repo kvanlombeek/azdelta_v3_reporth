@@ -25,16 +25,14 @@ WHERE actief
 ORDER BY naam
 """
 
-# Een geplande ingreep telt als gerapporteerd (getarificeerd) als er voor die patiënt
-# een ingreep bestaat tot 1 dag voor of na de geplande datum.
-# De datumfilter vergelijkt de ISO-tekst, zodat de index idx_patient_date_procedure bruikbaar is.
-GERAPPORTEERD_SQL = """EXISTS (
-        SELECT 1
-        FROM procedures_production.ingrepen i
-        WHERE i.patient_id = p.patient_id
-          AND i.date_procedure BETWEEN (p.geplande_procedure->>'date_procedure')::date - 1
-                                   AND (p.geplande_procedure->>'date_procedure')::date + 1
-    )"""
+# Een geplande ingreep telt als gerapporteerd (getarificeerd) als er voor die patiënt een ingreep bestaat tot 1 dag voor of na de geplande datum.
+# Dat bepaalt Python (`markeer_gerapporteerd`) uit één query op `ingrepen` voor alle patiënten van het overzicht. Een EXISTS per planningsrij
+# deed per rij een volledige scan van `ingrepen` (geen index op patient_id): ±2 s voor de ontbrekende rapportages van één arts.
+INGREPEN_VAN_PATIENTEN_SQL = """
+SELECT patient_id, date_procedure
+FROM procedures_production.ingrepen
+WHERE patient_id = ANY(%(patient_ids)s)
+"""
 
 PLANNING_KOLOMMEN = f"""
     p.patient_id,
@@ -44,9 +42,9 @@ PLANNING_KOLOMMEN = f"""
     (p.geplande_procedure->>'date_procedure')::date AS datum,
     p.geplande_procedure->>'geplande_start_tijd' AS starttijd,
     p.geplande_procedure->>'operatie_zaal' AS zaal,
-    p.geplande_procedure->>'beschrijving' AS beschrijving,
-    {GERAPPORTEERD_SQL} AS gerapporteerd"""
+    p.geplande_procedure->>'beschrijving' AS beschrijving"""
 
+# De datumfilter vergelijkt de ISO-tekst, zodat de index idx_patient_date_procedure bruikbaar is.
 WEEK_SQL = f"""
 SELECT {PLANNING_KOLOMMEN}
 FROM procedures_production.patient p
@@ -56,19 +54,15 @@ WHERE p.ortho_group = %(ortho_group)s
   AND p.geplande_procedure->>'date_procedure' < %(tot)s
 """
 
-# Ontbrekende rapportages: geplande ingrepen vanaf de startdatum tot gisteren zonder ingreep.
-# Zelfde datumfilter op ISO-tekst; de NOT EXISTS gebeurt in de subquery zodat enkel open rijen terugkomen.
+# Ontbrekende rapportages: geplande ingrepen vanaf de startdatum tot gisteren; wie al een ingreep heeft valt achteraf weg (Python).
 ONTBREKEND_SQL = f"""
-SELECT * FROM (
-    SELECT {PLANNING_KOLOMMEN}
-    FROM procedures_production.patient p
-    WHERE p.ortho_group = %(ortho_group)s
-      AND lower(p.geplande_procedure->>'arts_email') = %(arts_email)s
-      AND p.geplande_procedure->>'date_procedure' >= %(van)s
-      AND p.geplande_procedure->>'date_procedure' < %(tot)s
-) t
-WHERE NOT t.gerapporteerd
-ORDER BY t.datum DESC, t.starttijd
+SELECT {PLANNING_KOLOMMEN}
+FROM procedures_production.patient p
+WHERE p.ortho_group = %(ortho_group)s
+  AND lower(p.geplande_procedure->>'arts_email') = %(arts_email)s
+  AND p.geplande_procedure->>'date_procedure' >= %(van)s
+  AND p.geplande_procedure->>'date_procedure' < %(tot)s
+ORDER BY (p.geplande_procedure->>'date_procedure')::date DESC, p.geplande_procedure->>'geplande_start_tijd'
 """
 
 # Retool keek ook vanaf 1 januari 2026.
@@ -83,6 +77,30 @@ async def artsen(ortho_group: str) -> list[dict]:
         return await cur.fetchall()
 
 
+def markeer_gerapporteerd(rows: list[dict], ingrepen: list[tuple[str, date]]) -> list[dict]:
+    """Zet `gerapporteerd` op elke planningsrij: er bestaat een ingreep van die patiënt tot 1 dag voor of na de geplande datum.
+
+    `ingrepen`: (patient_id, datum) van alle ingrepen van de patiënten in `rows`.
+    """
+    per_patient: dict[str, list[date]] = {}
+    for patient_id, datum in ingrepen:
+        per_patient.setdefault(patient_id, []).append(datum)
+    return [
+        {**r, "gerapporteerd": any(abs((d - r["datum"]).days) <= 1 for d in per_patient.get(r["patient_id"], []))}
+        for r in rows
+    ]
+
+
+async def _met_gerapporteerd(cur, rows: list[dict]) -> list[dict]:
+    """Eén query op `ingrepen` voor alle patiënten van deze rijen, daarna bepaalt Python wat gerapporteerd is."""
+    patient_ids = sorted({r["patient_id"] for r in rows})
+    if not patient_ids:
+        return []
+    await cur.execute(INGREPEN_VAN_PATIENTEN_SQL, {"patient_ids": patient_ids})
+    ingrepen = [(r["patient_id"], r["date_procedure"]) for r in await cur.fetchall()]
+    return markeer_gerapporteerd(rows, ingrepen)
+
+
 async def geplande_ingrepen(ortho_group: str, arts_email: str, maandag: date) -> list[dict]:
     params = {
         "ortho_group": ortho_group,
@@ -93,7 +111,7 @@ async def geplande_ingrepen(ortho_group: str, arts_email: str, maandag: date) ->
     async with db.pool.connection(timeout=5) as conn:
         cur = conn.cursor(row_factory=dict_row)
         await cur.execute(WEEK_SQL, params)
-        return await cur.fetchall()
+        return await _met_gerapporteerd(cur, await cur.fetchall())
 
 
 async def ontbrekende(ortho_group: str, arts_email: str, vandaag: date) -> list[dict]:
@@ -106,7 +124,7 @@ async def ontbrekende(ortho_group: str, arts_email: str, vandaag: date) -> list[
     async with db.pool.connection(timeout=5) as conn:
         cur = conn.cursor(row_factory=dict_row)
         await cur.execute(ONTBREKEND_SQL, params)
-        return await cur.fetchall()
+        return [r for r in await _met_gerapporteerd(cur, await cur.fetchall()) if not r["gerapporteerd"]]
 
 
 def vandaag() -> date:

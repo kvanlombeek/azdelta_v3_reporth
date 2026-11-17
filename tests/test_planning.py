@@ -166,3 +166,92 @@ def test_api_planning_onthouden_arts_enkel_voor_wie_zelf_geen_arts_is(monkeypatc
     monkeypatch.setattr(planning, "artsen", lambda *_: _async([{"naam": "dr. Andere Arts", "email": "andere@azdelta.be"}]))
     d = login(monkeypatch).get("/api/planning?onthouden=andere@azdelta.be").json()
     assert d["arts_email"] == "andere@azdelta.be" and calls == [("AZDelta", "andere@azdelta.be", MAANDAG)]
+
+
+# --- gerapporteerd (Python, uit één query op ingrepen) ---
+
+def test_markeer_gerapporteerd_tot_een_dag_voor_of_na_de_geplande_datum():
+    from datetime import date
+
+    from app import planning
+
+    rij = lambda p: {"patient_id": p, "datum": date(2026, 10, 23)}
+    ingrepen = [
+        ("P1", date(2026, 10, 22)),  # 1 dag ervoor: gerapporteerd
+        ("P2", date(2026, 10, 24)),  # 1 dag erna: gerapporteerd
+        ("P3", date(2026, 10, 21)),  # 2 dagen ervoor: niet
+        ("P4", date(2026, 10, 25)),  # 2 dagen erna: niet
+        ("P6", date(2026, 10, 23)),  # zelfde dag: gerapporteerd
+        ("ANDER", date(2026, 10, 23)),  # een andere patiënt telt niet
+    ]
+    uit = planning.markeer_gerapporteerd([rij(p) for p in ("P1", "P2", "P3", "P4", "P5", "P6")], ingrepen)
+    assert {r["patient_id"]: r["gerapporteerd"] for r in uit} == {"P1": True, "P2": True, "P3": False, "P4": False, "P5": False, "P6": True}
+
+
+def test_planningqueries_hebben_geen_exists_per_rij_en_de_lookup_is_een_query():
+    from app import planning
+
+    for sql in (planning.WEEK_SQL, planning.ONTBREKEND_SQL):
+        assert "EXISTS" not in sql and "ingrepen i" not in sql
+    assert "patient_id = ANY(%(patient_ids)s)" in planning.INGREPEN_VAN_PATIENTEN_SQL
+
+
+class _Cursor:
+    def __init__(self, planning_rijen, ingrepen, log):
+        self.planning_rijen, self.ingrepen, self.log, self.laatste = planning_rijen, ingrepen, log, None
+
+    async def execute(self, sql, params=None):
+        self.laatste = sql
+        self.log.append((sql, params))
+
+    async def fetchall(self):
+        return self.ingrepen if "FROM procedures_production.ingrepen" in self.laatste else self.planning_rijen
+
+
+def _fake_pool(monkeypatch, planning_rijen, ingrepen):
+    from contextlib import asynccontextmanager
+
+    from app import db
+
+    log = []
+
+    class Conn:
+        def cursor(self, **kw):
+            return _Cursor(planning_rijen, ingrepen, log)
+
+    class Pool:
+        @asynccontextmanager
+        async def connection(self, timeout=None):
+            yield Conn()
+
+    monkeypatch.setattr(db, "pool", Pool())
+    return log
+
+
+def test_geplande_ingrepen_en_ontbrekende_gebruiken_een_lookup_query(monkeypatch):
+    import asyncio
+    from datetime import date
+
+    from app import planning
+
+    rijen = [
+        {"patient_id": "P1", "datum": date(2026, 10, 20), "starttijd": "8:00", "zaal": "Z1", "beschrijving": "a", "geslacht": "man", "geboortedatum": None, "planning_hash": "h1"},
+        {"patient_id": "P2", "datum": date(2026, 10, 20), "starttijd": "9:00", "zaal": "Z1", "beschrijving": "b", "geslacht": "man", "geboortedatum": None, "planning_hash": "h2"},
+    ]
+    log = _fake_pool(monkeypatch, rijen, [{"patient_id": "P1", "date_procedure": date(2026, 10, 21)}])
+    week = asyncio.run(planning.geplande_ingrepen("AZDelta", "A@b.be", date(2026, 10, 19)))
+    assert {r["patient_id"]: r["gerapporteerd"] for r in week} == {"P1": True, "P2": False}
+    assert [s.split()[1] for s, _ in log] == ["p.patient_id,", "patient_id,"] and log[1][1] == {"patient_ids": ["P1", "P2"]}  # één lookup, geen EXISTS per rij
+    ontbrekend = asyncio.run(planning.ontbrekende("AZDelta", "a@b.be", date(2026, 10, 24)))
+    assert [r["patient_id"] for r in ontbrekend] == ["P2"]  # enkel wie nog geen ingreep heeft
+
+
+def test_planning_zonder_rijen_doet_geen_lookup(monkeypatch):
+    import asyncio
+    from datetime import date
+
+    from app import planning
+
+    log = _fake_pool(monkeypatch, [], [])
+    assert asyncio.run(planning.geplande_ingrepen("AZDelta", "a@b.be", date(2026, 10, 19))) == []
+    assert len(log) == 1
