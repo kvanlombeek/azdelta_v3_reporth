@@ -13,7 +13,7 @@ import { IcoonVolgende, KNOP_ACCENT } from "./Icoon";
 const GEHOSPITALISEERD = "Gehospitaliseerd";
 const nGetal = (n: string | null | undefined) => Number(/\d+/.exec(n ?? "")?.[0] ?? 0); // "N 588" -> 588
 
-type Hulp = "geen" | "assistent" | "collega";
+type Hulp = "" | "geen" | "assistent" | "collega"; // "" = nog niet gekozen (nieuwe ingreep: de arts kiest bewust)
 
 type Waarden = {
   datum: string;
@@ -35,7 +35,8 @@ export function valideer(w: Waarden): Fouten {
   if (!/^\d{8,9}$/.test(w.opname_id)) f.opname_id = "Het opnamenummer bestaat uit 8 of 9 cijfers.";
   if (!w.ambulant_gehospitaliseerd) f.ambulant_gehospitaliseerd = "Kies ambulant of gehospitaliseerd.";
   if (!w.arts_email) f.arts_email = "Kies de uitvoerende arts.";
-  if (w.hulp !== "geen" && !w.hulp_id) f.hulp_id = w.hulp === "assistent" ? "Kies een assistent." : "Kies een collega arts.";
+  if (!w.hulp) f.hulp = "Kies Geen, een assistent of een collega arts.";
+  else if (w.hulp !== "geen" && !w.hulp_id) f.hulp_id = w.hulp === "assistent" ? "Kies een assistent." : "Kies een collega arts.";
   if (!w.regio) f.regio = "Kies een lichaamsregio.";
   if (!w.lateraliteit) f.lateraliteit = "Kies de lateraliteit.";
   return f;
@@ -61,7 +62,7 @@ export function TarificatieFormulier({ antwoord }: { antwoord: TarificatieAntwoo
     opname_id: v.opname_id ?? "",
     ambulant_gehospitaliseerd: v.ambulant_gehospitaliseerd ?? "",
     arts_email: v.arts_email ?? "",
-    hulp: assistent ? "assistent" : "geen",
+    hulp: assistent ? "assistent" : opgeslagen ? "geen" : "", // een nieuwe ingreep start zonder keuze: de arts kiest bewust Geen, een assistent of een collega
     hulp_id: assistent,
     regio: v.regio ?? "",
     lateraliteit: v.lateraliteit ?? "",
@@ -148,7 +149,7 @@ export function TarificatieFormulier({ antwoord }: { antwoord: TarificatieAntwoo
     }
     const verzoek = {
       datum: w.datum, campus_code: w.campus_code, opname_id: w.opname_id, ambulant_gehospitaliseerd: w.ambulant_gehospitaliseerd,
-      arts_email: w.arts_email, hulp: w.hulp, hulp_id: w.hulp === "geen" ? null : w.hulp_id, regio: w.regio, lateraliteit: w.lateraliteit,
+      arts_email: w.arts_email, hulp: w.hulp || "geen", hulp_id: w.hulp === "assistent" || w.hulp === "collega" ? w.hulp_id : null, regio: w.regio, lateraliteit: w.lateraliteit,
       procedures: gekozen.map((g) => ({ procedure_key: g.procedure.procedure_key, selecties: selecties(g, w.lateraliteit) })),
       rijen: rijen.map((r) => ({ code: r.code, zijde: r.zijde, straal: r.straal })),
       ...(comorb.codes.length > 0 && { comorbiditeit: comorb }),
@@ -239,12 +240,12 @@ export function TarificatieFormulier({ antwoord }: { antwoord: TarificatieAntwoo
             </Veld>
             <div className="space-y-2">
               <Keuzerondjes
-                inline vast legende="Assistent of collega arts" naam="hulp" waarde={w.hulp}
-                fout={hulpFout && hulpOntbreekt ? `Verplicht bij een procedure met een N-waarde hoger dan ${drempel}: kies een assistent of collega arts.` : undefined}
+                inline vast verplicht legende="Assistent of collega arts" naam="hulp" waarde={w.hulp}
+                fout={fouten.hulp ?? (hulpFout && hulpOntbreekt ? `Verplicht bij een procedure met een N-waarde hoger dan ${drempel}: kies een assistent of collega arts.` : undefined)}
                 opties={[{ waarde: "geen", label: "Geen" }, { waarde: "assistent", label: "Assistent" }, { waarde: "collega", label: "Collega arts" }]}
                 onChange={(x) => { setW((o) => ({ ...o, hulp: x as Hulp, hulp_id: "" })); }}
               />
-              {w.hulp !== "geen" && (
+              {(w.hulp === "assistent" || w.hulp === "collega") && (
                 <Veld label={w.hulp === "assistent" ? "Assistent" : "Collega arts"} verplicht htmlFor="hulp_id" fout={fouten.hulp_id}>
                   <select id="hulp_id" value={w.hulp_id} onChange={(e) => zet("hulp_id", e.target.value)} className={SELECT} aria-invalid={!!fouten.hulp_id}>
                     <option value="">Kies…</option>
