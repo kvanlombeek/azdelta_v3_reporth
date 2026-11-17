@@ -236,3 +236,46 @@ def test_catalogusregel_markeert_sciensano_procedures():
     assert procedures.catalogusregel({**rij, "detail_formulier": "_3KnieTKP"})["comorbiditeit_verplicht"] is True
     assert procedures.catalogusregel({**rij, "detail_formulier": "_3KnieArtro"})["comorbiditeit_verplicht"] is False
     assert procedures.catalogusregel({**rij, "detail_formulier": None})["comorbiditeit_verplicht"] is False
+
+
+def n_waarde(monkeypatch, n):
+    nomenclatuur = {c: {**i, "n_waarde": n} for c, i in NOMENCLATUUR.items()}
+
+    async def laad(keys, streng=True):
+        return [PROCEDURE], nomenclatuur
+
+    monkeypatch.setattr(tarificatie_codes, "laad", laad)
+
+
+def test_nieuwe_ingreep_met_n_waarde_boven_200_zonder_assistent_422(monkeypatch):
+    gezien = fake_api(monkeypatch)
+    n_waarde(monkeypatch, "N 201")
+    client = login(monkeypatch)
+    r = client.post("/api/tarificatie/opslaan", json=NIEUW)
+    assert NIEUW["hulp"] == "geen"
+    assert r.status_code == 422 and "assistent" in r.json()["detail"] and "bewaar" not in gezien
+    # Een assistent of een collega arts volstaat.
+    assert client.post("/api/tarificatie/opslaan", json={**NIEUW, "hulp": "assistent", "hulp_id": "42"}).status_code == 200
+    assert client.post("/api/tarificatie/opslaan", json={**NIEUW, "hulp": "collega", "hulp_id": "andere@azdelta.be"}).status_code == 200
+
+
+def test_n_waarde_200_of_lager_vraagt_geen_assistent(monkeypatch):
+    fake_api(monkeypatch)
+    n_waarde(monkeypatch, "N 200")
+    assert login(monkeypatch).post("/api/tarificatie/opslaan", json=NIEUW).status_code == 200
+
+
+def test_bestaande_ingreep_met_hoge_n_waarde_wordt_niet_geblokkeerd(monkeypatch):
+    fake_api(monkeypatch)
+    n_waarde(monkeypatch, "N 300")
+    fake_bestaande(monkeypatch)
+    assert login(monkeypatch).put("/api/tarificatie/ingreep/7", json=VERZOEK).status_code == 200
+
+
+def test_assistentregel_geldt_niet_in_de_demo(monkeypatch):
+    from app import api
+
+    fake_api(monkeypatch)
+    n_waarde(monkeypatch, "N 300")
+    monkeypatch.setattr(api, "ASSISTENT_BOVEN_N", None)
+    assert login(monkeypatch).post("/api/tarificatie/opslaan", json=NIEUW).status_code == 200

@@ -32,6 +32,9 @@ FROM procedures_production.artsen
 WHERE actief AND rizivnr <> '' AND ortho_group = %(ortho_group)s AND lower(email) = %(email)s
 """
 
+# Boven deze N-waarde (van de hoofdcode van de procedures; de hoogste telt) is een assistent of collega arts verplicht (nieuwe ingrepen).
+ASSISTENT_VERPLICHT_BOVEN_N = 200
+
 # `imported` = true markeert wat via v3 is aangemaakt (om dev-registraties later makkelijk te verwijderen).
 # Enkel bij een nieuwe ingreep: een bestaande (Retool-)ingreep die in v3 bijgewerkt wordt, blijft zoals ze was.
 # Comorbiditeit en `patient_gegevens` zijn een kopie van de patiënt op het moment van opslaan (zie patienten.momentopname);
@@ -190,7 +193,8 @@ async def voorbereiden(ortho_group: str, v: dict, gebruiker_email: str, patient_
         "user_retool": gebruiker_email, "patient_id": patient_id,
     }
     sciensano = any(is_sciensano(formulier_voor(p["procedure_key"], p["detail_formulier"])) for p in gekozen)
-    return {"ingreep": ingreep, "procedures": procedure_rijen, "tarief": tarief, "sciensano": sciensano}
+    hoogste_n = max((tarificatie_codes.n_getal(r["n_waarde"]) for r in procedure_rijen), default=0)
+    return {"ingreep": ingreep, "procedures": procedure_rijen, "tarief": tarief, "sciensano": sciensano, "hoogste_n": hoogste_n, "hulp": v["hulp"]}
 
 
 def samenvoegen(bestaand: tuple, ingreep: dict) -> dict:

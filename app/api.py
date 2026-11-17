@@ -151,6 +151,7 @@ async def nieuwe_tarificatie(patient_id: str, planning_hash: str, request: Reque
             "ambulant_gehospitaliseerd": tarificatie.AMBULANT_GEHOSPITALISEERD,
             "lateraliteiten": [{"code": c, "naam": n} for c, n in tarificatie.LATERALITEIT.items()],
             "comorbiditeiten": comorbiditeiten,
+            "assistent_verplicht_boven_n": ASSISTENT_BOVEN_N,
         },
     }
 
@@ -243,6 +244,7 @@ async def _groep(request: Request) -> dict[str, str]:
 
 
 ALLE_ARTSEN = "alle"
+ASSISTENT_BOVEN_N = None if settings.demo_mode else opslag.ASSISTENT_VERPLICHT_BOVEN_N  # de demo heeft geen assistenten: daar geldt de regel niet
 
 
 @router.get("/ingrepen")
@@ -365,6 +367,7 @@ async def bestaande_tarificatie(ingreep_id: int, request: Request):
             "ambulant_gehospitaliseerd": tarificatie.AMBULANT_GEHOSPITALISEERD,
             "lateraliteiten": [{"code": c, "naam": n} for c, n in tarificatie.LATERALITEIT.items()],
             "comorbiditeiten": comorbiditeiten,
+            "assistent_verplicht_boven_n": ASSISTENT_BOVEN_N,
         },
         "opgeslagen": {
             "ingreep_id": ingreep_id,
@@ -564,7 +567,7 @@ async def nieuwe_tarificatie_opslaan(verzoek: NieuweTarificatie, request: Reques
     """Slaat een nieuwe ingreep op, vanuit de planning. Antwoord: {ingreep_id}.
 
     Zelfde controles als bij het openen: 404 (onbekende patiënt, andere groep, arts buiten de groep), 409 (planning gewijzigd).
-    422 ook bij een nieuwe gehospitaliseerde of Sciensano-ingreep zonder comorbiditeit (bij een bestaande ingreep of ambulant geldt dit niet).
+    422 ook bij een nieuwe gehospitaliseerde of Sciensano-ingreep zonder comorbiditeit en bij een procedure met N-waarde > 200 zonder assistent of collega arts (bij een bestaande ingreep of ambulant geldt dit niet).
     """
     if not HASH_RE.match(verzoek.planning_hash):
         raise HTTPException(404)
@@ -583,6 +586,8 @@ async def nieuwe_tarificatie_opslaan(verzoek: NieuweTarificatie, request: Reques
         comorbiditeit = await _comorbiditeit(verzoek)
         if comorbiditeit is None and rijen["ingreep"]["ambulant_gehospitaliseerd"] == "Gehospitaliseerd":
             raise HTTPException(422, "Vul eerst de comorbiditeiten van de patiënt in (verplicht bij een gehospitaliseerde patiënt).")
+        if ASSISTENT_BOVEN_N is not None and rijen["hoogste_n"] > ASSISTENT_BOVEN_N and rijen["hulp"] == "geen":
+            raise HTTPException(422, f"Duid een assistent of collega arts aan (verplicht bij een procedure met een N-waarde hoger dan {ASSISTENT_BOVEN_N}).")
         if comorbiditeit is None and rijen["sciensano"]:
             raise HTTPException(422, "Vul eerst de comorbiditeiten van de patiënt in (verplicht bij een ingreep die naar Sciensano gaat).")
         rijen["ingreep"].update(await patienten.momentopname(groep.huidig.get(), plan["patient_id"], comorbiditeit))

@@ -11,6 +11,7 @@ import { foutmelding, nieuweKeuze, selecties, type Gekozen, type Zijde } from ".
 import { IcoonVolgende, KNOP_ACCENT } from "./Icoon";
 
 const GEHOSPITALISEERD = "Gehospitaliseerd";
+const nGetal = (n: string | null | undefined) => Number(/\d+/.exec(n ?? "")?.[0] ?? 0); // "N 588" -> 588
 
 type Hulp = "geen" | "assistent" | "collega";
 
@@ -93,6 +94,25 @@ export function TarificatieFormulier({ antwoord }: { antwoord: TarificatieAntwoo
     if (sciensano && comorb.codes.length === 0) naarComorbiditeit();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sciensano]);
+
+  // Assistent: bij een procedure met een N-waarde boven de drempel (de hoogste telt, van de hoofdcode) is een assistent of collega arts verplicht.
+  const [hulpFout, setHulpFout] = useState(false);
+  const hoogsteN = Math.max(0, ...gekozen.map((g) => {
+    const code = w.ambulant_gehospitaliseerd === GEHOSPITALISEERD ? g.procedure.nc_main_h : g.procedure.nc_main_a;
+    return nGetal(code ? catalogus?.nomenclatuur[code]?.n_waarde : null);
+  }));
+  const drempel = opties.assistent_verplicht_boven_n;
+  const hulpOntbreekt = !opgeslagen && drempel != null && hoogsteN > drempel && w.hulp === "geen";
+  const naarHulp = () => {
+    setHulpFout(true);
+    setKaart1Open(true);
+    setTimeout(() => document.getElementById("algemene-gegevens")?.scrollIntoView({ behavior: "smooth", block: "start" }), 0);
+  };
+  // Kiest de arts een procedure met een hoge N-waarde zonder assistent, dan springt de pagina terug naar de algemene gegevens.
+  useEffect(() => {
+    if (hulpOntbreekt) naarHulp();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hulpOntbreekt]);
   const compleet = gekozen.every((g) => !foutmelding(g, w.lateraliteit)); // alle zijden en stralen gekozen
 
   const zet = <K extends keyof Waarden>(k: K, waarde: Waarden[K]) => setW((oud) => ({ ...oud, [k]: waarde }));
@@ -118,6 +138,10 @@ export function TarificatieFormulier({ antwoord }: { antwoord: TarificatieAntwoo
 
   // Slaat de ingreep op (nieuw of bijgewerkt) en geeft het ingreep_id terug; fouten gaan naar de tarificatiekaart.
   const bewaar = (rijen: Rij[]): Promise<number> => {
+    if (hulpOntbreekt) {
+      naarHulp();
+      return Promise.reject(new Error(`Duid een assistent of collega arts aan (verplicht bij een N-waarde hoger dan ${drempel}).`));
+    }
     if (comorbVerplicht && comorb.codes.length === 0) {
       naarComorbiditeit();
       return Promise.reject(new Error("Vul eerst de comorbiditeiten van de patiënt in."));
@@ -164,7 +188,7 @@ export function TarificatieFormulier({ antwoord }: { antwoord: TarificatieAntwoo
         onVolgende={() => { setComorbFout(false); setPatientKlaar(true); setPatientOpen(false); setKaart1Open(true); }}
       />
 
-      {patientKlaar && <form onSubmit={verstuur} noValidate className="rounded-xl border border-line bg-white">
+      {patientKlaar && <form id="algemene-gegevens" onSubmit={verstuur} noValidate className="rounded-xl border border-line bg-white">
         <div className="flex items-start gap-3 p-5 sm:px-6">
           {kaart2 && !kaart1Open && (
             <span aria-hidden className="mt-0.5 flex h-6 w-6 flex-none items-center justify-center rounded-full bg-accent text-accent-ink">✓</span>
@@ -216,6 +240,7 @@ export function TarificatieFormulier({ antwoord }: { antwoord: TarificatieAntwoo
             <div className="space-y-2">
               <Keuzerondjes
                 inline vast legende="Assistent of collega arts" naam="hulp" waarde={w.hulp}
+                fout={hulpFout && hulpOntbreekt ? `Verplicht bij een procedure met een N-waarde hoger dan ${drempel}: kies een assistent of collega arts.` : undefined}
                 opties={[{ waarde: "geen", label: "Geen" }, { waarde: "assistent", label: "Assistent" }, { waarde: "collega", label: "Collega arts" }]}
                 onChange={(x) => { setW((o) => ({ ...o, hulp: x as Hulp, hulp_id: "" })); }}
               />

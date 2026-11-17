@@ -20,6 +20,7 @@ export type Opties = {
   ambulant_gehospitaliseerd: string[];
   lateraliteiten: { code: string; naam: string }[];
   comorbiditeiten: { code: string; label: string }[];
+  assistent_verplicht_boven_n: number | null; // N-waarde waarboven een assistent of collega arts verplicht is (null = geen regel, bv. in de demo)
 };
 
 export type PatientGegevens = {

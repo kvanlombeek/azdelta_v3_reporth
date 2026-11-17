@@ -21,8 +21,8 @@ PROCEDURE = {
     "nc_beeldvorming": [], "verschillende_stralen": False, "detail_formulier": None,
 }
 NOMENCLATUUR = {
-    "100001": {"label": "TKP amb", "n_waarde": "N 300", "verblijf": "ambulant", "partner": "100002"},
-    "100002": {"label": "TKP hosp", "n_waarde": "N 300", "verblijf": "gehospitaliseerd", "partner": "100001"},
+    "100001": {"label": "TKP amb", "n_waarde": "N 150", "verblijf": "ambulant", "partner": "100002"},
+    "100002": {"label": "TKP hosp", "n_waarde": "N 150", "verblijf": "gehospitaliseerd", "partner": "100001"},
 }
 VERZOEK = {
     "datum": "2026-10-23", "campus_code": "1100", "opname_id": "204798102", "ambulant_gehospitaliseerd": "Gehospitaliseerd",
@@ -86,10 +86,10 @@ def test_voorbereiden_bouwt_rijen_uit_de_database(monkeypatch):
     assert (i["ziekenhuis"], i["campus_naam"], i["lateraliteit"], i["cd_ltrlty"]) == ("AZ Delta", "AZ Delta Brugsesteenweg", "Links", "7771000")
     assert (i["procedure_key"], i["patient_id"], i["user_retool"]) == ("K1", "P1", "gebruiker@azdelta.be")
     assert r["procedures"] == [{
-        "procedure_key": "K1", "procedure_name": "TKP", "nomenclatuur": "100002", "stralen": None, "n_waarde": "N 300", "lateraliteit": "7771000",
+        "procedure_key": "K1", "procedure_name": "TKP", "nomenclatuur": "100002", "stralen": None, "n_waarde": "N 150", "lateraliteit": "7771000",
     }]
     assert r["tarief"] == [{
-        "nomenclatuur": "100002", "n_waarde": "N 300", "lateraliteit": "Links", "straal": None,
+        "nomenclatuur": "100002", "n_waarde": "N 150", "lateraliteit": "Links", "straal": None,
         "ambulant_gehospitaliseerd": "Gehospitaliseerd", "label_short_nl": "TKP hosp",
     }]
 
