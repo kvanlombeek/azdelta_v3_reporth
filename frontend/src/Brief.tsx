@@ -55,6 +55,7 @@ function BriefScherm({ data }: { data: BriefAntwoord }) {
   const gestart = useRef(false);
   const [bevestig, setBevestig] = useState(false);
   const [fout, setFout] = useState<string | null>(null);
+  const [klembord, setKlembord] = useState<"gekopieerd" | "mislukt" | null>(null); // resultaat van de laatste kopieeractie
   const gewijzigd = tekst !== bewaard;
 
   // Een niet-bewaarde brief gaat niet verloren door per ongeluk te sluiten.
@@ -80,9 +81,14 @@ function BriefScherm({ data }: { data: BriefAntwoord }) {
     genereer();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  // De brief wordt in HIX geplakt: de tekst gaat naar het klembord. De kopie start meteen bij de klik (browsers eisen dat), parallel met het opslaan.
+  const kopieer = (): Promise<boolean> =>
+    navigator.clipboard.writeText(tekst).then(() => true, () => false).then((ok) => { setKlembord(ok ? "gekopieerd" : "mislukt"); return ok; });
   const bewaar = () => {
     setBezig("opslaan");
     setFout(null);
+    setKlembord(null);
+    kopieer();
     bewaarBrief(ingreep.ingreep_id, tekst, origineel)
       .then(() => { setBewaard(tekst); setOrigineel(null); })
       .catch((e: unknown) => setFout(e instanceof Error ? e.message : "Opslaan is mislukt."))
@@ -114,7 +120,7 @@ function BriefScherm({ data }: { data: BriefAntwoord }) {
         )}
         {bezig === "genereren" && <Draaier />}
         <textarea
-          aria-label="Brieftekst" value={tekst} onChange={(e) => setTekst(e.target.value)} disabled={bezig === "genereren"} hidden={bezig === "genereren" && tekst === ""} rows={tekst === "" ? 4 : 24}
+          aria-label="Brieftekst" value={tekst} onChange={(e) => { setTekst(e.target.value); setKlembord(null); }} disabled={bezig === "genereren"} hidden={bezig === "genereren" && tekst === ""} rows={tekst === "" ? 4 : 24}
           className={`mt-3 block w-full rounded-lg border border-line bg-white px-3 py-2 font-mono text-sm leading-relaxed ${FOCUS} disabled:opacity-50`}
         />
         <div className="mt-3 flex flex-wrap items-center gap-3">
@@ -132,7 +138,17 @@ function BriefScherm({ data }: { data: BriefAntwoord }) {
           <button type="button" disabled={!gewijzigd || tekst.trim() === "" || bezig !== null} onClick={bewaar} className={tekst.trim() && gewijzigd ? KNOP_ACCENT : KNOP}>
             <IcoonOpslaan />{bezig === "opslaan" ? "Opslaan…" : "Opslaan"}
           </button>
-          {!gewijzigd && bewaard !== "" && <span className="text-sm text-muted">Opgeslagen ✓</span>}
+          {tekst.trim() !== "" && (
+            <button type="button" disabled={bezig !== null} onClick={() => { kopieer(); }} className={KNOP}>Kopieer</button>
+          )}
+          {!gewijzigd && bewaard !== "" && (
+            <span role="status" className={`text-sm ${klembord === "mislukt" ? "text-red-700" : "text-muted"}`}>
+              Opgeslagen ✓
+              {klembord === "gekopieerd" && " · gekopieerd naar het klembord, plak ze nu in HIX"}
+              {klembord === "mislukt" && " · kopiëren is mislukt: selecteer de tekst en kopieer ze zelf"}
+            </span>
+          )}
+          {gewijzigd && klembord === "gekopieerd" && bezig === null && <span role="status" className="text-sm text-muted">Gekopieerd naar het klembord</span>}
           {gewijzigd && tekst !== "" && bezig === null && <span className="text-sm text-amber-800">Nog niet opgeslagen</span>}
           {fout && <span role="alert" className="text-sm text-red-700">{fout}</span>}
         </div>

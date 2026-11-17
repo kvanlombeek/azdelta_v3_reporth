@@ -601,5 +601,5 @@ def test_operatienummer_van_de_rug_gaat_niet_naar_de_brief():
 def test_bewaar_sql_typeert_de_parameters_in_coalesce():
     # Zonder cast kan PostgreSQL het type van een parameter in COALESCE(%(origineel)s, %(brief)s) niet bepalen
     # (AmbiguousParameter, 503 bij het bewaren van de brief); mocks vangen dat niet op.
-    assert "COALESCE(%(origineel)s::text, %(brief)s::text)" in brief.BEWAAR_SQL
-    assert "COALESCE(%(origineel)s::text, aibrieven_ingrepen.aibrief_origineel)" in brief.BEWAAR_SQL
+    assert "COALESCE(%(origineel)s::varchar, %(brief)s::varchar)" in brief.BEWAAR_SQL
+    assert "COALESCE(%(origineel)s::varchar, aibrieven_ingrepen.aibrief_origineel)" in brief.BEWAAR_SQL
