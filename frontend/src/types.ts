@@ -185,6 +185,7 @@ export type IngrepenAntwoord = {
   pagina: number;
   per_pagina: number;
   artsen: { email: string; naam: string }[];
+  eigen_arts: string | null; // de ingelogde arts: de standaardfilter
   regios: string[];
   ingrepen: HistorischeIngreep[];
 };

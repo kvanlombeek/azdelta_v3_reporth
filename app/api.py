@@ -241,6 +241,9 @@ async def _groep(request: Request) -> dict[str, str]:
     return namen
 
 
+ALLE_ARTSEN = "alle"
+
+
 @router.get("/ingrepen")
 async def historiek(
     request: Request, arts: str = "", regio: str = "", q: str = Query("", max_length=100),
@@ -248,7 +251,7 @@ async def historiek(
 ):
     """Reeds geregistreerde ingrepen, nieuwste eerst, met filters.
 
-    `arts` (leeg = alle artsen van de groep) filtert op één arts. `q` is één zoekveld: ingreep-id, patiënt-id, opnamenummer of procedure.
+    `arts`: leeg = de ingelogde arts (of alle artsen als die geen arts van de groep is), `alle` = alle artsen van de groep, anders één arts. `q` is één zoekveld: ingreep-id, patiënt-id, opnamenummer of procedure.
     """
     if regio and regio not in tarificatie.LICHAAMSREGIOS:
         raise HTTPException(422, "Onbekende lichaamsregio.")
@@ -258,9 +261,16 @@ async def historiek(
         raise HTTPException(422, "Ongeldige datum.")
     try:
         namen = await _groep(request)
-        if arts and arts.lower() not in namen:
-            raise HTTPException(422, "Onbekende arts.")
-        emails = [arts.lower()] if arts else list(namen)
+        ik = request.session["user"]["email"].lower()
+        standaard = ik if ik in namen else None  # een arts opent met zijn eigen ingrepen; assistenten en admins met alle artsen
+        if arts.lower() == ALLE_ARTSEN:
+            emails = list(namen)
+        elif arts:
+            if arts.lower() not in namen:
+                raise HTTPException(422, "Onbekende arts.")
+            emails = [arts.lower()]
+        else:
+            emails = [standaard] if standaard else list(namen)
         eigen = {"ids": demo.eigen_ingrepen(request)} if settings.demo_mode else {}  # demo: enkel de eigen ingrepen
         resultaat = await ingrepen.zoek(emails, regio or None, datums[0], datums[1], q, pagina, **eigen)
     except HTTPException:
@@ -274,6 +284,7 @@ async def historiek(
         "pagina": pagina,
         "per_pagina": ingrepen.PER_PAGINA,
         "artsen": [{"email": e, "naam": n} for e, n in namen.items()],
+        "eigen_arts": standaard,
         "regios": tarificatie.LICHAAMSREGIOS,
         "ingrepen": [ingrepen.ingreep_json(r, resultaat["procedures"], namen) for r in resultaat["rijen"]],
     }

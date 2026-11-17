@@ -119,7 +119,7 @@ export function Ingrepen() {
   }, [filters, pagina, poging]);
 
   const zet = (k: (typeof FILTERS)[number], w: string) => { setFilters((f) => ({ ...f, [k]: w })); setPagina(1); };
-  const filtersActief = FILTERS.some((f) => filters[f]);
+  const filtersActief = FILTERS.some((f) => filters[f]); // arts: leeg = de standaard (de ingelogde arts)
   const wis = () => { setZoek(""); setFilters({ arts: "", regio: "", q: "", van: "", tot: "" }); setPagina(1); };
 
   if (fout) {
@@ -153,8 +153,8 @@ export function Ingrepen() {
         </div>
         <div className="lg:col-span-2">
           <label htmlFor="f-arts" className={veld}>Arts</label>
-          <select id="f-arts" value={filters.arts} onChange={(e) => zet("arts", e.target.value)} className={`mt-1 ${SELECT}`}>
-            <option value="">Alle artsen</option>
+          <select id="f-arts" value={filters.arts || data?.eigen_arts || "alle"} onChange={(e) => zet("arts", e.target.value)} className={`mt-1 ${SELECT}`}>
+            <option value="alle">Alle artsen</option>
             {(data?.artsen ?? []).map((a) => <option key={a.email} value={a.email}>{a.naam}</option>)}
           </select>
         </div>

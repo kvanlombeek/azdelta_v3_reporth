@@ -143,12 +143,11 @@ function BriefScherm({ data }: { data: BriefAntwoord }) {
           )}
           {!gewijzigd && bewaard !== "" && (
             <span role="status" className={`text-sm ${klembord === "mislukt" ? "text-red-700" : "text-muted"}`}>
-              Opgeslagen ✓
-              {klembord === "gekopieerd" && " · gekopieerd naar het klembord, plak ze nu in HIX"}
-              {klembord === "mislukt" && " · kopiëren is mislukt: selecteer de tekst en kopieer ze zelf"}
+              {klembord === "gekopieerd" ? "Opgeslagen en gekopieerd ✓ Plak de brief nu in het patiëntendossier." : "Opgeslagen ✓"}
+              {klembord === "mislukt" && " Kopiëren is mislukt: selecteer de tekst en kopieer ze zelf."}
             </span>
           )}
-          {gewijzigd && klembord === "gekopieerd" && bezig === null && <span role="status" className="text-sm text-muted">Gekopieerd naar het klembord</span>}
+          {gewijzigd && klembord === "gekopieerd" && bezig === null && <span role="status" className="text-sm text-muted">Gekopieerd ✓</span>}
           {gewijzigd && tekst !== "" && bezig === null && <span className="text-sm text-amber-800">Nog niet opgeslagen</span>}
           {fout && <span role="alert" className="text-sm text-red-700">{fout}</span>}
         </div>

@@ -45,12 +45,14 @@ def test_zonder_sessie_401():
     assert TestClient(app).get("/api/ingrepen").status_code == 401
 
 
-def test_arts_ziet_alle_artsen_van_de_groep(monkeypatch):
+def test_arts_opent_met_eigen_ingrepen_en_kan_alle_artsen_van_de_groep_kiezen(monkeypatch):
     gezien = fake(monkeypatch)
     r = login(monkeypatch).get("/api/ingrepen")
     assert r.status_code == 200
-    assert gezien["zoek"][0] == ["dr.test@azdelta.be", "andere@azdelta.be"] and gezien["groep"] == "AZDelta"
-    assert len(r.json()["artsen"]) == 2
+    assert gezien["zoek"][0] == ["dr.test@azdelta.be"] and gezien["groep"] == "AZDelta"
+    assert r.json()["eigen_arts"] == "dr.test@azdelta.be" and len(r.json()["artsen"]) == 2
+    login(monkeypatch).get("/api/ingrepen?arts=alle")
+    assert gezien["zoek"][0] == ["dr.test@azdelta.be", "andere@azdelta.be"]
     login(monkeypatch).get("/api/ingrepen?arts=andere@azdelta.be")
     assert gezien["zoek"][0] == ["andere@azdelta.be"]
 
@@ -68,7 +70,7 @@ def test_gebruiker_buiten_de_groep_403(monkeypatch):
 def test_assistent_hoort_bij_de_groep(monkeypatch):
     gezien = fake(monkeypatch, assistent=True)
     c = login(monkeypatch)
-    r = c.get("/api/ingrepen")
+    r = c.get("/api/ingrepen?arts=alle")
     assert gezien["zoek"][0] == ["dr.test@azdelta.be", "andere@azdelta.be"]
     assert len(r.json()["artsen"]) == 2
     c.get("/api/ingrepen?arts=Andere@azdelta.be&regio=Knie&q=kruisband&van=2026-01-01&tot=2026-02-01&pagina=2")
@@ -79,8 +81,19 @@ def test_assistent_hoort_bij_de_groep(monkeypatch):
 def test_admin_ziet_alle_artsen(monkeypatch):
     gezien = fake(monkeypatch)
     monkeypatch.setattr(settings, "admin_emails", frozenset({"dr.test@azdelta.be"}))
-    login(monkeypatch).get("/api/ingrepen")
+    login(monkeypatch).get("/api/ingrepen?arts=alle")
     assert len(gezien["zoek"][0]) == 2
+
+
+def test_wie_geen_arts_van_de_groep_is_opent_met_alle_artsen(monkeypatch):
+    gezien = fake(monkeypatch, assistent=True)
+
+    async def andere_artsen(ortho_group):
+        return [ARTSEN[1]]  # de aangemelde gebruiker (dr.test) is hier geen arts
+
+    monkeypatch.setattr(ingrepen, "artsen", andere_artsen)
+    r = login(monkeypatch).get("/api/ingrepen")
+    assert gezien["zoek"][0] == ["andere@azdelta.be"] and r.json()["eigen_arts"] is None
 
 
 def test_filters_worden_gevalideerd(monkeypatch):
