@@ -4,9 +4,9 @@ from decimal import Decimal
 
 import pytest
 
-from app import demo, patienten
+from app import demo, patienten, tarificatie_codes
 from tests.conftest import OPTIES_COMORBIDITEIT as OPTIES
-from tests.test_opslag import NIEUW, VERZOEK, fake_api, fake_bestaande
+from tests.test_opslag import NIEUW, PROCEDURE, NOMENCLATUUR, VERZOEK, fake_api, fake_bestaande
 from tests.test_planning import login
 
 # De echte functies (de autouse-fixture in conftest vervangt ze op de module).
@@ -139,6 +139,45 @@ def test_nieuwe_gehospitaliseerde_ingreep_zonder_comorbiditeit_422(monkeypatch):
     assert client.put("/api/tarificatie/ingreep/7", json=VERZOEK).status_code == 200
 
 
+def sciensano_procedure(monkeypatch, formulier):
+    async def laad(keys, streng=True):
+        return [{**PROCEDURE, "detail_formulier": formulier}], NOMENCLATUUR
+
+    monkeypatch.setattr(tarificatie_codes, "laad", laad)
+
+
+@pytest.mark.parametrize("formulier", ["_3KnieTKP", "_3KnieTKPRevisie", "_3KnieTKPRSpacer", "_3HeupTHP", "_3HeupTHPR", "_3HeupTHPRSpacer", "_3Rug"])
+def test_nieuwe_ambulante_sciensano_ingreep_zonder_comorbiditeit_422(monkeypatch, formulier):
+    gezien = fake_api(monkeypatch)
+    sciensano_procedure(monkeypatch, formulier)
+    client = login(monkeypatch)
+    zonder = {**{k: v for k, v in NIEUW.items() if k != "comorbiditeit"}, "ambulant_gehospitaliseerd": "Ambulant"}
+    r = client.post("/api/tarificatie/opslaan", json=zonder)
+    assert r.status_code == 422 and "Sciensano" in r.json()["detail"] and "bewaar" not in gezien
+    assert client.post("/api/tarificatie/opslaan", json={**zonder, "comorbiditeit": NIEUW["comorbiditeit"]}).status_code == 200
+
+
+def test_niet_sciensano_formulier_blijft_ambulant_zonder_comorbiditeit_mogelijk(monkeypatch):
+    fake_api(monkeypatch)
+    sciensano_procedure(monkeypatch, "_3KnieArtro")
+    client = login(monkeypatch)
+    zonder = {**{k: v for k, v in NIEUW.items() if k != "comorbiditeit"}, "ambulant_gehospitaliseerd": "Ambulant"}
+    assert client.post("/api/tarificatie/opslaan", json=zonder).status_code == 200
+
+
+def test_bestaande_sciensano_ingreep_wordt_niet_geblokkeerd(monkeypatch):
+    fake_api(monkeypatch)
+    sciensano_procedure(monkeypatch, "_3KnieTKP")
+    fake_bestaande(monkeypatch)
+    assert login(monkeypatch).put("/api/tarificatie/ingreep/7", json={**VERZOEK, "ambulant_gehospitaliseerd": "Ambulant"}).status_code == 200
+
+
+def test_sciensano_formulieren_bestaan_in_het_register():
+    from app import detailformulier, sciensano
+
+    assert sciensano.SCIENSANO_FORMULIEREN <= set(detailformulier.FORMULIEREN)
+
+
 def test_tarificatie_toont_de_comorbiditeit_van_de_laatste_ingreep_als_voorstel(monkeypatch):
     from tests.test_tarificatie import URL, fake_db
 
@@ -185,3 +224,15 @@ def test_demo_tarificatie_toont_het_demovoorstel(monkeypatch):
     demo._globaal.clear()
     d = TestClient(app, follow_redirects=False).get("/api/tarificatie/nieuw/DEMO-P04/abcdef123456").json()
     assert d["patient"]["comorbiditeit"] == {"codes": ["74964007"], "andere": "Hypothyroïdie"}
+
+
+def test_catalogusregel_markeert_sciensano_procedures():
+    from app import procedures
+
+    rij = {
+        "procedure_key": "X", "procedure_name": "n", "domein": "Knie", "nc_main_a": None, "nc_main_h": None, "nc_extra": [], "nc_gips": [],
+        "nc_beeldvorming": [], "infiltratie": False, "courant": True, "revisie": False, "verschillende_stralen": False,
+    }
+    assert procedures.catalogusregel({**rij, "detail_formulier": "_3KnieTKP"})["comorbiditeit_verplicht"] is True
+    assert procedures.catalogusregel({**rij, "detail_formulier": "_3KnieArtro"})["comorbiditeit_verplicht"] is False
+    assert procedures.catalogusregel({**rij, "detail_formulier": None})["comorbiditeit_verplicht"] is False

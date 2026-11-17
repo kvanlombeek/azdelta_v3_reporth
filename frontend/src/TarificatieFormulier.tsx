@@ -1,5 +1,6 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { bewaarBestaandeTarificatie, bewaarNieuweTarificatie } from "./api";
+import { useCatalogus } from "./catalogus";
 import { PatientKaart } from "./PatientKaart";
 import { datumNl, PatientLink } from "./PatientPopup";
 import { Procedures } from "./Procedures";
@@ -71,12 +72,27 @@ export function TarificatieFormulier({ antwoord }: { antwoord: TarificatieAntwoo
   const [startGeblokkeerd] = useState(!opgeslagen && v.ambulant_gehospitaliseerd === GEHOSPITALISEERD && comorb.codes.length === 0);
   const [patientOpen, setPatientOpen] = useState(startGeblokkeerd);
   const [patientKlaar, setPatientKlaar] = useState(!startGeblokkeerd);
-  const comorbVerplicht = !opgeslagen && w.ambulant_gehospitaliseerd === GEHOSPITALISEERD;
   const [kaart1Open, setKaart1Open] = useState(!opgeslagen && !startGeblokkeerd);
   const [kaart2, setKaart2] = useState(!!opgeslagen); // verschijnt na "Volgende" en blijft daarna staan
   const [kaart2Open, setKaart2Open] = useState(false);
   const [kaart3, setKaart3] = useState(!!opgeslagen);
   const [gekozen, setGekozen] = useState<Gekozen[]>(() => (opgeslagen?.procedures ?? []).map(gekozenUitOpslag));
+  // Sciensano: een gekozen procedure met een verplicht detailformulier maakt de comorbiditeit ook ambulant verplicht.
+  const catalogus = useCatalogus();
+  const sciensano = !opgeslagen && gekozen.some((g) => catalogus?.procedures.find((p) => p.procedure_key === g.procedure.procedure_key)?.comorbiditeit_verplicht);
+  const comorbVerplicht = !opgeslagen && (w.ambulant_gehospitaliseerd === GEHOSPITALISEERD || sciensano);
+
+  // Terug naar de patiëntkaart: de comorbiditeit ontbreekt nog en is verplicht.
+  const naarComorbiditeit = () => {
+    setComorbFout(true);
+    setPatientOpen(true);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+  // Kiest de arts een procedure met een Sciensano-formulier terwijl de comorbiditeit leeg is, dan springt de pagina terug naar boven.
+  useEffect(() => {
+    if (sciensano && comorb.codes.length === 0) naarComorbiditeit();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sciensano]);
   const compleet = gekozen.every((g) => !foutmelding(g, w.lateraliteit)); // alle zijden en stralen gekozen
 
   const zet = <K extends keyof Waarden>(k: K, waarde: Waarden[K]) => setW((oud) => ({ ...oud, [k]: waarde }));
@@ -90,9 +106,7 @@ export function TarificatieFormulier({ antwoord }: { antwoord: TarificatieAntwoo
       return;
     }
     if (comorbVerplicht && comorb.codes.length === 0) {
-      setComorbFout(true);
-      setPatientOpen(true);
-      window.scrollTo({ top: 0, behavior: "smooth" });
+      naarComorbiditeit();
       return;
     }
     setKaart1Open(false);
@@ -104,6 +118,10 @@ export function TarificatieFormulier({ antwoord }: { antwoord: TarificatieAntwoo
 
   // Slaat de ingreep op (nieuw of bijgewerkt) en geeft het ingreep_id terug; fouten gaan naar de tarificatiekaart.
   const bewaar = (rijen: Rij[]): Promise<number> => {
+    if (comorbVerplicht && comorb.codes.length === 0) {
+      naarComorbiditeit();
+      return Promise.reject(new Error("Vul eerst de comorbiditeiten van de patiënt in."));
+    }
     const verzoek = {
       datum: w.datum, campus_code: w.campus_code, opname_id: w.opname_id, ambulant_gehospitaliseerd: w.ambulant_gehospitaliseerd,
       arts_email: w.arts_email, hulp: w.hulp, hulp_id: w.hulp === "geen" ? null : w.hulp_id, regio: w.regio, lateraliteit: w.lateraliteit,
@@ -141,7 +159,7 @@ export function TarificatieFormulier({ antwoord }: { antwoord: TarificatieAntwoo
 
       <PatientKaart
         patientId={antwoord.patient_id} patient={antwoord.patient} opties={opties.comorbiditeiten} comorb={comorb} setComorb={setComorb}
-        open={patientOpen} setOpen={setPatientOpen} verplicht={comorbVerplicht} fout={comorbFout}
+        open={patientOpen} setOpen={setPatientOpen} verplicht={comorbVerplicht} sciensano={sciensano} fout={comorbFout}
         volgende={patientKlaar ? null : "Volgende: algemene gegevens"}
         onVolgende={() => { setComorbFout(false); setPatientKlaar(true); setPatientOpen(false); setKaart1Open(true); }}
       />

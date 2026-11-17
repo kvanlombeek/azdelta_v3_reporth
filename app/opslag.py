@@ -12,6 +12,8 @@ from typing import Any
 from psycopg.types.json import Jsonb
 
 from app import db, detailformulier, tarificatie, tarificatie_codes
+from app.formulier_override import formulier_voor
+from app.sciensano import is_sciensano
 from app.tarificatie_codes import VERBLIJVEN, hoofdcode
 
 
@@ -181,7 +183,8 @@ async def voorbereiden(ortho_group: str, v: dict, gebruiker_email: str, patient_
         "procedure_key": tarificatie_codes.ingreep_procedure_key(gekozen, verblijf, nomenclatuur),
         "user_retool": gebruiker_email, "patient_id": patient_id,
     }
-    return {"ingreep": ingreep, "procedures": procedure_rijen, "tarief": tarief}
+    sciensano = any(is_sciensano(formulier_voor(p["procedure_key"], p["detail_formulier"])) for p in gekozen)
+    return {"ingreep": ingreep, "procedures": procedure_rijen, "tarief": tarief, "sciensano": sciensano}
 
 
 async def bewaar(ingreep_id: int | None, rijen: dict) -> int:

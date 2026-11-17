@@ -552,7 +552,7 @@ async def nieuwe_tarificatie_opslaan(verzoek: NieuweTarificatie, request: Reques
     """Slaat een nieuwe ingreep op, vanuit de planning. Antwoord: {ingreep_id}.
 
     Zelfde controles als bij het openen: 404 (onbekende patiënt, andere groep, arts buiten de groep), 409 (planning gewijzigd).
-    422 ook bij een nieuwe gehospitaliseerde ingreep zonder comorbiditeit (bij een bestaande ingreep of ambulant geldt dit niet).
+    422 ook bij een nieuwe gehospitaliseerde of Sciensano-ingreep zonder comorbiditeit (bij een bestaande ingreep of ambulant geldt dit niet).
     """
     if not HASH_RE.match(verzoek.planning_hash):
         raise HTTPException(404)
@@ -571,6 +571,8 @@ async def nieuwe_tarificatie_opslaan(verzoek: NieuweTarificatie, request: Reques
         comorbiditeit = await _comorbiditeit(verzoek)
         if comorbiditeit is None and rijen["ingreep"]["ambulant_gehospitaliseerd"] == "Gehospitaliseerd":
             raise HTTPException(422, "Vul eerst de comorbiditeiten van de patiënt in (verplicht bij een gehospitaliseerde patiënt).")
+        if comorbiditeit is None and rijen["sciensano"]:
+            raise HTTPException(422, "Vul eerst de comorbiditeiten van de patiënt in (verplicht bij een ingreep die naar Sciensano gaat).")
         rijen["ingreep"].update(await patienten.momentopname(groep.huidig.get(), plan["patient_id"], comorbiditeit))
         ingreep_id = await opslag.bewaar(None, rijen)
         demo.onthoud(request, ingreep_id)

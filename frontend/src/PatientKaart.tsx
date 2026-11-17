@@ -21,7 +21,8 @@ type Props = {
   setComorb: (c: Comorbiditeit) => void;
   open: boolean;
   setOpen: (open: boolean) => void;
-  verplicht: boolean; // gehospitaliseerd: eerst invullen
+  verplicht: boolean; // gehospitaliseerd of Sciensano-procedure: eerst invullen
+  sciensano: boolean; // de reden van `verplicht` is een Sciensano-procedure (voor de tekst)
   fout: boolean; // toon de melding "verplicht" in het rood
   volgende: string | null; // tekst van de knop; null = geen knop
   onVolgende: () => void;
@@ -29,7 +30,7 @@ type Props = {
 
 /** Eerste kaart van de tarificatie: de patiëntgegevens ter controle en de comorbiditeiten (de enige wijzigbare gegevens).
  *  De keuze gaat naar het formulier bij "Volgende" en bij het dichtklappen en wordt bewaard met de ingreep. */
-export function PatientKaart({ patientId, patient, opties, comorb, setComorb, open, setOpen, verplicht, fout, volgende, onVolgende }: Props) {
+export function PatientKaart({ patientId, patient, opties, comorb, setComorb, open, setOpen, verplicht, sciensano, fout, volgende, onVolgende }: Props) {
   const [codes, setCodes] = useState<string[]>(comorb.codes);
   const [andere, setAndere] = useState(comorb.andere ?? "");
   const [melding, setMelding] = useState("");
@@ -84,7 +85,9 @@ export function PatientKaart({ patientId, patient, opties, comorb, setComorb, op
             {waarschuwing && <Waarschuwing />}
             {open
               ? verplicht
-                ? "Bij een gehospitaliseerde patiënt vul je eerst de comorbiditeiten in."
+                ? sciensano
+                  ? "Deze ingreep gaat naar Sciensano: vul eerst de comorbiditeiten in."
+                  : "Bij een gehospitaliseerde patiënt vul je eerst de comorbiditeiten in."
                 : "Controleer de gegevens en vul de comorbiditeiten in."
               : ingevuld ? `Comorbiditeiten: ${tekst}` : waarschuwing ? "Comorbiditeiten nog niet ingevuld." : kort}
           </p>
@@ -118,7 +121,7 @@ export function PatientKaart({ patientId, patient, opties, comorb, setComorb, op
               )}
               {(melding || toonFout) && (
                 <p id="comorb-melding" role="alert" className="mt-2 text-red-600">
-                  {melding || "De comorbiditeit is verplicht bij een gehospitaliseerde patiënt."}
+                  {melding || (sciensano ? "De comorbiditeit is verplicht bij een ingreep die naar Sciensano gaat." : "De comorbiditeit is verplicht bij een gehospitaliseerde patiënt.")}
                 </p>
               )}
             </fieldset>

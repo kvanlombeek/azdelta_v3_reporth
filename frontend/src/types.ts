@@ -103,6 +103,7 @@ export type CatalogusProcedure = {
   courant: boolean;
   revisie: boolean;
   detail_formulier: string | null;
+  comorbiditeit_verplicht: boolean; // Sciensano-formulier: de comorbiditeit is altijd verplicht
   verschillende_stralen: boolean;
 };
 export type RizivResultaat = {

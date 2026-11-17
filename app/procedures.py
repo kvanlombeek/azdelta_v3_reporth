@@ -11,6 +11,7 @@ from psycopg.rows import dict_row
 
 from app import db
 from app.formulier_override import formulier_voor
+from app.sciensano import is_sciensano
 from app.cache import gecached
 from app.config import settings
 
@@ -300,6 +301,7 @@ def varianten(r: dict) -> list[tuple[str, dict]]:
 
 def catalogusregel(r: dict) -> dict:
     """Eén rij uit curated_form_fields.procedures in de vorm van de catalogus."""
+    detail_formulier = formulier_voor(r["procedure_key"], r["detail_formulier"] or None)
     return {
         "procedure_key": r["procedure_key"],
         "procedure_name": r["procedure_name"],
@@ -312,7 +314,8 @@ def catalogusregel(r: dict) -> dict:
         "infiltratie": bool(r["infiltratie"]),
         "courant": bool(r["courant"]),
         "revisie": bool(r["revisie"]),
-        "detail_formulier": formulier_voor(r["procedure_key"], r["detail_formulier"] or None),
+        "detail_formulier": detail_formulier,
+        "comorbiditeit_verplicht": is_sciensano(detail_formulier),  # Sciensano: de comorbiditeit is altijd verplicht
         "verschillende_stralen": bool(r["verschillende_stralen"]),
     }
 

@@ -18,7 +18,7 @@ ARTS = {"naam": "dr. Test", "email": "Dr.Test@azdelta.be", "rizivnr": "1-23456-7
 COLLEGA = {"naam": "dr. Andere", "email": "andere@azdelta.be", "rizivnr": "1-11111-11-111", "internnummer": "22"}
 PROCEDURE = {
     "procedure_key": "K1", "procedure_name": "TKP", "nc_main_a": "100001", "nc_main_h": "100002", "nc_extra": [], "nc_gips": [],
-    "nc_beeldvorming": [], "verschillende_stralen": False,
+    "nc_beeldvorming": [], "verschillende_stralen": False, "detail_formulier": None,
 }
 NOMENCLATUUR = {
     "100001": {"label": "TKP amb", "n_waarde": "N 300", "verblijf": "ambulant", "partner": "100002"},
