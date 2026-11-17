@@ -5,8 +5,8 @@ import { INPUT, SELECT, Keuzerondjes, randOpties, sorteerOpties } from "./velden
 
 const FOCUS = "focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40";
 
-export function DetailVeld({ code, soort, rijen, label, waarde, status, opties, aangeraakt, voorgesteld, onChange }: {
-  code: string; soort: Soort; rijen?: number; label: string; waarde: Waarde | undefined; status?: VeldStatus;
+export function DetailVeld({ code, soort, rijen, vast, label, waarde, status, opties, aangeraakt, voorgesteld, onChange }: {
+  code: string; soort: Soort; rijen?: number; vast?: boolean; /* behoud de volgorde van `opties` */ label: string; waarde: Waarde | undefined; status?: VeldStatus;
   opties: Keuze[]; aangeraakt: boolean; voorgesteld?: "arts" | "groep"; onChange: (w: Waarde) => void;
 }) {
   const uit = status?.disabled ?? false;
@@ -19,13 +19,13 @@ export function DetailVeld({ code, soort, rijen, label, waarde, status, opties, 
 
   let veld: ReactNode;
   if (soort === "radio") {
-    veld = <Keuzerondjes legende={label} verplicht={verplicht} naam={id} rustig opties={lijst} waarde={tekst || null} onChange={onChange} fout={fout} />;
+    veld = <Keuzerondjes legende={label} verplicht={verplicht} naam={id} rustig vast={vast} opties={lijst} waarde={tekst || null} onChange={onChange} fout={fout} />;
   } else if (soort === "check") {
     veld = (
       <fieldset>
         <legend className="text-sm font-medium">{label}{verplicht && <span className="text-red-600" aria-hidden> *</span>}</legend>
         <div className="mt-1 grid">
-          {randOpties(lijst).map((o) => (
+          {(vast ? lijst : randOpties(lijst)).map((o) => (
             <label key={o.waarde} className="flex cursor-pointer items-center gap-2 py-0.5 text-[13px] text-muted">
               <input type="checkbox" checked={gekozen.includes(o.waarde)} className={`h-4 w-4 accent-[var(--color-primary)] ${FOCUS}`}
                 onChange={(e) => onChange(e.target.checked ? [...gekozen, o.waarde] : gekozen.filter((v) => v !== o.waarde))} />
@@ -45,7 +45,7 @@ export function DetailVeld({ code, soort, rijen, label, waarde, status, opties, 
           <select id={id} value={tekst} onChange={(e) => onChange(e.target.value)} aria-invalid={!!fout} className={`mt-1 ${SELECT}`}>
             <option value="">–</option>
             {tekst && !lijst.some((o) => o.waarde === tekst) && <option value={tekst}>{tekst}</option>}
-            {sorteerOpties(lijst).map((o) => <option key={o.waarde} value={o.waarde}>{o.label}</option>)}
+            {(vast ? lijst : sorteerOpties(lijst)).map((o) => <option key={o.waarde} value={o.waarde}>{o.label}</option>)}
           </select>
         ) : soort === "vrij" ? (
           <textarea id={id} rows={rijen ?? 2} value={tekst} onChange={(e) => onChange(e.target.value)} className={`mt-1 ${INPUT}`} />

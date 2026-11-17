@@ -25,7 +25,7 @@ export const POSTOP_KNOPPEN: PostopKnop[] = [
   {
     domein: "Schouder", tekst: "RC mobilisatie",
     waarden: {
-      CA_POSTOP_BANDAGE: ["shou_abductie_kussen"],
+      CA_POSTOP_BANDAGE: ["shou_immo"],
       CA_POSTOP_HUISARTS: "huisarts_na_1_dag",
       CA_POSTOP_WOUND_CARE: ["wound_care_gp_1d", "wound_care_wound_plasters", "wound_care_analgesie", "wound_sut_out_2w"],
       CA_POSTOP_CHECK_PO: ["183623000"],
@@ -37,7 +37,7 @@ export const POSTOP_KNOPPEN: PostopKnop[] = [
   {
     domein: "Schouder", tekst: "RC immobilisatie",
     waarden: {
-      CA_POSTOP_BANDAGE: ["shou_abductie_kussen"],
+      CA_POSTOP_BANDAGE: ["shou_immo"],
       CA_POSTOP_HUISARTS: "huisarts_na_1_dag",
       CA_POSTOP_WOUND_CARE: ["wound_care_gp_1d", "wound_care_wound_plasters", "wound_care_analgesie", "wound_sut_out_2w"],
       CA_POSTOP_CHECK_PO: ["183623000"],

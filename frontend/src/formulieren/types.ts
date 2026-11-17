@@ -14,7 +14,9 @@ export type Regel = {
 
 // Een code die met "# " begint is een groepskop binnen een kolom.
 export const KOP = "# ";
-export type Rij = { koppen?: string[]; kolommen: string[][] };
+// `kop`: titel over de volle breedte boven de rij; `koppen`: een titel per kolom.
+// `lijn`: scheidingslijn boven de rij (ook als er een `kop` is).
+export type Rij = { kop?: string; lijn?: boolean; koppen?: string[]; kolommen: string[][] };
 // `toon`: de sectie (en al haar velden) bestaat enkel in bepaalde gevallen, bv. per type ingreep; verborgen velden worden niet bewaard.
 // `knoppen`: snelknoppen bovenaan de sectie die de opgegeven waarden in één keer invullen (bv. "Vlot verloop" bij het postoperatieve blok).
 export type Snelknop = { tekst: string; waarden: () => Waarden };
@@ -56,6 +58,9 @@ export type FormulierConfig = {
   sleutels?: Record<string, string>;
   // Code waarvan de opties en het label in de database onder een andere technische naam staan.
   optiesVan?: Record<string, string>;
+  // Vaste volgorde van de keuzes van een veld (optiecodes, in deze volgorde, bv. klein, medium, groot, massief); codes die er niet in staan volgen daarna.
+  // Zonder volgorde geldt de standaardsortering (zie `sorteerOpties` in velden.tsx). Later komt dit uit een beheerpagina.
+  volgorde?: Record<string, string[]>;
   // Beginwaarden voor een nieuw formulier (bv. afgeleid van de getarificeerde procedure); voorstellen uit eerdere ingrepen gaan voor.
   beginwaarden?: (data: Antwoord) => Waarden;
   // Verklarende afbeelding (bv. een classificatieschema) boven een veld; enkel zichtbaar als het veld actief is en `toon` (indien opgegeven) waar is.

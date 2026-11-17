@@ -4,7 +4,7 @@ import { Kader } from "./Kader";
 import { beginwaarden, isLeeg, isVerplicht, naarDetails, ontbrekend, optiesVoor, SECTIES, wijzig, zichtbaar } from "./formulieren/generiek";
 import type { GenAntwoord, GenFormulier, GenVeld, GenWaarde, GenWaarden } from "./formulieren/generiek";
 import { IcoonOpslaan, KNOP_ACCENT } from "./Icoon";
-import { INPUT, Keuzerondjes, Uitklapknop } from "./velden";
+import { INPUT, Keuzerondjes, randOpties, Uitklapknop } from "./velden";
 
 const FOCUS = "focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40";
 const datum = (iso: string) => iso.split("-").reverse().join("/");
@@ -147,7 +147,7 @@ function GeneriekVeld({ veld, formulier, waarden, fout, onChange }: {
   let inhoud;
 
   if (veld.soort === "single_select" || veld.soort === "multi_select") {
-    const opties = optiesVoor(veld, formulier, waarden).map((o) => ({ waarde: o.waarde, label: o.label ?? o.waarde }));
+    const opties = randOpties(optiesVoor(veld, formulier, waarden).map((o) => ({ waarde: o.waarde, label: o.label ?? o.waarde })));
     const gekozen = Array.isArray(w) ? w : typeof w === "string" ? [w] : [];
     const metAfbeelding = (formulier.opties[veld.opties_sleutel ?? ""] ?? []).filter((o) => o.afbeelding);
     // Eén gedeelde afbeelding voor alle opties (bv. Mayo-FJD) is een overzicht: altijd tonen, ook vóór de keuze. Anders de afbeelding van de gekozen optie.

@@ -10,13 +10,16 @@ const CODES = new Set([
 ]);
 export const isPerop = (code: string) => CODES.has(code);
 
-export const PEROP_SECTIE: Sectie = {
+// Het garrot (`CA_GARROT`) staat standaard in het blok; schouderformulieren laten het weg met `peroperatieveSectie({ garrot: false })`.
+// Een veld uit de indeling halen is genoeg: het wordt dan ook niet meer bewaard of naar de AI-brief gestuurd (WYSIWYG).
+export const peroperatieveSectie = ({ garrot = true }: { garrot?: boolean } = {}): Sectie => ({
   titel: "3.1 Peroperatief",
   rijen: [{ kolommen: [
     ["CA_DIAGNOSE", "CA_DIAGNOSE_OTH", "CA_ANESTESIE", "CA_ANESTESIE_OTH", "CA_DECUBITUS", "CA_DECUBITUS_OTH"],
-    ["CA_GARROT", "CA_GARROT_OTH", "CA_INCISIE", "CA_INCISIE_OTH", "CA_ARTRO_PORTALS", "CA_ARTRO_PORTALS_OTH"],
+    [...(garrot ? ["CA_GARROT", "CA_GARROT_OTH"] : []), "CA_INCISIE", "CA_INCISIE_OTH", "CA_ARTRO_PORTALS", "CA_ARTRO_PORTALS_OTH"],
   ] }],
-};
+});
+export const PEROP_SECTIE: Sectie = peroperatieveSectie();
 
 export const PEROP_LABELS: Record<string, string> = {
   CA_DIAGNOSE: "Diagnose", CA_DIAGNOSE_OTH: "Andere diagnose", CA_ANESTESIE: "Type anestesie", CA_ANESTESIE_OTH: "Andere anestesie",

@@ -1,7 +1,7 @@
 // Schouderinstabiliteit (`_3SchouderInstabiliteit`): velden uit curated_form_fields.schouder. Artroscopische en open ingreep (Latarjet) hebben elk
 // een eigen sectie; welke zichtbaar is, hangt af van het type ingreep. Het peroperatieve en postoperatieve blok zijn gedeeld.
 import { altijd, tekst } from "./hulp";
-import { PEROP_LABELS, PEROP_REGELS, PEROP_SECTIE, PEROP_SOORTEN, isPerop } from "./perop";
+import { PEROP_LABELS, PEROP_REGELS, PEROP_SOORTEN, isPerop, peroperatieveSectie } from "./perop";
 import { POSTOP_LABELS, POSTOP_REGELS, POSTOP_SOORTEN, postopSectie, isPostop } from "./postop";
 import type { FormulierConfig, Regel, Sectie, Soort, Waarden } from "./types";
 
@@ -22,7 +22,7 @@ const LABELS: Record<string, string> = {
 };
 
 const SECTIES: Sectie[] = [
-  PEROP_SECTIE,
+  peroperatieveSectie({ garrot: false }),
   { titel: "Type ingreep", rijen: [{ kolommen: [["CD_INGREEP_TYPE"]] }] },
   { titel: "3A Arthroscopische ingreep", toon: (w: Waarden) => tekst(w, "CD_INGREEP_TYPE") === ARTROSCOPIE, rijen: [
     { kolommen: [["CD_BANKART_LESION", "CD_BANKART_REPAIR"], ["# Instabiliteitsonderzoek", "CD_INSTAB_UON_ANT_SHIFT", "CD_INSTAB_UON_POST_SHIFT", "CD_INSTAB_UON_SULCUS", "CD_INSTAB_UON_SULCUS_GRAD"]] },

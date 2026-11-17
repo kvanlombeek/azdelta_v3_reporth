@@ -15,7 +15,7 @@ import { IcoonOpslaan, KNOP_ACCENT, Vinkje } from "./Icoon";
 const FOCUS = "focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40";
 const datum = (iso: string) => iso.split("-").reverse().join("/");
 
-const KOLOMMEN = ["", "", "md:grid-cols-2", "md:grid-cols-3"];
+const KOLOMMEN = ["", "", "md:grid-cols-2", "md:grid-cols-3", "md:grid-cols-4"];
 
 type Toestand = { soort: "laden" } | { soort: "fout"; bericht: string } | { soort: "klaar"; data: Antwoord };
 
@@ -90,7 +90,13 @@ function DetailFormulierInhoud({ config, data }: { config: FormulierConfig; data
   const { secties } = config;
   const sectieCodes = useMemo(() => codesPerSectie(config), [config]);
   const bron = (c: string) => config.optiesVan?.[c] ?? c;
-  const opties = (c: string, w: Waarden = {}): Keuze[] => config.opties?.(c, data, w) ?? data.algemeen[bron(c)] ?? data.velden[bron(c)]?.opties ?? [];
+  const opties = (c: string, w: Waarden = {}): Keuze[] => {
+    const lijst = config.opties?.(c, data, w) ?? data.algemeen[bron(c)] ?? data.velden[bron(c)]?.opties ?? [];
+    const volgorde = config.volgorde?.[c];
+    if (!volgorde) return lijst;
+    const plaats = (k: Keuze) => { const i = volgorde.indexOf(k.waarde ?? ""); return i < 0 ? volgorde.length : i; };
+    return [...lijst].sort((a, b) => plaats(a) - plaats(b)); // stabiel: de rest behoudt de bronvolgorde
+  };
   // Een nog leeg formulier start met de voorstellen uit eerdere ingrepen (en de ontslagdatum op vandaag); al bewaarde details blijven
   // ongemoeid, op waarden na die geen keuze meer zijn van hun veld.
   const [start] = useState(() => {
@@ -208,7 +214,9 @@ function DetailFormulierInhoud({ config, data }: { config: FormulierConfig; data
                     </div>
                   )}
                   {sectie.rijen.map((rij, r) => (
-                    <div key={r} className={`grid gap-x-8 gap-y-4 ${KOLOMMEN[rij.kolommen.length]}`}>
+                    <div key={r} className={rij.kop || rij.lijn ? "space-y-4 border-t border-line pt-4 first:border-0 first:pt-0" : undefined}>
+                    {rij.kop && <h3 className="text-sm font-semibold text-primary">{rij.kop}</h3>}
+                    <div className={`grid gap-x-8 gap-y-4 ${KOLOMMEN[rij.kolommen.length]}`}>
                       {rij.kolommen.map((codes, k) => (
                         <div key={k} className="space-y-4">
                           {rij.koppen && <h3 className="text-sm font-semibold text-primary">{rij.koppen[k]}</h3>}
@@ -219,12 +227,13 @@ function DetailFormulierInhoud({ config, data }: { config: FormulierConfig; data
                               {config.afbeeldingen?.filter((a) => a.voor === c && !status[c]?.disabled && (a.toon?.(waarden) ?? true)).map((a) => (
                                 <img key={a.src} src={a.src} alt={a.alt} loading="lazy" className="max-h-64 rounded-lg" onError={(e) => { e.currentTarget.style.display = "none"; }} />
                               ))}
-                              <DetailVeld code={c} rijen={config.rijen?.[c]} soort={soortVan(config, c)} label={label(c)} waarde={waarden[c]}
+                              <DetailVeld code={c} rijen={config.rijen?.[c]} vast={!!config.volgorde?.[c]} soort={soortVan(config, c)} label={label(c)} waarde={waarden[c]}
                                 status={status[c]} opties={opties(c, waarden)} voorgesteld={voorgesteld[c]} aangeraakt={aangeraakt.has(c)} onChange={(w) => zet(c, w)} />
                             </Fragment>
                           ))}
                         </div>
                       ))}
+                    </div>
                     </div>
                   ))}
                 </div>

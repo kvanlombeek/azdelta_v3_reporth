@@ -412,9 +412,10 @@ function KlaarPopup({ gekopieerd, kopieer, sluit }: { gekopieerd: boolean; kopie
             ? "Je kunt ze nu plakken in het patiëntendossier."
             : "Kopiëren naar het klembord is mislukt. Klik op “Brief kopiëren” of selecteer de tekst en kopieer ze zelf, en plak ze dan in het patiëntendossier."}
         </p>
-        <div className="mt-6 flex flex-wrap items-center gap-3">
-          <a ref={hoofdknop} href="/" className={KNOP_ACCENT}>Terug naar planning</a>
+        <div className="mt-6 flex flex-wrap items-center justify-end gap-3">
           {!gekopieerd && <button type="button" onClick={kopieer} className={KNOP}>Brief kopiëren</button>}
+          <button type="button" onClick={sluit} className={`rounded-md px-3 py-2 text-sm text-muted hover:bg-surface hover:text-primary ${FOCUS}`}>Werk verder</button>
+          <a ref={hoofdknop} href="/" className={KNOP_ACCENT}>Terug naar planning</a>
         </div>
       </div>
     </div>

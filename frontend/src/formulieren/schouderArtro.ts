@@ -1,6 +1,6 @@
 // Schouderartroscopie (`_3SchouderArtro`): velden uit curated_form_fields.schouder. Het peroperatieve en postoperatieve blok zijn gedeeld.
 import { altijd, alsActief, tekst } from "./hulp";
-import { PEROP_LABELS, PEROP_REGELS, PEROP_SECTIE, PEROP_SOORTEN, isPerop } from "./perop";
+import { PEROP_LABELS, PEROP_REGELS, PEROP_SOORTEN, isPerop, peroperatieveSectie } from "./perop";
 import { POSTOP_LABELS, POSTOP_REGELS, POSTOP_SOORTEN, postopSectie, isPostop } from "./postop";
 import type { FormulierConfig, Regel, Sectie, Soort, Waarden } from "./types";
 
@@ -25,23 +25,29 @@ const LABELS: Record<string, string> = {
 };
 
 const SECTIES: Sectie[] = [
-  PEROP_SECTIE,
+  peroperatieveSectie({ garrot: false }),
+  // Eén blok per onderdeel onder elkaar (zoals in Retool); enkel kraakbeen en bicepsregio hebben kolommen voor de naast elkaar horende velden.
   { titel: "3.2 Glenohumerale inspectie/behandeling", rijen: [
-    { kolommen: [
-      ["# Kraakbeen", "CD_CART_HUM", "CD_CART_HUM_TREAT", "TX_CART_HUM_TREAT_OTH", "CD_CART_GLEN", "CD_CART_GLEN_TREAT", "TX_SHOU_CART_GLEN_TREAT_OTH",
-        "# Labrum", "CD_LABRUM", "CD_LABRUM_FIXATION"],
-      ["# Subscapularis", "CD_SUBSCAP", "CD_SUBSCAP_LAFOSSE", "CD_SUBSCAP_TREAT", "# Capsulitis", "CD_CAPS", "CD_CAPS_RELEA"],
-      ["# Bicepsregio", "CD_BIC_PULLEY", "CD_BIC_PULLEY_CLASS", "CD_BIC_ANKER", "CD_BIC_QUAL", "CD_BIC_TREAT"]] },
+    { kop: "Kraakbeen", kolommen: [["CD_CART_HUM", "CD_CART_HUM_TREAT", "TX_CART_HUM_TREAT_OTH"], ["CD_CART_GLEN", "CD_CART_GLEN_TREAT", "TX_SHOU_CART_GLEN_TREAT_OTH"]] },
+    { kop: "Labrum", kolommen: [["CD_LABRUM", "CD_LABRUM_FIXATION"]] },
+    { kop: "Subscapularis", kolommen: [["CD_SUBSCAP", "CD_SUBSCAP_LAFOSSE", "CD_SUBSCAP_TREAT"]] },
+    { kop: "Capsulitis", kolommen: [["CD_CAPS", "CD_CAPS_RELEA"]] },
+    { kop: "Bicepsregio", kolommen: [["CD_BIC_QUAL"], ["CD_BIC_PULLEY", "CD_BIC_PULLEY_CLASS"], ["CD_BIC_ANKER"]] },
+    { kolommen: [["CD_BIC_TREAT"]] },
     { kolommen: [["CD_EXTRA_INFO_GLENOHUMERAAL"]] }] },
   { titel: "3.3A Rotator cuff inspectie", rijen: [
-    { kolommen: [["# Anatomische inspectie", "CD_SUPRA_LESION", "CD_INFRA_LESION"], ["# Evaluatie van scheur en peeskwaliteit", "CD_CUFF_QUAL", "CD_CUFF_RETRAC", "CD_CUFF_MS", "CD_RC_TEAR_TYPE", "CD_CUFF_GOUTALLIER"]] },
-    { kolommen: [["CD_EXTRA_INFO_ROTATOR_CUFF"]] }] },
+    { kop: "Anatomische inspectie", kolommen: [["CD_SUPRA_LESION"], ["CD_INFRA_LESION"]] },
+    { kop: "Evaluatie van scheur en peeskwaliteit", kolommen: [["CD_CUFF_MS", "CD_CUFF_GOUTALLIER"], ["CD_RC_TEAR_TYPE"], ["CD_CUFF_QUAL"], ["CD_CUFF_RETRAC"]] },
+    { lijn: true, kolommen: [["CD_EXTRA_INFO_ROTATOR_CUFF"]] }] },
   { titel: "3.3B Rotator cuff behandeling", rijen: [
-    { kolommen: [["CD_CUFF_TREAT", "CD_RC_AUGMENTATION", "CD_CUFF_TREAT_RESULT", "CD_CUFF_FIX_SUT"],
-      ["CD_CUFF_FIX_LAT_ANKER", "TX_CUFF_FIX_LAT_ANKER_OTHER", "CD_CUFF_FIX_LAT_ANKERAT", "CD_CUFF_FIX_MED_ANKER", "TX_CUFF_FOX_MED_ANKER_OTHER", "CD_CUFF_FIX_MED_ANKERAT"]] },
-    { kolommen: [["CD_EXTRA_INFO_ROTATOR_CUFF_TREATMENT"]] }] },
+    { kolommen: [["CD_CUFF_TREAT"], ["CD_RC_AUGMENTATION"]] },
+    { lijn: true, kolommen: [["CD_CUFF_FIX_MED_ANKER", "TX_CUFF_FOX_MED_ANKER_OTHER", "CD_CUFF_FIX_MED_ANKERAT"], ["CD_CUFF_FIX_LAT_ANKER", "TX_CUFF_FIX_LAT_ANKER_OTHER", "CD_CUFF_FIX_LAT_ANKERAT"]] },
+    { kolommen: [["CD_CUFF_FIX_SUT", "CD_CUFF_TREAT_RESULT"]] },
+    { lijn: true, kolommen: [["CD_EXTRA_INFO_ROTATOR_CUFF_TREATMENT"]] }] },
   { titel: "3.4 Subacromiale evaluatie/behandeling", rijen: [
-    { kolommen: [["CD_BURSA", "CD_ACG", "CD_ACROMIO"], ["CD_RC_SUPERFIC", "CD_RC_TREAT"]] }, { kolommen: [["CD_EXTRA_INFO_SUBACROMIAAL"]] }] },
+    { kolommen: [["CD_BURSA", "CD_RC_SUPERFIC"], ["CD_ACG"]] },
+    { lijn: true, kolommen: [["CD_ACROMIO"], ["CD_RC_TREAT"]] },
+    { lijn: true, kolommen: [["CD_EXTRA_INFO_SUBACROMIAAL"]] }] },
   postopSectie("Schouder", "3.5 Postoperatief beleid"),
 ];
 
@@ -110,6 +116,8 @@ export const SCHOUDER_ARTRO: FormulierConfig = {
   labels: LABELS,
   soorten: SOORTEN,
   regels: { ...PEROP_REGELS, ...POSTOP_REGELS, ...REGELS },
+  // Scheurgrootte van klein naar massief (anders alfabetisch: Groot, Klein, Massief, Medium).
+  volgorde: { CD_CUFF_MS: ["small_lt1cm", "medium_1to3cm", "large_3to5cm", "massive_gt5cm"] },
   verplichteSecties: 5,
   afbeeldingen: [
     { voor: "CD_SUBSCAP_LAFOSSE", src: "/classificaties/lafosse.png", alt: "Lafosse-classificatie van de subscapularis" },
