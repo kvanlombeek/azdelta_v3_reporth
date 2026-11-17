@@ -136,11 +136,12 @@ def test_voorbereiden_dubbele_rijen_worden_een_rij(monkeypatch):
 
 class FakeCursor:
     def __init__(self, log, bestaat=True, stuk_bij=None):
-        self.log, self.bestaat, self.stuk_bij = log, bestaat, stuk_bij
+        self.log, self.bestaat, self.stuk_bij, self.laatste = log, bestaat, stuk_bij, ""
 
     async def execute(self, sql, params=None):
         if self.stuk_bij and self.stuk_bij in sql:
             raise RuntimeError("db")
+        self.laatste = sql
         self.log.append(("execute", sql, params))
 
     async def executemany(self, sql, params):
@@ -149,7 +150,9 @@ class FakeCursor:
         self.log.append(("executemany", sql, list(params)))
 
     async def fetchone(self):
-        return (5,) if self.bestaat else None
+        if not self.bestaat:
+            return None
+        return (None, None, None, None) if "FOR UPDATE" in self.laatste else (5,)
 
 
 class FakeConn:
@@ -197,8 +200,26 @@ def test_bestaande_ingreep_vervangt_kindrijen_en_raakt_imported_niet_aan(monkeyp
     monkeypatch.setattr(db, "pool", FakePool(log))
     asyncio.run(opslag.bewaar(5, RIJEN))
     sqls = [e[1].split()[0] + " " + e[1].split()[1] for e in log if e[0] != "begin" and e[0] != "commit"]
-    assert sqls == ["UPDATE procedures_production.ingrepen", "DELETE FROM", "DELETE FROM", "INSERT INTO", "INSERT INTO"]
-    assert "imported" not in log[1][1]
+    assert sqls == ["SELECT cd_comorb,", "UPDATE procedures_production.ingrepen", "DELETE FROM", "DELETE FROM", "INSERT INTO", "INSERT INTO"]
+    assert "imported" not in log[2][1]
+
+
+def test_update_laat_comorbiditeit_en_momentopname_staan_als_er_geen_nieuwe_is():
+    from psycopg.types.json import Jsonb
+
+    bestaand = ("a|b", "x|y", "Roker", {"bmi": 26.0})
+    assert opslag.samenvoegen(bestaand, {})["cd_comorb"] == "a|b"
+    zonder = opslag.samenvoegen(bestaand, {"cd_comorb": None, "comorbiditeiten": None, "tx_comorb_oth": None, "patient_gegevens": None})
+    assert (zonder["cd_comorb"], zonder["comorbiditeiten"], zonder["tx_comorb_oth"]) == ("a|b", "x|y", "Roker")
+    assert zonder["patient_gegevens"].obj == {"bmi": 26.0}
+    nieuw = opslag.samenvoegen(bestaand, {"cd_comorb": "c", "comorbiditeiten": "z", "tx_comorb_oth": None, "patient_gegevens": Jsonb({"bmi": 30})})
+    assert (nieuw["cd_comorb"], nieuw["comorbiditeiten"], nieuw["tx_comorb_oth"]) == ("c", "z", None) and nieuw["patient_gegevens"].obj == {"bmi": 30}
+    leeg = opslag.samenvoegen((None, None, None, None), {})
+    assert leeg == {"cd_comorb": None, "comorbiditeiten": None, "tx_comorb_oth": None, "patient_gegevens": None}
+
+
+def test_update_sql_heeft_geen_coalesce_of_case_met_parameters():
+    assert "COALESCE" not in opslag.UPDATE_INGREEP_SQL and "CASE" not in opslag.UPDATE_INGREEP_SQL
 
 
 def test_fout_halverwege_geeft_rollback(monkeypatch):
@@ -433,3 +454,17 @@ def test_details_sleutels_per_formulier():
         opslag.valideer_details(KNIE, {"CA_POSTOP_WB": ["a"]})  # knie-TKP heeft geen postoperatief blok
     with pytest.raises(opslag.OpslagFout):
         opslag.valideer_details(heup, {"_3KnieTKP_CD_X": "1"})  # sleutel van een ander formulier
+
+
+def test_fout_tekst_toont_enkel_veilige_details():
+    from types import SimpleNamespace
+
+    from app.db import fout_tekst
+
+    class Fout(Exception):
+        def __init__(self, sqlstate, melding):
+            self.sqlstate, self.diag = sqlstate, SimpleNamespace(message_primary=melding)
+
+    assert fout_tekst(RuntimeError("geheim")) == "RuntimeError"
+    assert fout_tekst(Fout("42P18", "could not determine data type of parameter $5")) == "Fout sqlstate=42P18 melding=could not determine data type of parameter $5"
+    assert fout_tekst(Fout("22P02", 'invalid input syntax for type integer: "123456"')) == "Fout sqlstate=22P02"  # kan een waarde bevatten

@@ -598,8 +598,34 @@ def test_operatienummer_van_de_rug_gaat_niet_naar_de_brief():
     assert rijen and all("CD_BILL" not in str(r) and "222111" not in str(r) for r in rijen)
 
 
-def test_bewaar_sql_typeert_de_parameters_in_coalesce():
-    # Zonder cast kan PostgreSQL het type van een parameter in COALESCE(%(origineel)s, %(brief)s) niet bepalen
-    # (AmbiguousParameter, 503 bij het bewaren van de brief); mocks vangen dat niet op.
-    assert "COALESCE(%(origineel)s::varchar, %(brief)s::varchar)" in brief.BEWAAR_SQL
-    assert "COALESCE(%(origineel)s::varchar, aibrieven_ingrepen.aibrief_origineel)" in brief.BEWAAR_SQL
+def test_bewaar_brief_kiest_de_sql_in_python_en_gebruikt_geen_coalesce(monkeypatch):
+    # PostgreSQL kan het type van een parameter in COALESCE(%(x)s, ...) niet afleiden (AmbiguousParameter, 503); mocks vangen dat niet op.
+    for sql in (brief.BEWAAR_MET_ORIGINEEL_SQL, brief.BEWAAR_ZONDER_ORIGINEEL_SQL):
+        assert "COALESCE" not in sql and "{" not in sql
+    assert "aibrief_origineel = EXCLUDED" in brief.BEWAAR_MET_ORIGINEEL_SQL and "aibrief_origineel =" not in brief.BEWAAR_ZONDER_ORIGINEEL_SQL
+
+    uitgevoerd = []
+
+    class Conn:
+        async def execute(self, sql, params):
+            uitgevoerd.append((sql, params))
+
+    class Pool:
+        def connection(self, timeout=None):
+            conn = Conn()
+
+            class Ctx:
+                async def __aenter__(self_):
+                    return conn
+
+                async def __aexit__(self_, *a):
+                    return False
+
+            return Ctx()
+
+    monkeypatch.setattr(brief.db, "pool", Pool())
+    ingreep = {"patient_id": "P1", "ingreep_id": 7, "procedure_key": "K1", "domein": "Knie", "arts_email": "a@b.be"}
+    asyncio.run(brief.bewaar(ingreep, " tekst ", "ai"))
+    asyncio.run(brief.bewaar(ingreep, "tekst", None))
+    assert uitgevoerd[0][0] == brief.BEWAAR_MET_ORIGINEEL_SQL and uitgevoerd[0][1]["origineel"] == "ai"
+    assert uitgevoerd[1][0] == brief.BEWAAR_ZONDER_ORIGINEEL_SQL and uitgevoerd[1][1]["origineel"] == "tekst"  # nieuwe rij: de brief is het origineel

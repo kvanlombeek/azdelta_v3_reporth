@@ -44,15 +44,18 @@ ORDER BY date_entry DESC
 LIMIT 1
 """
 
-BEWAAR_SQL = """
+# Geen COALESCE met parameters: PostgreSQL kan het type dan niet afleiden (AmbiguousParameter). Python kiest de variant:
+# met een nieuw AI-origineel wordt dat mee bewaard, zonder blijft het bestaande origineel staan (een nieuwe rij krijgt de brief als origineel).
+_BEWAAR_SQL = """
 INSERT INTO procedures_production.aibrieven_ingrepen
     (patient_id, ingreep_id, procedure_key, domein, date_entry, aibrief, aibrief_origineel, arts_email, type_ai_brief)
 VALUES (%(patient_id)s, %(ingreep_id)s, %(procedure_key)s, %(domein)s, CURRENT_TIMESTAMP, %(brief)s,
-        COALESCE(%(origineel)s::varchar, %(brief)s::varchar), %(arts_email)s, 'selfLearning')
+        %(origineel)s, %(arts_email)s, 'selfLearning')
 ON CONFLICT (patient_id, ingreep_id, procedure_key)
-DO UPDATE SET date_entry = CURRENT_TIMESTAMP, domein = EXCLUDED.domein, aibrief = EXCLUDED.aibrief,
-              aibrief_origineel = COALESCE(%(origineel)s::varchar, aibrieven_ingrepen.aibrief_origineel)
+DO UPDATE SET date_entry = CURRENT_TIMESTAMP, domein = EXCLUDED.domein, aibrief = EXCLUDED.aibrief{origineel}
 """
+BEWAAR_MET_ORIGINEEL_SQL = _BEWAAR_SQL.format(origineel=",\n              aibrief_origineel = EXCLUDED.aibrief_origineel")
+BEWAAR_ZONDER_ORIGINEEL_SQL = _BEWAAR_SQL.format(origineel="")
 
 MAX_BRIEF = 30000  # tekens
 POGINGEN = 3  # zoals in Retool: bij een fout tot drie keer opnieuw, met een seconde pauze
@@ -262,7 +265,7 @@ async def bewaar(ingreep: dict, brief: str, origineel: str | None) -> None:
         raise BriefFout("De brief is leeg of te lang.")
     params = {
         "patient_id": ingreep["patient_id"], "ingreep_id": ingreep["ingreep_id"], "procedure_key": ingreep["procedure_key"],
-        "domein": ingreep["domein"], "brief": brief, "origineel": origineel, "arts_email": ingreep["arts_email"],
+        "domein": ingreep["domein"], "brief": brief, "origineel": origineel or brief, "arts_email": ingreep["arts_email"],
     }
     async with db.pool.connection(timeout=5) as conn:
-        await conn.execute(BEWAAR_SQL, params)
+        await conn.execute(BEWAAR_MET_ORIGINEEL_SQL if origineel else BEWAAR_ZONDER_ORIGINEEL_SQL, params)

@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field
 from app import brief, brieven_overzicht, cache, demo, detailformulier, generic_formulier, groep, ingrepen, nomenclatuur_zoek, opslag, patient_zoek, patienten, planning, procedures, tarificatie, tarificatie_codes
 from app.auth import log
 from app.config import ORTHO_GROUP, settings
+from app.db import fout_tekst
 
 
 
@@ -38,7 +39,7 @@ async def groepen(request: Request):
     try:
         lijst = await groep.groepen()
     except Exception as exc:
-        log.warning("groepen niet geladen fout=%s", type(exc).__name__)
+        log.warning("groepen niet geladen fout=%s", fout_tekst(exc))
         return JSONResponse({"detail": "De database is even niet bereikbaar."}, status_code=503)
     return {"groepen": lijst, "gekozen": groep.huidig.get(), "standaard": ORTHO_GROUP}
 
@@ -51,7 +52,7 @@ async def kies_groep(verzoek: GroepKeuze, request: Request):
     try:
         lijst = await groep.groepen()
     except Exception as exc:
-        log.warning("groep niet gewijzigd fout=%s", type(exc).__name__)
+        log.warning("groep niet gewijzigd fout=%s", fout_tekst(exc))
         return JSONResponse({"detail": "De database is even niet bereikbaar."}, status_code=503)
     if verzoek.groep not in lijst:
         raise HTTPException(422, "Onbekende groep.")
@@ -86,7 +87,7 @@ async def weekplanning(request: Request, week: str = "", arts: str = "", onthoud
             overzicht = planning.weekoverzicht(rows, maandag)
             ontbrekend = planning.ontbrekend_json(ontbrekende_rijen)
     except Exception as exc:
-        log.warning("planning niet geladen fout=%s", type(exc).__name__)
+        log.warning("planning niet geladen fout=%s", fout_tekst(exc))
         return JSONResponse({"detail": "De database is even niet bereikbaar."}, status_code=503)
 
     return {
@@ -133,7 +134,7 @@ async def nieuwe_tarificatie(patient_id: str, planning_hash: str, request: Reque
     except HTTPException:
         raise
     except Exception as exc:
-        log.warning("tarificatie niet geladen fout=%s", type(exc).__name__)
+        log.warning("tarificatie niet geladen fout=%s", fout_tekst(exc))
         return JSONResponse({"detail": "De database is even niet bereikbaar."}, status_code=503)
 
     return {
@@ -160,7 +161,7 @@ async def catalogus_procedures():
     try:
         data = await procedures.catalogus()
     except Exception as exc:
-        log.warning("catalogus niet geladen fout=%s", type(exc).__name__)
+        log.warning("catalogus niet geladen fout=%s", fout_tekst(exc))
         return JSONResponse({"detail": "De database is even niet bereikbaar."}, status_code=503)
     # De lijst wijzigt zelden: een uur in de browser bijhouden volstaat (admins niet: die willen wijzigingen meteen zien).
     return JSONResponse(data, headers={"Cache-Control": "no-store" if cache.omzeilen.get() else "private, max-age=3600"})
@@ -178,7 +179,7 @@ async def zoek_procedures(request: Request, q: str = Query("", max_length=200), 
     try:
         return await procedures.zoek(q, domein or None, k, sorteer)
     except Exception as exc:
-        log.warning("procedures niet geladen fout=%s", type(exc).__name__)
+        log.warning("procedures niet geladen fout=%s", fout_tekst(exc))
         return JSONResponse({"detail": "De database is even niet bereikbaar."}, status_code=503)
 
 
@@ -188,7 +189,7 @@ async def zoek_nomenclatuur(q: str = Query("", max_length=200), verblijf: Litera
     try:
         return {"resultaten": await nomenclatuur_zoek.zoek(q, verblijf)}
     except Exception as exc:
-        log.warning("nomenclatuur niet doorzocht fout=%s", type(exc).__name__)
+        log.warning("nomenclatuur niet doorzocht fout=%s", fout_tekst(exc))
         return JSONResponse({"detail": "De database is even niet bereikbaar."}, status_code=503)
 
 
@@ -218,7 +219,7 @@ async def bereken_tarificatie(verzoek: BerekenVerzoek):
     except tarificatie_codes.OnbekendeProcedure:
         raise HTTPException(422, "Onbekende procedure.")
     except Exception as exc:
-        log.warning("tarificatie niet berekend fout=%s", type(exc).__name__)
+        log.warning("tarificatie niet berekend fout=%s", fout_tekst(exc))
         return JSONResponse({"detail": "De database is even niet bereikbaar."}, status_code=503)
 
     try:
@@ -276,7 +277,7 @@ async def historiek(
     except HTTPException:
         raise
     except Exception as exc:
-        log.warning("ingrepen niet geladen fout=%s", type(exc).__name__)
+        log.warning("ingrepen niet geladen fout=%s", fout_tekst(exc))
         return JSONResponse({"detail": "De database is even niet bereikbaar."}, status_code=503)
 
     return {
@@ -306,7 +307,7 @@ async def overzicht_brieven(
     except HTTPException:
         raise
     except Exception as exc:
-        log.warning("brievenoverzicht niet geladen fout=%s", type(exc).__name__)
+        log.warning("brievenoverzicht niet geladen fout=%s", fout_tekst(exc))
         return JSONResponse({"detail": "De database is even niet bereikbaar."}, status_code=503)
     return {
         "artsen": [{"email": e, "naam": n} for e, n in sorted(namen.items(), key=lambda x: x[1])],
@@ -340,7 +341,7 @@ async def bestaande_tarificatie(ingreep_id: int, request: Request):
     except HTTPException:
         raise
     except Exception as exc:
-        log.warning("bestaande tarificatie niet geladen fout=%s", type(exc).__name__)
+        log.warning("bestaande tarificatie niet geladen fout=%s", fout_tekst(exc))
         return JSONResponse({"detail": "De database is even niet bereikbaar."}, status_code=503)
 
     voorinvulling = tarificatie.voorinvulling(
@@ -405,7 +406,7 @@ async def detailformulier_openen(formulier: str, ingreep_id: int, request: Reque
     except HTTPException:
         raise
     except Exception as exc:
-        log.warning("detailformulier niet geladen formulier=%s fout=%s", formulier, type(exc).__name__)
+        log.warning("detailformulier niet geladen formulier=%s fout=%s", formulier, fout_tekst(exc))
         return JSONResponse({"detail": "De database is even niet bereikbaar."}, status_code=503)
 
     try:
@@ -413,7 +414,7 @@ async def detailformulier_openen(formulier: str, ingreep_id: int, request: Reque
         bron = [a["email"] for a in await ingrepen.artsen(demo.PREFILL_GROEP)] if settings.demo_mode else list(namen)
         voorstellen = await detailformulier.prefills_formulier(formulier, ingreep, bron)
     except Exception as exc:  # zonder voorstellen blijft het formulier bruikbaar
-        log.warning("prefills detailformulier niet berekend formulier=%s fout=%s", formulier, type(exc).__name__)
+        log.warning("prefills detailformulier niet berekend formulier=%s fout=%s", formulier, fout_tekst(exc))
         voorstellen = {}
 
     nummer = None
@@ -422,7 +423,7 @@ async def detailformulier_openen(formulier: str, ingreep_id: int, request: Reque
             codes = [t["nomenclatuur"] for t in tarief_rijen if t["nomenclatuur"]]
             nummer = tarificatie_codes.operatienummer(tarief_rijen, await tarificatie_codes.nomenclatuur_van(codes)) if codes else None
         except Exception as exc:
-            log.warning("operatienummer niet berekend fout=%s", type(exc).__name__)
+            log.warning("operatienummer niet berekend fout=%s", fout_tekst(exc))
 
     return {
         "operatienummer": nummer,
@@ -461,7 +462,7 @@ async def generic_formulier_openen(ingreep_id: int, request: Request):
     except HTTPException:
         raise
     except Exception as exc:
-        log.warning("generiek formulier niet geladen fout=%s", type(exc).__name__)
+        log.warning("generiek formulier niet geladen fout=%s", fout_tekst(exc))
         return JSONResponse({"detail": "De database is even niet bereikbaar."}, status_code=503)
 
     return {
@@ -504,7 +505,7 @@ async def generic_formulier_opslaan(ingreep_id: int, verzoek: GenericOpslaan, re
     except opslag.OpslagFout as fout:
         raise HTTPException(422, str(fout))
     except Exception as exc:
-        log.warning("generiek formulier niet opgeslagen fout=%s", type(exc).__name__)
+        log.warning("generiek formulier niet opgeslagen fout=%s", fout_tekst(exc))
         return JSONResponse({"detail": "Opslaan is mislukt. Er is niets bewaard."}, status_code=503)
     return {"ingreep_id": ingreep_id}
 
@@ -592,7 +593,7 @@ async def nieuwe_tarificatie_opslaan(verzoek: NieuweTarificatie, request: Reques
     except opslag.OpslagFout as fout:
         raise HTTPException(422, str(fout))
     except Exception as exc:
-        log.warning("tarificatie niet opgeslagen fout=%s", type(exc).__name__)
+        log.warning("tarificatie niet opgeslagen fout=%s", fout_tekst(exc))
         return JSONResponse({"detail": "Opslaan is mislukt. Er is niets bewaard."}, status_code=503)
     log.info("ingreep opgeslagen nieuw")
     return {"ingreep_id": ingreep_id}
@@ -619,7 +620,7 @@ async def bestaande_tarificatie_opslaan(ingreep_id: int, verzoek: TarificatieOps
     except opslag.OpslagFout as fout:
         raise HTTPException(422, str(fout))
     except Exception as exc:
-        log.warning("tarificatie niet opgeslagen fout=%s", type(exc).__name__)
+        log.warning("tarificatie niet opgeslagen fout=%s", fout_tekst(exc))
         return JSONResponse({"detail": "Opslaan is mislukt. Er is niets bewaard."}, status_code=503)
     log.info("ingreep opgeslagen bijgewerkt")
     return {"ingreep_id": ingreep_id}
@@ -651,7 +652,7 @@ async def detailformulier_opslaan(formulier: str, ingreep_id: int, verzoek: Deta
     except opslag.OpslagFout as fout:
         raise HTTPException(422, str(fout))
     except Exception as exc:
-        log.warning("detailformulier niet opgeslagen formulier=%s fout=%s", formulier, type(exc).__name__)
+        log.warning("detailformulier niet opgeslagen formulier=%s fout=%s", formulier, fout_tekst(exc))
         return JSONResponse({"detail": "Opslaan is mislukt. Er is niets bewaard."}, status_code=503)
     return {"ingreep_id": ingreep_id}
 
@@ -683,7 +684,7 @@ async def brief_voorbereiden(ingreep_id: int, request: Request):
     except HTTPException:
         raise
     except Exception as exc:
-        log.warning("brief niet voorbereid fout=%s", type(exc).__name__)
+        log.warning("brief niet voorbereid fout=%s", fout_tekst(exc))
         return JSONResponse({"detail": "De database is even niet bereikbaar."}, status_code=503)
     return {"ingreep": _ingreep_kop(ingreep, namen), **voorbereid}
 
@@ -697,7 +698,7 @@ async def brief_tekst(ingreep_id: int, request: Request):
     except HTTPException:
         raise
     except Exception as exc:
-        log.warning("brieftekst niet geladen fout=%s", type(exc).__name__)
+        log.warning("brieftekst niet geladen fout=%s", fout_tekst(exc))
         return JSONResponse({"detail": "De database is even niet bereikbaar."}, status_code=503)
     if bewaard is None:
         raise HTTPException(404)
@@ -721,7 +722,7 @@ async def brief_genereren(ingreep_id: int, request: Request):
         log.warning("brief niet gegenereerd")
         return JSONResponse({"detail": str(fout)}, status_code=503)
     except Exception as exc:
-        log.warning("brief niet gegenereerd fout=%s", type(exc).__name__)
+        log.warning("brief niet gegenereerd fout=%s", fout_tekst(exc))
         return JSONResponse({"detail": "De brief kon niet worden gemaakt. Probeer het zo meteen opnieuw."}, status_code=503)
     log.info("brief gegenereerd tekens=%d", len(tekst))
     return {"brief": tekst, "prompt": voorbereid["prompt"]}
@@ -743,7 +744,7 @@ async def brief_opslaan(ingreep_id: int, verzoek: BriefOpslaan, request: Request
     except brief.BriefFout as fout:
         raise HTTPException(422, str(fout))
     except Exception as exc:
-        log.warning("brief niet opgeslagen fout=%s", type(exc).__name__)
+        log.warning("brief niet opgeslagen fout=%s", fout_tekst(exc))
         return JSONResponse({"detail": "Opslaan is mislukt. Er is niets bewaard."}, status_code=503)
     log.info("brief opgeslagen")
     return {"ingreep_id": ingreep_id}
@@ -765,7 +766,7 @@ async def verwijder_ingreep(ingreep_id: int, request: Request):
     except opslag.IngreepOnbekend:
         raise HTTPException(404)
     except Exception as exc:
-        log.warning("ingreep niet verwijderd fout=%s", type(exc).__name__)
+        log.warning("ingreep niet verwijderd fout=%s", fout_tekst(exc))
         return JSONResponse({"detail": "Verwijderen is mislukt. Er is niets verwijderd."}, status_code=503)
     return {"ingreep_id": ingreep_id}
 
@@ -789,7 +790,7 @@ async def demo_start(nr: int):
     try:
         resultaat = await demo.start(profiel, planning.vandaag())
     except Exception as exc:
-        log.warning("demo niet gestart fout=%s", type(exc).__name__)
+        log.warning("demo niet gestart fout=%s", fout_tekst(exc))
         return JSONResponse({"detail": "De database is even niet bereikbaar."}, status_code=503)
     if resultaat is None:
         log.warning("demopatient ontbreekt nr=%d", nr)
@@ -823,7 +824,7 @@ async def zoek_patient(patient_id: str, request: Request):
     except HTTPException:
         raise
     except Exception as exc:
-        log.warning("patiënt niet gezocht fout=%s", type(exc).__name__)
+        log.warning("patiënt niet gezocht fout=%s", fout_tekst(exc))
         return JSONResponse({"detail": "De database is even niet bereikbaar."}, status_code=503)
     return {
         "patient_id": patient_id,
@@ -868,7 +869,7 @@ async def nieuwe_patient(verzoek: NieuwePatient, request: Request):
     except patient_zoek.PatientFout as fout:
         raise HTTPException(409 if "bestaat al" in str(fout) else 422, str(fout))
     except Exception as exc:
-        log.warning("patiënt niet aangemaakt fout=%s", type(exc).__name__)
+        log.warning("patiënt niet aangemaakt fout=%s", fout_tekst(exc))
         return JSONResponse({"detail": "Aanmaken is mislukt. Er is niets bewaard."}, status_code=503)
     log.info("patiënt aangemaakt")
     return {"patient_id": verzoek.patient_id, "planning_hash": hash_}
@@ -901,7 +902,7 @@ async def nieuwe_ingreep_voor_patient(patient_id: str, request: Request):
     except HTTPException:
         raise
     except Exception as exc:
-        log.warning("nieuwe ingreep niet gestart fout=%s", type(exc).__name__)
+        log.warning("nieuwe ingreep niet gestart fout=%s", fout_tekst(exc))
         return JSONResponse({"detail": "Starten is mislukt. Er is niets bewaard."}, status_code=503)
     log.info("nieuwe ingreep gestart voor bestaande patiënt")
     return {"patient_id": patient_id, "planning_hash": hash_}

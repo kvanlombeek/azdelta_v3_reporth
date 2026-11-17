@@ -134,6 +134,7 @@ python -m pytest
 
 - **SQL haalt op, Python verwerkt.** Simpele, altijd geparametriseerde queries. Waarden die de *structuur* bepalen (kolomnamen, sortering) via een whitelist.
 - **Kleine stappen**: liever meerdere kleine testbare functies dan één grote.
+- **Geen `COALESCE`, `CASE` of `IS NULL` met parameters in SQL** (PostgreSQL kan het type dan niet afleiden: `AmbiguousParameter`, 503); kies de waarde of de variant in Python en stuur gewone parameters naar een kolom. De tests mocken de database en zien dit niet: draai vóór elke deploy `python scripts/controleer_sql.py` (proxy aan; laat elke SQL-constante met `EXPLAIN` in een read-only transactie door de echte database controleren). Bij een databasefout logt `db.fout_tekst` de SQLSTATE en, voor fouten in de query zelf (klasse 42), de Postgres-melding.
 - **Geen HTML in Python**: loginfouten zijn redirects naar `/fout?reden=<code>` (enkel codes). Nooit `dangerouslySetInnerHTML`.
 - **Toegang**: `/api/*` geeft 401 zonder sessie; nieuwe data hoort altijd onder `/api`. De frontend stuurt bij een 401 naar `/aanmelden`.
 - **Middleware-volgorde** (`main.py`): de laatst toegevoegde draait eerst. `SessionMiddleware` moet als laatste worden toegevoegd. Uitvoering: Session → SecurityHeaders → LoginRequired → routes (frontend-mount laatst).

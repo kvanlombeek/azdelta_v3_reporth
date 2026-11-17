@@ -20,3 +20,17 @@ pool = AsyncConnectionPool(
     kwargs={"application_name": "reporth-demo" if settings.demo_mode else "reporth-v3"},
 )
 
+
+
+def fout_tekst(exc: BaseException) -> str:
+    """Voor het log: de foutklasse, bij een databasefout ook de SQLSTATE. Bij fouten in de query zelf (klasse 42, bv. AmbiguousParameter)
+    ook de Postgres-melding ("could not determine data type of parameter $5"): die bevat geen gegevens. Andere meldingen kunnen
+    waarden bevatten en worden nooit gelogd."""
+    tekst = type(exc).__name__
+    sqlstate = getattr(exc, "sqlstate", None)
+    if not sqlstate:
+        return tekst
+    tekst += f" sqlstate={sqlstate}"
+    if sqlstate.startswith("42"):
+        tekst += f" melding={exc.diag.message_primary}"
+    return tekst
