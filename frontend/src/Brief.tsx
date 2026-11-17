@@ -83,21 +83,31 @@ function BriefScherm({ data }: { data: BriefAntwoord }) {
     genereer();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  // De brief wordt in het patiëntendossier geplakt: de tekst gaat naar het klembord. De kopie start meteen bij de klik (browsers eisen dat),
-  // parallel met het opslaan, en dus ook als het opslaan mislukt: de arts kan dan toch verder.
-  const kopieer = (): Promise<boolean> =>
-    navigator.clipboard.writeText(tekst).then(() => true, () => false).then((ok) => { setKlembord(ok ? "gekopieerd" : "mislukt"); return ok; });
+  // De brief wordt in het patiëntendossier geplakt, dus pas na een geslaagd opslaan naar het klembord. Browsers eisen dat het kopiëren
+  // vanuit de klik start: daarom geven we het klembord nu al een belofte (ClipboardItem) die de tekst pas oplevert als het opslaan gelukt is.
+  // Mislukt het opslaan, dan blijft het klembord ongemoeid. Zonder ClipboardItem (oudere browsers) kopiëren we na het opslaan.
+  const kopieerNaOpslaan = (opslaan: Promise<unknown>): Promise<boolean> => {
+    const nu = tekst;
+    if (typeof ClipboardItem !== "undefined" && navigator.clipboard?.write) {
+      const blob = opslaan.then(() => new Blob([nu], { type: "text/plain" }));
+      return navigator.clipboard.write([new ClipboardItem({ "text/plain": blob })]).then(() => true, () => false);
+    }
+    return opslaan.then(() => navigator.clipboard.writeText(nu)).then(() => true, () => false);
+  };
+  const kopieerNu = (): Promise<boolean> => // enkel voor een opgeslagen brief (de knop in de popup)
+    navigator.clipboard.writeText(bewaard).then(() => true, () => false).then((ok) => { setKlembord(ok ? "gekopieerd" : "mislukt"); return ok; });
   const bewaar = () => {
     setBezig("opslaan");
     setFout(null);
     setFoutStatus(null);
     setKlembord(null);
-    const kopie = kopieer();
-    bewaarBrief(ingreep.ingreep_id, tekst, origineel)
+    const opslaan = bewaarBrief(ingreep.ingreep_id, tekst, origineel);
+    const kopie = kopieerNaOpslaan(opslaan);
+    opslaan
       .then(async () => {
         setBewaard(tekst);
         setOrigineel(null);
-        await kopie; // de popup toont of het kopiëren gelukt is
+        setKlembord((await kopie) ? "gekopieerd" : "mislukt"); // de popup toont of het kopiëren gelukt is
         setKlaar(true);
       })
       .catch((e: unknown) => {
@@ -154,23 +164,19 @@ function BriefScherm({ data }: { data: BriefAntwoord }) {
           <button type="button" disabled={!gewijzigd || tekst.trim() === "" || bezig !== null} onClick={bewaar} className={tekst.trim() && gewijzigd ? KNOP_ACCENT : KNOP}>
             <IcoonOpslaan />{bezig === "opslaan" ? "Opslaan…" : "Opslaan"}
           </button>
-          {tekst.trim() !== "" && (
-            <button type="button" disabled={bezig !== null} onClick={() => { kopieer(); }} className={KNOP}>Kopieer</button>
-          )}
           {!gewijzigd && bewaard !== "" && (
             <span role="status" className={`text-sm ${klembord === "mislukt" ? "text-red-700" : "text-muted"}`}>
               {klembord === "gekopieerd" ? "Opgeslagen en gekopieerd ✓ Plak de brief nu in het patiëntendossier." : "Opgeslagen ✓"}
               {klembord === "mislukt" && " Kopiëren is mislukt: selecteer de tekst en kopieer ze zelf."}
             </span>
           )}
-          {gewijzigd && klembord === "gekopieerd" && bezig === null && <span role="status" className="text-sm text-muted">Gekopieerd ✓</span>}
           {gewijzigd && tekst !== "" && bezig === null && <span className="text-sm text-amber-800">Nog niet opgeslagen</span>}
         </div>
         {fout && (
           <div role="alert" className="mt-3 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-900 ring-1 ring-red-200">
             <p className="font-medium">{foutStatus === 401 ? "Je sessie is verlopen, de brief is nog niet opgeslagen." : `${fout} De brief is nog niet opgeslagen.`}</p>
             <p className="mt-1">
-              Je tekst staat nog op het scherm{klembord === "gekopieerd" ? " en is gekopieerd naar je klembord, dus je kunt ze al plakken in het patiëntendossier" : ""}.
+              Je tekst staat nog op het scherm en is niet gekopieerd.
               {foutStatus === 401
                 ? " Meld je opnieuw aan in een nieuw tabblad en klik daarna hier opnieuw op Opslaan."
                 : " Klik opnieuw op Opslaan; lukt het niet, meld het dan aan Reporth met het ingreepnummer en het uur."}
@@ -180,7 +186,7 @@ function BriefScherm({ data }: { data: BriefAntwoord }) {
         )}
       </section>
 
-      {klaar && <KlaarPopup gekopieerd={klembord === "gekopieerd"} kopieer={() => { void kopieer(); }} sluit={() => setKlaar(false)} />}
+      {klaar && <KlaarPopup gekopieerd={klembord === "gekopieerd"} kopieer={() => { void kopieerNu(); }} sluit={() => setKlaar(false)} />}
 
       <Inspectie data={data} prompt={prompt} />
     </div>
