@@ -749,7 +749,7 @@ async def brief_opslaan(ingreep_id: int, verzoek: BriefOpslaan, request: Request
     except brief.BriefFout as fout:
         raise HTTPException(422, str(fout))
     except Exception as exc:
-        log.warning("brief niet opgeslagen fout=%s", fout_tekst(exc))
+        log.warning("brief niet opgeslagen ingreep=%s fout=%s", ingreep_id, fout_tekst(exc))
         return JSONResponse({"detail": "Opslaan is mislukt. Er is niets bewaard."}, status_code=503)
     log.info("brief opgeslagen")
     return {"ingreep_id": ingreep_id}

@@ -56,6 +56,8 @@ function BriefScherm({ data }: { data: BriefAntwoord }) {
   const [bevestig, setBevestig] = useState(false);
   const [fout, setFout] = useState<string | null>(null);
   const [klembord, setKlembord] = useState<"gekopieerd" | "mislukt" | null>(null); // resultaat van de laatste kopieeractie
+  const [foutStatus, setFoutStatus] = useState<number | null>(null); // HTTP-status van de laatste opslagfout (401 = sessie verlopen)
+  const [klaar, setKlaar] = useState(false); // popup na het opslaan
   const gewijzigd = tekst !== bewaard;
 
   // Een niet-bewaarde brief gaat niet verloren door per ongeluk te sluiten.
@@ -81,17 +83,31 @@ function BriefScherm({ data }: { data: BriefAntwoord }) {
     genereer();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  // De brief wordt in HIX geplakt: de tekst gaat naar het klembord. De kopie start meteen bij de klik (browsers eisen dat), parallel met het opslaan.
+  // De brief wordt in het patiëntendossier geplakt: de tekst gaat naar het klembord. De kopie start meteen bij de klik (browsers eisen dat),
+  // parallel met het opslaan, en dus ook als het opslaan mislukt: de arts kan dan toch verder.
   const kopieer = (): Promise<boolean> =>
     navigator.clipboard.writeText(tekst).then(() => true, () => false).then((ok) => { setKlembord(ok ? "gekopieerd" : "mislukt"); return ok; });
   const bewaar = () => {
     setBezig("opslaan");
     setFout(null);
+    setFoutStatus(null);
     setKlembord(null);
-    kopieer();
+    const kopie = kopieer();
     bewaarBrief(ingreep.ingreep_id, tekst, origineel)
-      .then(() => { setBewaard(tekst); setOrigineel(null); })
-      .catch((e: unknown) => setFout(e instanceof Error ? e.message : "Opslaan is mislukt."))
+      .then(async () => {
+        setBewaard(tekst);
+        setOrigineel(null);
+        await kopie; // de popup toont of het kopiëren gelukt is
+        setKlaar(true);
+      })
+      .catch((e: unknown) => {
+        console.warn(e);
+        const status = e instanceof ApiFout ? e.status : null;
+        setFoutStatus(status);
+        // De boodschap van de server (ongeldige invoer, geen toegang, geen verbinding) als ze bruikbaar is; anders een algemene melding.
+        const eigen = e instanceof ApiFout && (status === 0 || status === 401 || status === 403 || status === 404 || status === 422);
+        setFout(eigen ? (e as ApiFout).message : "Er ging iets mis bij het opslaan.");
+      })
       .finally(() => setBezig(null));
   };
 
@@ -149,9 +165,22 @@ function BriefScherm({ data }: { data: BriefAntwoord }) {
           )}
           {gewijzigd && klembord === "gekopieerd" && bezig === null && <span role="status" className="text-sm text-muted">Gekopieerd ✓</span>}
           {gewijzigd && tekst !== "" && bezig === null && <span className="text-sm text-amber-800">Nog niet opgeslagen</span>}
-          {fout && <span role="alert" className="text-sm text-red-700">{fout}</span>}
         </div>
+        {fout && (
+          <div role="alert" className="mt-3 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-900 ring-1 ring-red-200">
+            <p className="font-medium">{foutStatus === 401 ? "Je sessie is verlopen, de brief is nog niet opgeslagen." : `${fout} De brief is nog niet opgeslagen.`}</p>
+            <p className="mt-1">
+              Je tekst staat nog op het scherm{klembord === "gekopieerd" ? " en is gekopieerd naar je klembord, dus je kunt ze al plakken in het patiëntendossier" : ""}.
+              {foutStatus === 401
+                ? " Meld je opnieuw aan in een nieuw tabblad en klik daarna hier opnieuw op Opslaan."
+                : " Klik opnieuw op Opslaan; lukt het niet, meld het dan aan Reporth met het ingreepnummer en het uur."}
+            </p>
+            {foutStatus === 401 && <a href="/aanmelden" target="_blank" rel="noreferrer" className={`mt-2 inline-block font-medium underline ${FOCUS}`}>Opnieuw aanmelden (nieuw tabblad)</a>}
+          </div>
+        )}
       </section>
+
+      {klaar && <KlaarPopup gekopieerd={klembord === "gekopieerd"} kopieer={() => { void kopieer(); }} sluit={() => setKlaar(false)} />}
 
       <Inspectie data={data} prompt={prompt} />
     </div>
@@ -350,6 +379,38 @@ function Prompt({ prompt }: { prompt: string }) {
         <button type="button" onClick={kopieer} className={KNOP}>{gekopieerd ? "Gekopieerd ✓" : "Kopieer"}</button>
       </div>
       <pre className="mt-2 max-h-[40rem] overflow-auto whitespace-pre-wrap rounded-lg bg-surface p-3 font-mono text-xs leading-relaxed text-ink ring-1 ring-line">{prompt}</pre>
+    </div>
+  );
+}
+
+// Popup na het opslaan: de flow is afgelopen, de hoofdknop brengt de arts terug naar de planning. Sluiten (✕, Escape, buiten klikken) laat hem op de brief.
+function KlaarPopup({ gekopieerd, kopieer, sluit }: { gekopieerd: boolean; kopieer: () => void; sluit: () => void }) {
+  const hoofdknop = useRef<HTMLAnchorElement>(null);
+  const sluitRef = useRef(sluit); // stabiel: de effect hieronder loopt maar één keer (focus en toetsenbord)
+  sluitRef.current = sluit;
+  useEffect(() => {
+    hoofdknop.current?.focus();
+    const toets = (e: KeyboardEvent) => e.key === "Escape" && sluitRef.current();
+    window.addEventListener("keydown", toets);
+    return () => window.removeEventListener("keydown", toets);
+  }, []);
+  return (
+    <div className="fixed inset-0 z-20 flex items-center justify-center bg-black/40 p-4" onClick={sluit}>
+      <div role="alertdialog" aria-modal="true" aria-labelledby="klaar-titel" onClick={(e) => e.stopPropagation()} className="relative w-full max-w-md rounded-xl bg-white p-6 shadow-lg">
+        <button type="button" onClick={sluit} aria-label="Sluiten" className={`absolute right-3 top-3 rounded-md px-2 py-1 text-lg leading-none text-muted hover:bg-surface hover:text-primary ${FOCUS}`}>✕</button>
+        <h2 id="klaar-titel" className="pr-8 text-lg font-semibold text-primary">
+          {gekopieerd ? "De brief is opgeslagen en gekopieerd" : "De brief is opgeslagen"}
+        </h2>
+        <p className="mt-2 text-sm">
+          {gekopieerd
+            ? "Je kunt ze nu plakken in het patiëntendossier."
+            : "Kopiëren naar het klembord is mislukt. Klik op “Brief kopiëren” of selecteer de tekst en kopieer ze zelf, en plak ze dan in het patiëntendossier."}
+        </p>
+        <div className="mt-6 flex flex-wrap items-center gap-3">
+          <a ref={hoofdknop} href="/" className={KNOP_ACCENT}>Terug naar planning</a>
+          {!gekopieerd && <button type="button" onClick={kopieer} className={KNOP}>Brief kopiëren</button>}
+        </div>
+      </div>
     </div>
   );
 }

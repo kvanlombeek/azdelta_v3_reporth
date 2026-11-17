@@ -14,14 +14,22 @@ const FOUTTEKSTEN: Record<number, string> = {
   503: "De database is even niet bereikbaar. Probeer het zo meteen opnieuw.",
 };
 
-async function haal<T>(url: string, signal?: AbortSignal, body?: unknown, methode?: "POST" | "PUT" | "DELETE"): Promise<T> {
-  const r = await fetch(url, {
-    method: methode ?? (body === undefined ? "GET" : "POST"),
-    headers: { Accept: "application/json", ...(body !== undefined && { "Content-Type": "application/json" }) },
-    body: body === undefined ? undefined : JSON.stringify(body),
-    signal,
-  });
+// `behoudPagina`: bij een verlopen sessie niet naar het aanmeldscherm sturen (dan gaat wat de arts intikte verloren) maar een fout geven.
+async function haal<T>(url: string, signal?: AbortSignal, body?: unknown, methode?: "POST" | "PUT" | "DELETE", behoudPagina = false): Promise<T> {
+  let r: Response;
+  try {
+    r = await fetch(url, {
+      method: methode ?? (body === undefined ? "GET" : "POST"),
+      headers: { Accept: "application/json", ...(body !== undefined && { "Content-Type": "application/json" }) },
+      body: body === undefined ? undefined : JSON.stringify(body),
+      signal,
+    });
+  } catch (e) {
+    if (signal?.aborted) throw e;
+    throw new ApiFout(0, "Geen verbinding met de server. Controleer je internetverbinding.");
+  }
   if (r.status === 401) {
+    if (behoudPagina) throw new ApiFout(401, "Je sessie is verlopen.");
     window.location.href = "/aanmelden";
     return new Promise(() => {}); // pagina wordt verlaten
   }
@@ -99,8 +107,21 @@ export const haalBrief = (ingreepId: number) => haal<BriefAntwoord>(`/api/brief/
 export const genereerBrief = (ingreepId: number) =>
   haal<{ brief: string; prompt: string }>(`/api/brief/${ingreepId}/genereren`, undefined, {}, "POST");
 
-export const bewaarBrief = (ingreepId: number, tekst: string, origineel: string | null) =>
-  haal<{ ingreep_id: number }>(`/api/brief/${ingreepId}`, undefined, { tekst, origineel }, "PUT");
+// Opslaan van de brief is idempotent (dezelfde tekst opnieuw bewaren verandert niets): bij een tijdelijke fout (geen verbinding, 5xx)
+// volgen automatisch twee nieuwe pogingen. Een verlopen sessie of ongeldige invoer wordt niet herhaald.
+const pauze = (ms: number) => new Promise((klaar) => setTimeout(klaar, ms));
+export async function bewaarBrief(ingreepId: number, tekst: string, origineel: string | null): Promise<{ ingreep_id: number }> {
+  const POGINGEN = 3;
+  for (let poging = 1; ; poging++) {
+    try {
+      return await haal<{ ingreep_id: number }>(`/api/brief/${ingreepId}`, undefined, { tekst, origineel }, "PUT", true);
+    } catch (e) {
+      const tijdelijk = e instanceof ApiFout && (e.status === 0 || e.status >= 500);
+      if (!tijdelijk || poging === POGINGEN) throw e;
+      await pauze(800 * poging);
+    }
+  }
+}
 
 export const haalBrievenOverzicht = (filters: Record<string, string>, signal: AbortSignal) =>
   haal<BrievenOverzichtAntwoord>(`/api/brieven-overzicht?${new URLSearchParams(Object.entries(filters).filter(([, w]) => w))}`, signal);
