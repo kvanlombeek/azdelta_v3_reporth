@@ -1,6 +1,6 @@
 // Totale heupprothese (`_3HeupTHP`): velden uit curated_form_fields.thptkp, domein 'heupprothese'.
 import { ANDERS, altijd, alsActief, cementRegels, tekst, wis, wisAlsNietAnders } from "./hulp";
-import { POSTOP_LABELS, POSTOP_REGELS, POSTOP_SECTIE, POSTOP_SOORTEN, isPostop } from "./postop";
+import { POSTOP_LABELS, POSTOP_REGELS, POSTOP_SOORTEN, postopSectie, isPostop } from "./postop";
 import type { FormulierConfig, Regel, Sectie, Soort, Waarden } from "./types";
 
 const ROBOT_JA = "711364006";
@@ -60,7 +60,7 @@ const SECTIES: Sectie[] = [
   { titel: "3.6 Interface", rijen: [{ koppen: ["Acetabulair", "Femoraal"], kolommen: [
     ["CD_ACETAB_CEM", "CD_ACETAB_CEM_AB", "CD_ACETAB_CEM_NO_AB"], ["CD_FEMO_CEM", "CD_FEMO_CEM_AB", "CD_FEMO_CEM_NO_AB"]] }] },
   { titel: "3.7 Extra informatie over de ingreep", rijen: [{ kolommen: [["EXTRA_INFO_PROCEDURE"]] }] },
-  POSTOP_SECTIE,
+  postopSectie("Heup"),
 ];
 
 const implant = (w: Waarden) => tekst(w, "CD_IMPLANT_HIP");

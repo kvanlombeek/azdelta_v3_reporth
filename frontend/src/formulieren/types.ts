@@ -16,8 +16,9 @@ export type Regel = {
 export const KOP = "# ";
 export type Rij = { koppen?: string[]; kolommen: string[][] };
 // `toon`: de sectie (en al haar velden) bestaat enkel in bepaalde gevallen, bv. per type ingreep; verborgen velden worden niet bewaard.
-// `knop`: een snelknop bovenaan de sectie die de opgegeven waarden in één keer invult (bv. "Vlot verloop" bij het postoperatieve blok).
-export type Sectie = { titel: string; rijen: Rij[]; toon?: (w: Waarden) => boolean; knop?: { tekst: string; waarden: () => Waarden } };
+// `knoppen`: snelknoppen bovenaan de sectie die de opgegeven waarden in één keer invullen (bv. "Vlot verloop" bij het postoperatieve blok).
+export type Snelknop = { tekst: string; waarden: () => Waarden };
+export type Sectie = { titel: string; rijen: Rij[]; toon?: (w: Waarden) => boolean; knoppen?: Snelknop[] };
 
 export type Keuze = { label: string | null; waarde: string | null };
 export type Antwoord = {

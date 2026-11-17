@@ -2,7 +2,7 @@
 // een eigen sectie; welke zichtbaar is, hangt af van het type ingreep. Het peroperatieve en postoperatieve blok zijn gedeeld.
 import { altijd, tekst } from "./hulp";
 import { PEROP_LABELS, PEROP_REGELS, PEROP_SECTIE, PEROP_SOORTEN, isPerop } from "./perop";
-import { POSTOP_LABELS, POSTOP_REGELS, POSTOP_SECTIE, POSTOP_SOORTEN, isPostop } from "./postop";
+import { POSTOP_LABELS, POSTOP_REGELS, POSTOP_SOORTEN, postopSectie, isPostop } from "./postop";
 import type { FormulierConfig, Regel, Sectie, Soort, Waarden } from "./types";
 
 const ARTROSCOPIE = "artroscopie";
@@ -33,7 +33,7 @@ const SECTIES: Sectie[] = [
   { titel: "3B Open ingreep (Latarjet)", toon: (w: Waarden) => tekst(w, "CD_INGREEP_TYPE") === OPEN, rijen: [
     { kolommen: [["Open_CD_BANKART_LESION"], ["# Instabiliteitsonderzoek", "Open_CD_INSTAB_UON_ANT_SHIFT", "Open_CD_INSTAB_UON_POST_SHIFT", "Open_CD_INSTAB_UON_SULCUS", "Open_CD_INSTAB_UON_SULCUS_GRAD"]] },
     { kolommen: [["# Gebruikte componenten", "Open_CD_TSP_SCREWS_ANT", "Open_CD_TSP_SCREWS_INF", "Open_CD_LATARJET_FIXATION"]] }] },
-  { ...POSTOP_SECTIE, titel: "Postoperatief beleid" },
+  postopSectie("Schouder", "Postoperatief beleid"),
 ];
 
 const hillSachs = (w: Waarden) => tekst(w, "CD_HILL_SACHS") === "1";

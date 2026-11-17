@@ -4,6 +4,37 @@ Minimale webapp die bewijst dat artsen kunnen aanmelden met hun eigen ziekenhuis
 (Microsoft Entra ID, multi-tenant, OpenID Connect authorization code flow).
 Na het aanmelden toont de startpagina het weekoverzicht (planning) van de aangemelde arts, uit de PostgreSQL-database (Cloud SQL).
 
+## Snel starten (lokaal)
+
+Drie terminals. Let op: de proxy geeft toegang tot de **productiedatabase**; alles wat je opslaat, staat in de echte data.
+
+**Terminal 1: database-proxy** (laten draaien)
+```bash
+cd ~/Documents/Github_repos/AZDelta && ./cloud-sql-proxy orthopediereportingproject:europe-west1:orthopedie-reporting-db --credentials-file=sqlproxykeys.json
+```
+
+**Terminal 2: backend** (Python, poort 8000)
+```bash
+cd ~/Documents/Github_repos/azdelta_v3_reporth && source .venv/bin/activate && uvicorn app.main:app --reload --port 8000
+```
+
+**Terminal 3: frontend** (React, poort 5173)
+```bash
+cd ~/Documents/Github_repos/azdelta_v3_reporth/frontend && npm run dev
+```
+
+**Inloggen en openen:** open eerst http://localhost:8000/auth/dev (vereist `DEV_LOGIN_EMAIL=<je e-mail>` in `.env`), daarna http://localhost:5173.
+
+**Eerste keer of na een `git pull` met nieuwe pakketten:**
+```bash
+cd ~/Documents/Github_repos/azdelta_v3_reporth && python3.12 -m venv .venv && source .venv/bin/activate && pip install -r requirements-dev.txt && (cd frontend && npm install)
+```
+
+**Controleren voor je commit:**
+```bash
+cd ~/Documents/Github_repos/azdelta_v3_reporth && source .venv/bin/activate && python -m pytest && (cd frontend && npm run build)
+```
+
 | Onderdeel | Bestand |
 |---|---|
 | Configuratie (env vars, tenantnamen) | `app/config.py` |
@@ -39,6 +70,29 @@ cloud-sql-proxy orthopediereportingproject:europe-west1:orthopedie-reporting-db
 
 Open daarna http://localhost:8000. In `.env` staan voor lokaal al
 `ENTRA_REDIRECT_URI=http://localhost:8000/auth/callback` en `SESSION_HTTPS_ONLY=false`.
+
+### Frontend (React + Vite)
+
+Python is enkel de API; de frontend staat in `frontend/`. Er zijn twee manieren om ze lokaal te zien:
+
+```bash
+# 1. Ontwikkelen (live herladen): naast uvicorn op poort 8000
+cd frontend
+npm install        # enkel de eerste keer
+npm run dev        # open http://localhost:5173
+```
+
+Vite stuurt `/api` en `/auth` door naar Python op poort 8000, dus laat `uvicorn` ook draaien.
+Aanmelden zonder Microsoft kan met `DEV_LOGIN_EMAIL=<je e-mail>` in `.env` en dan http://localhost:8000/auth/dev
+te openen (de sessie geldt ook voor poort 5173).
+
+```bash
+# 2. Zoals in productie: bouwen naar app/web (gitignored) en via Python bekijken
+cd frontend && npm run build    # typecheck + build
+# open http://localhost:8000
+```
+
+`npm run build` is ook de enige controle op de frontend (er is geen testrunner) en draait bij elke deploy.
 
 ## Entra ID (app-registratie in de Reporth-tenant)
 

@@ -1,7 +1,7 @@
 // Schouderartroscopie (`_3SchouderArtro`): velden uit curated_form_fields.schouder. Het peroperatieve en postoperatieve blok zijn gedeeld.
 import { altijd, alsActief, tekst } from "./hulp";
 import { PEROP_LABELS, PEROP_REGELS, PEROP_SECTIE, PEROP_SOORTEN, isPerop } from "./perop";
-import { POSTOP_LABELS, POSTOP_REGELS, POSTOP_SECTIE, POSTOP_SOORTEN, isPostop } from "./postop";
+import { POSTOP_LABELS, POSTOP_REGELS, POSTOP_SOORTEN, postopSectie, isPostop } from "./postop";
 import type { FormulierConfig, Regel, Sectie, Soort, Waarden } from "./types";
 
 const NORMAAL = "11163003"; // intact / normaal
@@ -42,7 +42,7 @@ const SECTIES: Sectie[] = [
     { kolommen: [["CD_EXTRA_INFO_ROTATOR_CUFF_TREATMENT"]] }] },
   { titel: "3.4 Subacromiale evaluatie/behandeling", rijen: [
     { kolommen: [["CD_BURSA", "CD_ACG", "CD_ACROMIO"], ["CD_RC_SUPERFIC", "CD_RC_TREAT"]] }, { kolommen: [["CD_EXTRA_INFO_SUBACROMIAAL"]] }] },
-  { ...POSTOP_SECTIE, titel: "3.5 Postoperatief beleid" },
+  postopSectie("Schouder", "3.5 Postoperatief beleid"),
 ];
 
 const behandeld = (w: Waarden) => !GEEN_HERSTEL.includes(tekst(w, "CD_CUFF_TREAT")) && tekst(w, "CD_CUFF_TREAT") !== "";

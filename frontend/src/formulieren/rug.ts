@@ -50,7 +50,7 @@ const SECTIES: Sectie[] = [
       ["CD_IMPLANT_USE", "CD_SPINE_FIRM", "TX_SPINE_FIRM_OTHER", "CD_FIXATION_LUMB", "TX_FIXATION_LUMB_OTHER", "CD_FIXATION_CERV", "TX_FIXATION_CERV_OTHER"],
       ["CD_SPINE_LUMB_CAGE_COUNT", "CD_SPINE_LUMB_FIXATION_COMPONENTS", "CD_SCREWS"]] },
     { kolommen: [["EXTRA_INFO_IMPLANTAAT"]] }] },
-  { titel: "3.4 Postoperatief", knop: { tekst: "Vlot verloop", waarden: vlotVerloop }, rijen: [
+  { titel: "3.4 Postoperatief", knoppen: [{ tekst: "Vlot verloop", waarden: vlotVerloop }], rijen: [
     { kolommen: [
       ["DT_DISCH", "CD_POSTOP_GEN_COMPLIC", "TX_POSTOP_GEN_COMPLIC", "CD_POSTOP_SURG_COMPLIC", "TX_POSTOP_SURG_COMPLIC", "CD_STA_SURG_COMPLIC"],
       ["CD_REINTVENT_IDX_SURG", "TX_REINTVENT_IDX_SURG", "CD_HOSP_STAY", "CD_THERPC_GOA_DISCH"]] }] },

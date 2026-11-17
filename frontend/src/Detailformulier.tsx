@@ -194,11 +194,18 @@ function DetailFormulierInhoud({ config, data }: { config: FormulierConfig; data
               )}
               {open[i] && (
                 <div className="mt-4 space-y-5">
-                  {sectie.knop && (
-                    <button type="button" onClick={() => snel(sectie.knop!.waarden())}
-                      className={`rounded-full px-3 py-1 text-xs font-medium text-primary ring-1 ring-line hover:bg-surface ${FOCUS}`}>
-                      {sectie.knop.tekst}
-                    </button>
+                  {sectie.knoppen && (
+                    <div>
+                      <h3 className="text-xs font-semibold uppercase tracking-wide text-muted">Prefills</h3>
+                      <div className="mt-2 flex flex-wrap gap-2">
+                        {sectie.knoppen.map((knop) => (
+                          <button key={knop.tekst} type="button" onClick={() => snel(knop.waarden())}
+                            className={`rounded-full px-4 py-1.5 text-sm font-medium text-primary ring-2 ring-accent hover:bg-accent ${FOCUS}`}>
+                            {knop.tekst}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
                   )}
                   {sectie.rijen.map((rij, r) => (
                     <div key={r} className={`grid gap-x-8 gap-y-4 ${KOLOMMEN[rij.kolommen.length]}`}>

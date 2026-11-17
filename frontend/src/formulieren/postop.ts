@@ -2,6 +2,7 @@
 // staat: de velden en opslagsleutels (zonder voorvoegsel) zijn afgeleid uit curated_form_fields.algemene_velden en de opgeslagen details.
 // Alles is optioneel. De opties (en de revalidatieschema's) horen bij het domein van het formulier.
 import { ANDERS } from "./hulp";
+import { knoppenVoor, type PostopKnop } from "./postopKnoppen";
 import type { Regel, Sectie, Soort, Waarden } from "./types";
 
 export const isPostop = (code: string) => code.startsWith("CA_POSTOP_") || code === "DT_DISCHARGE";
@@ -19,6 +20,11 @@ export const POSTOP_SECTIE: Sectie = {
     ] },
   ],
 };
+
+// Het postoperatieve blok met de snelknoppen van het domein (schouder, heup-prothese); zonder domein geen knoppen.
+export const postopSectie = (domein?: PostopKnop["domein"], titel?: string): Sectie => ({
+  ...POSTOP_SECTIE, ...(titel ? { titel } : {}), ...(domein ? { knoppen: knoppenVoor(domein) } : {}),
+});
 
 export const POSTOP_LABELS: Record<string, string> = {
   DT_DISCHARGE: "Ontslagdatum",

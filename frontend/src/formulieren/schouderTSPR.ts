@@ -1,7 +1,7 @@
 // Reversed schouderprothese (`_3SchouderTSPR`): velden uit curated_form_fields.schouder en (positionering, anesthesie, incisie) algemene_velden.
 // Niets is verplicht, zoals in Retool. Het postoperatieve blok is gedeeld.
 import { ANDERS, tekst } from "./hulp";
-import { POSTOP_LABELS, POSTOP_REGELS, POSTOP_SECTIE, POSTOP_SOORTEN, isPostop } from "./postop";
+import { POSTOP_LABELS, POSTOP_REGELS, POSTOP_SOORTEN, postopSectie, isPostop } from "./postop";
 import type { FormulierConfig, Regel, Sectie, Soort, Waarden } from "./types";
 
 const SOORTEN: Record<string, Soort> = {
@@ -46,7 +46,7 @@ const SECTIES: Sectie[] = [
     { kolommen: [
       ["# 3.1 Humerale component", "CD_TSPA_LIMA_HUM_FIX", "CD_TSPA_HUM_RETROVER", "CD_CEM_FIX", "CD_TSPR_Dimensions_Humerus"],
       ["# 3.2 Glenoïd component", "CD_TSPR_LIMA_GLEN", "CD_TSPR_Dimensions_Glenoid"]] }] },
-  POSTOP_SECTIE,
+  postopSectie("Schouder"),
 ];
 
 const revisie = (w: Waarden) => tekst(w, "CD_RevisieTSPR") === "Ja";
