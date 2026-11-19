@@ -37,8 +37,6 @@ INGREPEN_SQL = """
 SELECT g.ingreep_id, g.date_procedure, g.patient_id, g.arts_email, g.domein, g.lateraliteit, g.campus_naam,
        g.ambulant_gehospitaliseerd, g.detailformulier, g.procedure_key AS hoofd_key,
        h.procedure_name AS hoofd_naam, p.geslacht, p.date_of_birth::date AS geboortedatum,
-       EXISTS (SELECT 1 FROM procedures_production.aibrieven_ingrepen b
-               WHERE b.ingreep_id = g.ingreep_id AND btrim(b.aibrief) <> '') AS heeft_brief,
        count(*) OVER () AS totaal
 FROM procedures_production.ingrepen g
 LEFT JOIN procedures_production.patient p ON p.patient_id = g.patient_id
@@ -65,6 +63,17 @@ SELECT ingreep_id, procedure_key, procedure_name, lateraliteit, stralen
 FROM procedures_production.procedures_ingrepen_autoid
 WHERE ingreep_id = ANY(%(ids)s)
 ORDER BY procedure_id
+"""
+
+
+# Welke van de getoonde ingrepen een bewaarde brief hebben. Apart van INGREPEN_SQL en enkel voor de ±50 rijen van de pagina:
+# als subquery in INGREPEN_SQL las PostgreSQL de (grote) brieftekst van álle ±12 000 brieven om `btrim(aibrief)` te testen (±3 s).
+# Ook hier geen functie op `aibrief` in de WHERE (de planner test die dan vóór de id-filter, ±0,3 s): het begin van de tekst
+# komt mee en "enkel witruimte" wordt in Python afgevangen.
+BRIEVEN_SQL = """
+SELECT ingreep_id, left(aibrief, 500) AS begin
+FROM procedures_production.aibrieven_ingrepen
+WHERE ingreep_id = ANY(%(ids)s) AND aibrief <> ''
 """
 
 
@@ -124,7 +133,11 @@ async def zoek(emails: list[str], regio: str | None, van: date | None, tot: date
         "limit": PER_PAGINA, "offset": (pagina - 1) * PER_PAGINA,
     }
     rijen = await _alle(INGREPEN_SQL, params)
-    procs = procedures_per_ingreep(await _alle(PROCEDURES_SQL, {"ids": [r["ingreep_id"] for r in rijen]})) if rijen else {}
+    ids_pagina = [r["ingreep_id"] for r in rijen]
+    procs = procedures_per_ingreep(await _alle(PROCEDURES_SQL, {"ids": ids_pagina})) if rijen else {}
+    met_brief = {b["ingreep_id"] for b in await _alle(BRIEVEN_SQL, {"ids": ids_pagina}) if b["begin"].strip()} if rijen else set()
+    for r in rijen:
+        r["heeft_brief"] = r["ingreep_id"] in met_brief
     return {"totaal": rijen[0]["totaal"] if rijen else 0, "rijen": rijen, "procedures": procs}
 
 
