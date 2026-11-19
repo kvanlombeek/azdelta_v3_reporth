@@ -29,7 +29,7 @@ function Keuze({ label, aan, onChange, disabled, children }: { label: string; aa
   );
 }
 
-/** Stap 5 van de tarificatie: kwalitatieve markers. Een niet-actief veld heeft nooit een waarde: infectie uit wist de types en de toelichting, markering uit wist het memo. */
+/** Stap 6 van de tarificatie: kwalitatieve markers. Een niet-actief veld heeft nooit een waarde: infectie uit wist de types en de toelichting, markering uit wist het memo. */
 export function KwalitatieveMarkers({ markers, setMarkers, geen, setGeen, infectieTypes, open, setOpen, fout }: {
   markers: Markers; setMarkers: (m: Markers) => void; geen: boolean; setGeen: (g: boolean) => void;
   infectieTypes: Opties["infectie_types"]; open: boolean; setOpen: (open: boolean) => void;
@@ -55,7 +55,7 @@ export function KwalitatieveMarkers({ markers, setMarkers, geen, setGeen, infect
       <div className="flex items-start gap-3 p-5 sm:px-6">
         {!open && klaar && <span aria-hidden className="mt-0.5 flex h-6 w-6 flex-none items-center justify-center rounded-full bg-accent text-accent-ink">✓</span>}
         <div className="min-w-0 flex-1">
-          <h2 id="markers-titel" className="text-lg font-semibold tracking-tight">5. Kwalitatieve markers</h2>
+          <h2 id="markers-titel" className="text-lg font-semibold tracking-tight">6. Kwalitatieve markers</h2>
           <p className={`mt-0.5 text-sm ${fout ? "font-medium text-red-600" : "text-muted"}`}>
             {open ? <><Waarschuwing /><em>Zijn er aanvullende aandachtspunten?</em></> : klaar ? markersTekst(markers, geen) : <><Waarschuwing />Nog niet ingevuld.</>}
           </p>
