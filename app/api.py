@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
-from app import brief, brieven_overzicht, cache, demo, detailformulier, generic_formulier, groep, ingrepen, nomenclatuur_zoek, opslag, patient_zoek, patienten, planning, procedures, tarificatie, tarificatie_codes
+from app import brief, brieven_overzicht, cache, demo, detailformulier, generic_formulier, groep, ingrepen, markers, nomenclatuur_zoek, opslag, patient_zoek, patienten, planning, procedures, tarificatie, tarificatie_codes
 from app.auth import log
 from app.config import ORTHO_GROUP, settings
 from app.db import fout_tekst
@@ -152,6 +152,7 @@ async def nieuwe_tarificatie(patient_id: str, planning_hash: str, request: Reque
             "lateraliteiten": [{"code": c, "naam": n} for c, n in tarificatie.LATERALITEIT.items()],
             "comorbiditeiten": comorbiditeiten,
             "assistent_verplicht_boven_n": ASSISTENT_BOVEN_N,
+            "infectie_types": markers.opties(),
         },
     }
 
@@ -368,9 +369,11 @@ async def bestaande_tarificatie(ingreep_id: int, request: Request):
             "lateraliteiten": [{"code": c, "naam": n} for c, n in tarificatie.LATERALITEIT.items()],
             "comorbiditeiten": comorbiditeiten,
             "assistent_verplicht_boven_n": ASSISTENT_BOVEN_N,
+            "infectie_types": markers.opties(),
         },
         "opgeslagen": {
             "ingreep_id": ingreep_id,
+            "markers": markers.uit_rij(ingreep),
             "procedure_key": ingreep["procedure_key"],
             "procedures": tarificatie.opgeslagen_procedures(procedure_rijen, gevonden),
             "rijen": tarificatie.opgeslagen_codes(tarief, gekozen, nomenclatuur),
@@ -524,6 +527,16 @@ class Comorbiditeit(BaseModel):
     andere: str | None = Field(None, max_length=200)
 
 
+class Markers(BaseModel):
+    revisie: bool
+    infectie: bool
+    infectie_types: list[str] = Field(max_length=10)
+    infectie_tekst: str | None = Field(None, max_length=500)
+    amyloidose: bool
+    markering: bool
+    markering_tekst: str | None = Field(None, max_length=1000)
+
+
 class TarificatieOpslaan(BaseModel):
     datum: date
     campus_code: str = Field(max_length=20)
@@ -537,6 +550,7 @@ class TarificatieOpslaan(BaseModel):
     procedures: list[ProcedureKeuze] = Field(min_length=1, max_length=20)
     rijen: list[Rijkeuze] = Field(min_length=1, max_length=100)
     comorbiditeit: Comorbiditeit | None = None  # de keuze in de kaart Patiëntgegevens; verplicht bij een nieuwe gehospitaliseerde ingreep
+    markers: Markers | None = None  # de kaart Kwalitatieve markers; zonder blijft een bestaande ingreep zoals ze was (nieuw: alles uit)
 
 
 class NieuweTarificatie(TarificatieOpslaan):
@@ -546,7 +560,7 @@ class NieuweTarificatie(TarificatieOpslaan):
 
 def _opslag_invoer(v: TarificatieOpslaan) -> dict:
     return {
-        **v.model_dump(exclude={"procedures", "rijen", "patient_id", "planning_hash", "comorbiditeit"}),
+        **v.model_dump(exclude={"procedures", "rijen", "patient_id", "planning_hash", "comorbiditeit", "markers"}),
         "procedures": [{"procedure_key": p.procedure_key, "selecties": [(s.zijde, s.straal) for s in p.selecties]} for p in v.procedures],
         "rijen": [r.model_dump() for r in v.rijen],
     }
@@ -559,6 +573,16 @@ async def _comorbiditeit(verzoek: TarificatieOpslaan) -> dict | None:
     try:
         return patienten.valideer(verzoek.comorbiditeit.codes, verzoek.comorbiditeit.andere, await patienten.comorbiditeit_opties())
     except patienten.ComorbiditeitFout as fout:
+        raise HTTPException(422, str(fout))
+
+
+def _markers(verzoek: TarificatieOpslaan) -> dict:
+    """De kolomwaarden van de kwalitatieve markers, of {} als de arts ze niet meestuurde. 422 bij een ongeldige keuze."""
+    if verzoek.markers is None:
+        return {}
+    try:
+        return markers.valideer(verzoek.markers.model_dump())
+    except markers.MarkersFout as fout:
         raise HTTPException(422, str(fout))
 
 
@@ -584,6 +608,7 @@ async def nieuwe_tarificatie_opslaan(verzoek: NieuweTarificatie, request: Reques
             raise HTTPException(404)
         rijen = await opslag.voorbereiden(groep.huidig.get(), _opslag_invoer(verzoek), gebruiker, plan["patient_id"])
         comorbiditeit = await _comorbiditeit(verzoek)
+        rijen["ingreep"].update(_markers(verzoek))
         if comorbiditeit is None and rijen["ingreep"]["ambulant_gehospitaliseerd"] == "Gehospitaliseerd":
             raise HTTPException(422, "Vul eerst de comorbiditeiten van de patiënt in (verplicht bij een gehospitaliseerde patiënt).")
         if ASSISTENT_BOVEN_N is not None and rijen["hoogste_n"] > ASSISTENT_BOVEN_N and rijen["hulp"] == "geen":
@@ -616,6 +641,7 @@ async def bestaande_tarificatie_opslaan(ingreep_id: int, verzoek: TarificatieOps
         if ingreep is None or (ingreep["arts_email"] or "").lower() not in namen:
             raise HTTPException(404)
         rijen = await opslag.voorbereiden(groep.huidig.get(), _opslag_invoer(verzoek), gebruiker)
+        rijen["ingreep"].update(_markers(verzoek))
         rijen["ingreep"].update(await patienten.momentopname(groep.huidig.get(), ingreep["patient_id"], await _comorbiditeit(verzoek)))
         await opslag.bewaar(ingreep_id, rijen)
     except HTTPException:

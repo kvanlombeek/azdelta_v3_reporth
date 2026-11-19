@@ -5,7 +5,7 @@ from datetime import date
 import pytest
 from fastapi.testclient import TestClient
 
-from app import db, detailformulier, ingrepen, opslag, planning, tarificatie, tarificatie_codes
+from app import markers, db, detailformulier, ingrepen, opslag, planning, tarificatie, tarificatie_codes
 from app.main import app
 from tests.test_ingrepen import ARTSEN as HISTORIEK_ARTSEN
 from tests.test_planning import ARTSEN as PLANNING_ARTSEN
@@ -152,7 +152,7 @@ class FakeCursor:
     async def fetchone(self):
         if not self.bestaat:
             return None
-        return (None, None, None, None) if "FOR UPDATE" in self.laatste else (5,)
+        return (None, None, None, None, "true", "false", None, None, False, True, "memo") if "FOR UPDATE" in self.laatste else (5,)
 
 
 class FakeConn:
@@ -191,7 +191,7 @@ def test_nieuwe_ingreep_zet_imported_true_in_een_transactie(monkeypatch):
     assert asyncio.run(opslag.bewaar(None, RIJEN)) == 5
     assert [e[0] for e in log] == ["begin", "execute", "executemany", "executemany", "commit"]
     insert = log[1][1]
-    assert "INSERT INTO procedures_production.ingrepen" in insert and "imported" in insert and "true, %(cd_comorb)s" in insert and "patient_gegevens" in insert
+    assert "INSERT INTO procedures_production.ingrepen" in insert and "imported" in insert and "true, %(cd_comorb)s" in insert and "%(markering_tekst)s" in insert and "patient_gegevens" in insert
     assert [r["ingreep_id"] for r in log[2][2] + log[3][2]] == [5, 5]
 
 
@@ -216,6 +216,28 @@ def test_update_laat_comorbiditeit_en_momentopname_staan_als_er_geen_nieuwe_is()
     assert (nieuw["cd_comorb"], nieuw["comorbiditeiten"], nieuw["tx_comorb_oth"]) == ("c", "z", None) and nieuw["patient_gegevens"].obj == {"bmi": 30}
     leeg = opslag.samenvoegen((None, None, None, None), {})
     assert leeg == {"cd_comorb": None, "comorbiditeiten": None, "tx_comorb_oth": None, "patient_gegevens": None}
+
+
+def test_nieuwe_ingreep_zonder_markers_start_met_alles_uit(monkeypatch):
+    log = []
+    monkeypatch.setattr(db, "pool", FakePool(log))
+    asyncio.run(opslag.bewaar(None, RIJEN))
+    p = log[1][2]
+    assert (p["revisie"], p["infectie"], p["amyloidose_biopsie"], p["markering"]) == ("false", "false", False, False)
+
+
+def test_update_zonder_markers_laat_ze_staan_en_met_markers_vervangt_ze(monkeypatch):
+    log = []
+    monkeypatch.setattr(db, "pool", FakePool(log))
+    asyncio.run(opslag.bewaar(5, RIJEN))
+    p = next(e[2] for e in log if e[0] == "execute" and e[1].lstrip().startswith("UPDATE"))
+    assert (p["revisie"], p["infectie"], p["markering"], p["markering_tekst"]) == ("true", "false", True, "memo")
+
+    log.clear()
+    nieuw = markers.valideer({"revisie": False, "infectie": False, "amyloidose": False, "markering": False})
+    asyncio.run(opslag.bewaar(5, {**RIJEN, "ingreep": {**RIJEN["ingreep"], **nieuw}}))
+    p = next(e[2] for e in log if e[0] == "execute" and e[1].lstrip().startswith("UPDATE"))
+    assert (p["revisie"], p["markering"], p["markering_tekst"]) == ("false", False, "")
 
 
 def test_update_sql_heeft_geen_coalesce_of_case_met_parameters():

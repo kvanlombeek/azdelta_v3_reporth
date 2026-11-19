@@ -629,3 +629,17 @@ def test_bewaar_brief_kiest_de_sql_in_python_en_gebruikt_geen_coalesce(monkeypat
     asyncio.run(brief.bewaar(ingreep, "tekst", None))
     assert uitgevoerd[0][0] == brief.BEWAAR_MET_ORIGINEEL_SQL and uitgevoerd[0][1]["origineel"] == "ai"
     assert uitgevoerd[1][0] == brief.BEWAAR_ZONDER_ORIGINEEL_SQL and uitgevoerd[1][1]["origineel"] == "tekst"  # nieuwe rij: de brief is het origineel
+
+
+def test_markers_gaan_enkel_naar_de_brief_als_ze_aan_staan():
+    from app import brief_parsers as p
+
+    uit = {"revisie": "false", "infectie": "false", "infectie_informatie": "Trauma", "infectie_extra_tekst": "MRSA",
+           "amyloidose_biopsie": False, "markering": False, "markering_tekst": "Let op"}
+    assert p.ingreep_rijen(uit) == []  # ook niet de tekst die in een oude rij is blijven staan
+    aan = {"revisie": "true", "infectie": "true", "infectie_informatie": "Trauma", "infectie_extra_tekst": "MRSA",
+           "amyloidose_biopsie": True, "markering": True, "markering_tekst": "Let op"}
+    assert {r["veld"]: r["ai"] for r in p.ingreep_rijen(aan)} == {
+        "revisie": "ja", "infectie": "ja", "infectie_informatie": "Trauma", "infectie_extra_tekst": "MRSA",
+        "amyloidose_biopsie": "ja", "markering": "ja", "markering_tekst": "Let op",
+    }

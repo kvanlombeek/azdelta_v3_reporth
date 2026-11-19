@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { berekenTarificatie } from "./api";
 import { useCatalogus } from "./catalogus";
 import { formulierPad, heeftFormulier } from "./formulieren";
@@ -10,10 +10,11 @@ import { Uitklapknop } from "./velden";
 
 const FOCUS = "focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40";
 
-export function Tarificatie({ gekozen, verblijf, regio, kop, opgeslagen, onOpslaan }: {
+export function Tarificatie({ gekozen, verblijf, regio, kop, opgeslagen, onOpslaan, markersKaart }: {
   gekozen: Gekozen[]; verblijf: string; regio: string; kop: string; // kop: lateraliteit bovenaan (SNOMED-code)
   opgeslagen?: Opgeslagen; // bestaande ingreep: zolang de procedures niet wijzigen, tonen we de opgeslagen codes
   onOpslaan: (rijen: Rij[]) => Promise<number>; // bewaart de ingreep en geeft het ingreep_id terug
+  markersKaart: ReactNode; // stap 5, tussen gips/radioscopie en de tarificatie (hoort bij hetzelfde opslaan)
 }) {
   const catalogus = useCatalogus();
   const [voorstel, setVoorstel] = useState<Voorstel | null>(null);
@@ -179,9 +180,11 @@ export function Tarificatie({ gekozen, verblijf, regio, kop, opgeslagen, onOpsla
         </div>
       </section>
 
+      {markersKaart}
+
       <section className="rounded-xl border border-line bg-white" aria-labelledby="tarificatie-titel">
         <div className="p-5 sm:px-6">
-          <h2 id="tarificatie-titel" className="text-lg font-semibold tracking-tight">5. Tarificatie</h2>
+          <h2 id="tarificatie-titel" className="text-lg font-semibold tracking-tight">6. Tarificatie</h2>
           <p className="mt-0.5 text-sm text-muted">RIZIV-nummers {v}. Verwijder wat niet van toepassing is of voeg toe via de keuzes hierboven.</p>
         </div>
 

@@ -1,12 +1,13 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { bewaarBestaandeTarificatie, bewaarNieuweTarificatie } from "./api";
 import { useCatalogus } from "./catalogus";
+import { GEEN_MARKERS, KwalitatieveMarkers, markersFout } from "./KwalitatieveMarkers";
 import { PatientKaart } from "./PatientKaart";
 import { datumNl, PatientLink } from "./PatientPopup";
 import { Procedures } from "./Procedures";
 import { Tarificatie } from "./Tarificatie";
 import { DATUM_INPUT, INPUT, SELECT, Keuzerondjes, Uitklapknop, Veld } from "./velden";
-import type { Rij, TarificatieAntwoord } from "./types";
+import type { Markers, Rij, TarificatieAntwoord } from "./types";
 import { foutmelding, nieuweKeuze, selecties, type Gekozen, type Zijde } from "./zijden";
 import { IcoonVolgende, KNOP_ACCENT } from "./Icoon";
 
@@ -79,6 +80,11 @@ export function TarificatieFormulier({ antwoord }: { antwoord: TarificatieAntwoo
   const [kaart2Open, setKaart2Open] = useState(false);
   const [kaart3, setKaart3] = useState(!!opgeslagen);
   const [gekozen, setGekozen] = useState<Gekozen[]>(() => (opgeslagen?.procedures ?? []).map(gekozenUitOpslag));
+  // Kwalitatieve markers. Een bestaande ingreep toont wat er staat; zonder enige marker telt dat als "Geen van bovenstaande".
+  const [markers, setMarkers] = useState<Markers>(opgeslagen?.markers ?? GEEN_MARKERS);
+  const [geenMarkers, setGeenMarkers] = useState(!!opgeslagen && !(markers.revisie || markers.infectie || markers.amyloidose || markers.markering));
+  const [markersOpen, setMarkersOpen] = useState(!opgeslagen);
+  const [markersMelding, setMarkersMelding] = useState<string | null>(null);
   // Sciensano: een gekozen procedure met een verplicht detailformulier maakt de comorbiditeit ook ambulant verplicht.
   const catalogus = useCatalogus();
   const sciensano = !opgeslagen && gekozen.some((g) => catalogus?.procedures.find((p) => p.procedure_key === g.procedure.procedure_key)?.comorbiditeit_verplicht);
@@ -114,6 +120,17 @@ export function TarificatieFormulier({ antwoord }: { antwoord: TarificatieAntwoo
     if (hulpOntbreekt) naarHulp();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hulpOntbreekt]);
+  // Revisie: een nieuw gekozen revisieprocedure vinkt "Revisie" aan (één keer: zet de arts het uit, dan blijft het uit; een bestaande ingreep blijft zoals opgeslagen).
+  const revisieGezien = useRef(new Set(opgeslagen ? gekozen.map((g) => g.procedure.procedure_key) : []));
+  useEffect(() => {
+    if (!catalogus) return;
+    const nieuw = gekozen.filter((g) => !revisieGezien.current.has(g.procedure.procedure_key));
+    nieuw.forEach((g) => revisieGezien.current.add(g.procedure.procedure_key));
+    if (nieuw.some((g) => catalogus.procedures.find((p) => p.procedure_key === g.procedure.procedure_key)?.revisie)) {
+      setMarkers((m) => ({ ...m, revisie: true }));
+      setGeenMarkers(false);
+    }
+  }, [gekozen, catalogus]);
   const compleet = gekozen.every((g) => !foutmelding(g, w.lateraliteit)); // alle zijden en stralen gekozen
 
   const zet = <K extends keyof Waarden>(k: K, waarde: Waarden[K]) => setW((oud) => ({ ...oud, [k]: waarde }));
@@ -147,12 +164,20 @@ export function TarificatieFormulier({ antwoord }: { antwoord: TarificatieAntwoo
       naarComorbiditeit();
       return Promise.reject(new Error("Vul eerst de comorbiditeiten van de patiënt in."));
     }
+    const markersProbleem = markersFout(markers, geenMarkers);
+    if (markersProbleem) {
+      setMarkersMelding(markersProbleem);
+      setMarkersOpen(true);
+      setTimeout(() => document.getElementById("markers-titel")?.scrollIntoView({ behavior: "smooth", block: "start" }), 0);
+      return Promise.reject(new Error(`Vul eerst de kwalitatieve markers in: ${markersProbleem}`));
+    }
     const verzoek = {
       datum: w.datum, campus_code: w.campus_code, opname_id: w.opname_id, ambulant_gehospitaliseerd: w.ambulant_gehospitaliseerd,
       arts_email: w.arts_email, hulp: w.hulp || "geen", hulp_id: w.hulp === "assistent" || w.hulp === "collega" ? w.hulp_id : null, regio: w.regio, lateraliteit: w.lateraliteit,
       procedures: gekozen.map((g) => ({ procedure_key: g.procedure.procedure_key, selecties: selecties(g, w.lateraliteit) })),
       rijen: rijen.map((r) => ({ code: r.code, zijde: r.zijde, straal: r.straal })),
       ...(comorb.codes.length > 0 && { comorbiditeit: comorb }),
+      markers,
     };
     const opslag = opgeslagen
       ? bewaarBestaandeTarificatie(verzoek, opgeslagen.ingreep_id)
@@ -292,7 +317,11 @@ export function TarificatieFormulier({ antwoord }: { antwoord: TarificatieAntwoo
         />
       )}
       {kaart3 && compleet && (
-        <Tarificatie gekozen={gekozen} verblijf={w.ambulant_gehospitaliseerd} regio={w.regio} kop={w.lateraliteit} opgeslagen={opgeslagen} onOpslaan={bewaar} />
+        <Tarificatie gekozen={gekozen} verblijf={w.ambulant_gehospitaliseerd} regio={w.regio} kop={w.lateraliteit} opgeslagen={opgeslagen} onOpslaan={bewaar}
+          markersKaart={<KwalitatieveMarkers
+            markers={markers} setMarkers={(m) => { setMarkers(m); setMarkersMelding(null); }} geen={geenMarkers} setGeen={(g) => { setGeenMarkers(g); setMarkersMelding(null); }}
+            infectieTypes={opties.infectie_types} open={markersOpen} setOpen={setMarkersOpen} fout={markersMelding}
+          />} />
       )}
     </div>
   );

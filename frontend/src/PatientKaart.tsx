@@ -4,7 +4,7 @@ import { ANDERE, comorbTekst, datumNl, GEEN, PatientRijen, type Comorbiditeit } 
 import { INPUT, Uitklapknop } from "./velden";
 import type { Opties, PatientGegevens } from "./types";
 
-function Waarschuwing() {
+export function Waarschuwing() {
   return (
     <svg viewBox="0 0 24 24" aria-hidden className="mr-1.5 inline-block h-4 w-4 -translate-y-px align-middle" strokeLinejoin="round" strokeLinecap="round">
       <path d="M12 3.5 2.5 20h19L12 3.5Z" fill="#facc15" stroke="#a16207" strokeWidth="1.5" />

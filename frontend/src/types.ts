@@ -21,6 +21,18 @@ export type Opties = {
   lateraliteiten: { code: string; naam: string }[];
   comorbiditeiten: { code: string; label: string }[];
   assistent_verplicht_boven_n: number | null; // N-waarde waarboven een assistent of collega arts verplicht is (null = geen regel, bv. in de demo)
+  infectie_types: { waarde: string; ouder: string | null }[]; // type infectie (de waarde is ook het label); `ouder` groepeert enkel in het scherm
+};
+
+// Kwalitatieve markers (zie app/markers.py). "Geen van bovenstaande" is enkel een controle in het scherm en wordt niet bewaard.
+export type Markers = {
+  revisie: boolean;
+  infectie: boolean;
+  infectie_types: string[];
+  infectie_tekst: string;
+  amyloidose: boolean;
+  markering: boolean;
+  markering_tekst: string;
 };
 
 export type PatientGegevens = {
@@ -49,6 +61,7 @@ export type Opgeslagen = {
   procedure_key: string | null;
   procedures: { procedure: Procedure; selecties: Selectie[] }[];
   rijen: Rij[];
+  markers: Markers;
 };
 
 export type PlanningIngreep = {
@@ -160,6 +173,7 @@ export type OpslagVerzoek = {
   procedures: BerekenVerzoek["procedures"];
   rijen: { code: string; zijde: "Links" | "Rechts" | null; straal: number | null }[];
   comorbiditeit?: { codes: string[]; andere: string | null }; // de keuze in de kaart Patiëntgegevens
+  markers?: Markers; // de kaart Kwalitatieve markers
 };
 
 // Antwoord van GET /api/ingrepen (zie app/ingrepen.py): de reeds geregistreerde ingrepen.

@@ -110,10 +110,20 @@ def patient_rijen(patient: dict | None, domein: str | None, datum: date | None) 
     return rijen
 
 
+# Velden die enkel meegaan als hun vlag aan staat (niet-actief veld = geen waarde, ook niet in oude rijen waar de tekst bleef staan).
+AFHANKELIJK_VAN = {"infectie_informatie": "infectie", "infectie_extra_tekst": "infectie", "markering_tekst": "markering"}
+
+
+def _aan(waarde) -> bool:
+    return str(waarde).strip().lower() == "true"
+
+
 def ingreep_rijen(ingreep: dict) -> list[dict]:
     rijen = []
     for veld, waarde in ingreep.items():
         if veld in INGREEP_NIET or leeg(waarde):
+            continue
+        if veld in AFHANKELIJK_VAN and not _aan(ingreep.get(AFHANKELIJK_VAN[veld])):
             continue
         # Een aantal ja/nee-kolommen zijn tekst ('false', 'Nee'): "nee" is geen informatie voor het model.
         if str(waarde).strip().lower() in ("false", "nee"):

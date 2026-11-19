@@ -143,7 +143,8 @@ INGREEP_SQL = """
 SELECT g.ingreep_id, g.date_procedure, g.campus_code, g.opname_id, g.ambulant_gehospitaliseerd, g.arts_email,
        g.assistent_interne_nummer, g.domein, g.cd_ltrlty, g.patient_id, g.procedure_key,
        p.geslacht, p.date_of_birth::date AS geboortedatum,
-       p.gewicht, p.lengte, p.bmi, p.asa_klasse, g.cd_comorb, g.tx_comorb_oth
+       p.gewicht, p.lengte, p.bmi, p.asa_klasse, g.cd_comorb, g.tx_comorb_oth,
+       g.revisie, g.infectie, g.infectie_informatie, g.infectie_extra_tekst, g.amyloidose_biopsie, g.markering, g.markering_tekst
 FROM procedures_production.ingrepen g
 LEFT JOIN procedures_production.patient p ON p.patient_id = g.patient_id
 WHERE g.ingreep_id = %(ingreep_id)s

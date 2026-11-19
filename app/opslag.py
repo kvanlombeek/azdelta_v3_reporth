@@ -12,6 +12,7 @@ from typing import Any
 from psycopg.types.json import Jsonb
 
 from app import db, detailformulier, tarificatie, tarificatie_codes
+from app import markers as markers_module
 from app.formulier_override import formulier_voor
 from app.sciensano import is_sciensano
 from app.tarificatie_codes import VERBLIJVEN, hoofdcode
@@ -38,24 +39,27 @@ ASSISTENT_VERPLICHT_BOVEN_N = 200
 # `imported` = true markeert wat via v3 is aangemaakt (om dev-registraties later makkelijk te verwijderen).
 # Enkel bij een nieuwe ingreep: een bestaande (Retool-)ingreep die in v3 bijgewerkt wordt, blijft zoals ze was.
 # Comorbiditeit en `patient_gegevens` zijn een kopie van de patiënt op het moment van opslaan (zie patienten.momentopname);
-# een update overschrijft ze enkel als de patiënt iets heeft (in Python, zie `samenvoegen`). Velden die v3 nog niet kent (infectie, markering, ...) blijven leeg; de vlaggen starten op false.
+# een update overschrijft ze enkel als de patiënt iets heeft (in Python, zie `samenvoegen`). De kwalitatieve markers (zie `markers.py`) komen uit de keuze van de arts; zonder keuze (oudere client) staan ze uit.
 INSERT_INGREEP_SQL = """
 INSERT INTO procedures_production.ingrepen (
     date_entry, arts_email, arts, arts_riziv_nummer, assistent_interne_nummer, assistent, ziekenhuis, campus_code, campus_naam,
     date_procedure, ambulant_gehospitaliseerd, cd_ltrlty, lateraliteit, revisie, infectie, patient_id, opname_id, domein,
-    procedure_key, user_retool, amyloidose_biopsie, markering, imported, cd_comorb, comorbiditeiten, tx_comorb_oth, patient_gegevens
+    procedure_key, user_retool, amyloidose_biopsie, markering, markering_tekst, infectie_informatie, infectie_extra_tekst,
+    imported, cd_comorb, comorbiditeiten, tx_comorb_oth, patient_gegevens
 ) VALUES (
     CURRENT_TIMESTAMP, %(arts_email)s, %(arts)s, %(arts_riziv_nummer)s, %(assistent_interne_nummer)s, %(assistent)s,
     %(ziekenhuis)s, %(campus_code)s, %(campus_naam)s, %(date_procedure)s, %(ambulant_gehospitaliseerd)s, %(cd_ltrlty)s,
-    %(lateraliteit)s, false, false, %(patient_id)s, %(opname_id)s, %(domein)s, %(procedure_key)s, %(user_retool)s,
-    false, false, true, %(cd_comorb)s, %(comorbiditeiten)s, %(tx_comorb_oth)s, %(patient_gegevens)s
+    %(lateraliteit)s, %(revisie)s, %(infectie)s, %(patient_id)s, %(opname_id)s, %(domein)s, %(procedure_key)s, %(user_retool)s,
+    %(amyloidose_biopsie)s, %(markering)s, %(markering_tekst)s, %(infectie_informatie)s, %(infectie_extra_tekst)s,
+    true, %(cd_comorb)s, %(comorbiditeiten)s, %(tx_comorb_oth)s, %(patient_gegevens)s
 )
 RETURNING ingreep_id
 """
 # Wat er al staat, om bij een update te behouden wat de patiënt niet vervangt (zie `samenvoegen`). FOR UPDATE: niemand wijzigt de rij tussendoor.
 # Bewust geen COALESCE/CASE met parameters in SQL: PostgreSQL kan het type van zo'n parameter niet altijd afleiden (AmbiguousParameter).
 BESTAAND_SQL = """
-SELECT cd_comorb, comorbiditeiten, tx_comorb_oth, patient_gegevens
+SELECT cd_comorb, comorbiditeiten, tx_comorb_oth, patient_gegevens,
+       revisie, infectie, infectie_informatie, infectie_extra_tekst, amyloidose_biopsie, markering, markering_tekst
 FROM procedures_production.ingrepen WHERE ingreep_id = %(ingreep_id)s
 FOR UPDATE
 """
@@ -67,7 +71,10 @@ UPDATE procedures_production.ingrepen SET
     ambulant_gehospitaliseerd = %(ambulant_gehospitaliseerd)s, cd_ltrlty = %(cd_ltrlty)s, lateraliteit = %(lateraliteit)s,
     opname_id = %(opname_id)s, domein = %(domein)s, procedure_key = %(procedure_key)s, user_retool = %(user_retool)s,
     comorbiditeiten = %(comorbiditeiten)s, tx_comorb_oth = %(tx_comorb_oth)s, cd_comorb = %(cd_comorb)s,
-    patient_gegevens = %(patient_gegevens)s
+    patient_gegevens = %(patient_gegevens)s,
+    revisie = %(revisie)s, infectie = %(infectie)s, infectie_informatie = %(infectie_informatie)s,
+    infectie_extra_tekst = %(infectie_extra_tekst)s, amyloidose_biopsie = %(amyloidose_biopsie)s,
+    markering = %(markering)s, markering_tekst = %(markering_tekst)s
 WHERE ingreep_id = %(ingreep_id)s
 RETURNING ingreep_id
 """
@@ -203,7 +210,7 @@ def samenvoegen(bestaand: tuple, ingreep: dict) -> dict:
     `bestaand` = (cd_comorb, comorbiditeiten, tx_comorb_oth, patient_gegevens) uit BESTAAND_SQL. Zonder nieuwe comorbiditeit
     (`cd_comorb` leeg) blijven de drie comorbiditeitskolommen zoals ze waren; de momentopname blijft staan als er geen nieuwe is.
     """
-    cd, labels, andere, gegevens = bestaand
+    cd, labels, andere, gegevens = bestaand[:4]
     if ingreep.get("cd_comorb") is not None:
         cd, labels, andere = ingreep["cd_comorb"], ingreep.get("comorbiditeiten"), ingreep.get("tx_comorb_oth")
     momentopname = ingreep.get("patient_gegevens")
@@ -222,13 +229,15 @@ async def bewaar(ingreep_id: int | None, rijen: dict) -> int:
         async with conn.transaction():
             cur = conn.cursor()
             if ingreep_id is None:
-                await cur.execute(INSERT_INGREEP_SQL, rijen["ingreep"])
+                await cur.execute(INSERT_INGREEP_SQL, {**markers_module.LEGE, **rijen["ingreep"]})
             else:
                 await cur.execute(BESTAAND_SQL, {"ingreep_id": ingreep_id})
                 bestaand = await cur.fetchone()
                 if bestaand is None:
                     raise IngreepOnbekend
-                ingreep = {**rijen["ingreep"], **samenvoegen(bestaand, rijen["ingreep"]), "ingreep_id": ingreep_id}
+                # Markers: wat de arts meestuurde, anders wat er al stond (rijen["ingreep"] heeft ze dan niet).
+                markers = dict(zip(markers_module.KOLOMMEN, bestaand[4:]))
+                ingreep = {**markers, **rijen["ingreep"], **samenvoegen(bestaand, rijen["ingreep"]), "ingreep_id": ingreep_id}
                 await cur.execute(UPDATE_INGREEP_SQL, ingreep)
             rij = await cur.fetchone()
             if rij is None:
