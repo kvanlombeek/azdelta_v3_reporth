@@ -8,6 +8,12 @@ from dotenv import load_dotenv
 
 load_dotenv(os.getenv("DOTENV_PATH") or None)  # overschrijft geen variabelen die al gezet zijn; DOTENV_PATH = ander bestand (bv. .env.demo)
 
+# TIJDELIJK: aanmeldadres (Entra) -> adres in `artsen`/`assistenten`, zolang die tabel nog het oude (persoonlijke) adres heeft.
+# Weghalen zodra het adres in de database is aangepast.
+EMAIL_ALIASSEN = {
+    "pieter.vandenabeele@azdelta.be": "vandenabeele.pieter@hotmail.com",
+}
+
 # Leesbare namen voor gekende tenants. Onbekend = tenant-ID tonen.
 TENANT_NAMES = {
     "de5dcc4b-b4d4-4eca-8851-2cb8bdd62c7b": "Reporth",

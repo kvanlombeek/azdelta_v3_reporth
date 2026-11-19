@@ -10,7 +10,7 @@ from fastapi.responses import JSONResponse, RedirectResponse
 from joserfc.errors import InvalidClaimError, JoseError
 from starlette.middleware.base import BaseHTTPMiddleware
 
-from app.config import settings
+from app.config import EMAIL_ALIASSEN, settings
 
 # Naar stdout, zodat het in Cloud Logging terechtkomt.
 # Enkel technische gegevens (tid, oid, reden): geen namen, e-mails of tokens.
@@ -119,6 +119,7 @@ async def callback(request: Request):
         return _fout("organisatie")
 
     email = (userinfo.get("email") or userinfo.get("preferred_username") or "").lower()
+    email = EMAIL_ALIASSEN.get(email, email)
     if settings.allowed_emails and email not in settings.allowed_emails:
         log.warning("login geweigerd reden=email_niet_op_lijst tid=%s oid=%s", tid, oid)
         return _fout("lijst")

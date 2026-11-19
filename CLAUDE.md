@@ -114,6 +114,8 @@ Aparte Cloud Run-service met dezelfde image en `DEMO_MODE=true`; zelfde database
 
 ## Open bij de go-live (Retool uitgefaseerd)
 
+- **Tijdelijk: `EMAIL_ALIASSEN`** (`app/config.py`, toegepast bij het aanmelden in `app/auth.py`): zet het Entra-adres van een gebruiker om naar het adres in `artsen`/`assistenten` (nu Pieter Vandenabeele: azdelta.be -> hotmail). Weg te halen (tabel, import en regel in `auth.py`) zodra Kasper de adressen in de database heeft aangepast.
+
 De databasewijzigingen die niet eerder mogen (Retool leest dezelfde tabellen) staan klaar in `migraties/go_live_database.sql`: procedurelijst en `ingrepen.detailformulier` voor de duimprothese (`_3DuimCMC`), de overige `Algemeen`-ingrepen, optioneel de ontslagdatum zonder tijd, en de open beslissingen over verouderde codes. Daarna `app/formulier_override.py` en zijn verwijzingen (`procedures.py`, `detailformulier.py`) weghalen. Controleer bij de go-live ook de open punten onder "Open" bij AI-brief en Demo.
 
 ## Commando's
