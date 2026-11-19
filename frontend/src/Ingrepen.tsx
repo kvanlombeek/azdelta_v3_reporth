@@ -78,11 +78,18 @@ function Verwijderen({ ingreep, onKlaar, onAnnuleer }: { ingreep: HistorischeIng
   );
 }
 
+// De laatst gekozen arts blijft in deze browsersessie bewaard (tab): terugkeren naar Ingrepen toont dezelfde arts.
+// Bij het inloggen is er niets bewaard, dus geldt de standaard (eigen ingrepen voor een arts, alle artsen voor de rest).
+const ARTS_SLEUTEL = "ingrepen_arts";
+const leesArts = () => { try { return sessionStorage.getItem(ARTS_SLEUTEL) ?? ""; } catch { return ""; } };
+const bewaarArts = (arts: string) => { try { if (arts) sessionStorage.setItem(ARTS_SLEUTEL, arts); else sessionStorage.removeItem(ARTS_SLEUTEL); } catch { /* geen opslag: dan blijft het bij de standaard */ } };
+
 export function Ingrepen() {
   const url = new URLSearchParams(window.location.search);
   const [filters, setFilters] = useState<Record<(typeof FILTERS)[number], string>>(
-    Object.fromEntries(FILTERS.map((f) => [f, url.get(f) ?? ""])) as Record<(typeof FILTERS)[number], string>,
+    Object.fromEntries(FILTERS.map((f) => [f, url.get(f) ?? (f === "arts" ? leesArts() : "")])) as Record<(typeof FILTERS)[number], string>,
   );
+  useEffect(() => bewaarArts(filters.arts), [filters.arts]);
   const [zoek, setZoek] = useState(filters.q); // wat getypt wordt; pas na even wachten een filter
   const [pagina, setPagina] = useState(Number(url.get("pagina")) || 1);
   const [data, setData] = useState<IngrepenAntwoord | null>(null);

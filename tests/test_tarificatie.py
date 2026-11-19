@@ -80,6 +80,7 @@ def test_voorinvulling_en_opties(monkeypatch):
         "regio": "Heup",
         "lateraliteit": "7771000",
         "beschrijving": "Artroscopie knie",
+        "assistent": None,  # een arts krijgt nooit een assistent voorgesteld
     }
     assert data["patient"]["geslacht"] == "man" and data["patient"]["geboortedatum"] == "1970-10-24"
     assert data["patient"]["comorbiditeit"] == {"codes": [], "andere": None}
@@ -417,3 +418,56 @@ def test_campussen_zijn_die_van_de_eigen_groep(monkeypatch):
     monkeypatch.setattr(tarificatie, "_alle", _alle)
     asyncio.run(tarificatie.campussen("AZDemo"))
     assert "ortho_group = %(ortho_group)s" in gezien["sql"] and gezien["params"] == {"ortho_group": "AZDemo"}
+
+
+def login_assistent(monkeypatch, aanmeldadres="pieter.vandenabeele@azdelta.be"):
+    """Een actieve assistent (geen arts) die zich aanmeldt; `calls` bevat het adres waarmee de assistent gezocht wordt."""
+    from app import ingrepen
+    from tests.test_auth import fake_token, user
+
+    calls = fake_db(monkeypatch)
+
+    async def is_assistent(ortho_group, email, vandaag):
+        return True
+
+    async def eigen(ortho_group, email, datum):
+        calls["eigen"] = (ortho_group, email, datum)
+        return "42"
+
+    monkeypatch.setattr(ingrepen, "is_assistent", is_assistent)
+    monkeypatch.setattr(tarificatie, "eigen_assistent", eigen)
+    client = TestClient(app, follow_redirects=False)
+    fake_token(monkeypatch, user(email=aanmeldadres))
+    client.get("/auth/callback?code=x&state=y")
+    return client, calls
+
+
+def test_assistent_wordt_voorgeselecteerd_via_alias(monkeypatch):
+    client, calls = login_assistent(monkeypatch)
+    r = client.get(URL)
+    assert r.status_code == 200
+    assert r.json()["voorinvulling"]["assistent"] == "42"
+    assert calls["eigen"][1] == "vandenabeele.pieter@hotmail.com"  # het adres uit `assistenten`, niet het Entra-adres
+
+
+def test_arts_krijgt_geen_assistent_voorgesteld(monkeypatch):
+    calls = fake_db(monkeypatch)
+
+    async def eigen(*a):
+        raise AssertionError("een arts hoeft niet als assistent opgezocht te worden")
+
+    monkeypatch.setattr(tarificatie, "eigen_assistent", eigen)
+    assert login(monkeypatch).get(URL).json()["voorinvulling"]["assistent"] is None
+
+
+def test_eigen_assistent_query(monkeypatch):
+    from datetime import date as d
+
+    async def _alle(sql, params):
+        assert params["email"] == "a@b.be"  # kleine letters
+        return [{"internnummer": "7"}]
+
+    monkeypatch.setattr(tarificatie, "_alle", _alle)
+    import asyncio
+
+    assert asyncio.run(tarificatie.eigen_assistent("AZDelta", "A@B.be", d(2026, 10, 23))) == "7"

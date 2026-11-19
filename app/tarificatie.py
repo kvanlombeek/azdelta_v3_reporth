@@ -69,6 +69,19 @@ ORDER BY naam
 """
 
 
+# De assistent zelf (voor de voorinvulling): zelfde voorwaarden als de keuzelijst, gezocht op het aanmeldadres.
+EIGEN_ASSISTENT_SQL = """
+SELECT internnummer
+FROM procedures_production.assistenten
+WHERE ortho_group = %(ortho_group)s AND lower(email) = %(email)s
+  AND actief_vanaf <= %(datum)s
+  AND (actief_tot IS NULL OR actief_tot >= %(datum)s)
+  AND rizivnr IS NOT NULL AND rizivnr <> ''
+ORDER BY internnummer
+LIMIT 1
+"""
+
+
 async def _alle(sql: str, params: dict) -> list[dict]:
     async with db.pool.connection(timeout=5) as conn:
         cur = conn.cursor(row_factory=dict_row)
@@ -90,6 +103,12 @@ async def campussen(ortho_group: str) -> list[dict]:
 @gecached(300)
 async def assistenten(ortho_group: str, datum: date) -> list[dict]:
     return await _alle(ASSISTENTEN_SQL, {"ortho_group": ortho_group, "datum": datum})
+
+
+async def eigen_assistent(ortho_group: str, email: str, datum: date) -> str | None:
+    """Intern nummer van de ingelogde gebruiker als die een actieve assistent is, anders None. Niet gecachet (per gebruiker)."""
+    rijen = await _alle(EIGEN_ASSISTENT_SQL, {"ortho_group": ortho_group, "email": email.lower(), "datum": datum})
+    return rijen[0]["internnummer"] if rijen else None
 
 
 def vroegste_datum(vandaag: date) -> date:

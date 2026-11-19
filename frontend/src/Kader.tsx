@@ -66,7 +66,7 @@ function Profielmenu({ naam, demo }: { naam: string | null; demo: boolean }) {
       {open && (
         <div className="absolute right-0 top-full z-10 mt-2 min-w-48 rounded-lg border border-line bg-white p-1 shadow-lg">
           {naam && <p className="truncate px-3 py-2 text-sm text-muted">{naam}</p>}
-          <a href="/auth/logout" className={`block rounded-md px-3 py-2 text-sm text-primary hover:bg-surface ${FOCUS}`}>{demo ? "Opnieuw beginnen" : "Afmelden"}</a>
+          <a href="/auth/logout" onClick={() => { try { sessionStorage.removeItem("ingrepen_arts"); } catch { /* geen opslag */ } }} className={`block rounded-md px-3 py-2 text-sm text-primary hover:bg-surface ${FOCUS}`}>{demo ? "Opnieuw beginnen" : "Afmelden"}</a>
         </div>
       )}
     </div>

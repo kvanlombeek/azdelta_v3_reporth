@@ -126,6 +126,11 @@ async def nieuwe_tarificatie(patient_id: str, planning_hash: str, request: Reque
             raise HTTPException(404)
         campussen = await tarificatie.campussen(groep.huidig.get())
         assistenten = await tarificatie.assistenten(groep.huidig.get(), datum)
+        # Een assistent die zelf registreert staat al als assistent aangeduid (nooit een arts: die kiest bewust).
+        ik = request.session["user"]["email"].lower()
+        eigen_assistent = None
+        if not settings.demo_mode and ik not in {(a["email"] or "").lower() for a in artsen}:
+            eigen_assistent = await tarificatie.eigen_assistent(groep.huidig.get(), ik, datum)
         comorbiditeiten = await patienten.comorbiditeit_opties()
         voorstel = demo.comorbiditeit_voorstel(plan["patient_id"]) if settings.demo_mode else await patienten.laatste_comorbiditeit(plan["patient_id"])
         gematcht = await procedures.gematchte_procedures(
@@ -142,7 +147,7 @@ async def nieuwe_tarificatie(patient_id: str, planning_hash: str, request: Reque
         "patient": patienten.gegevens({**plan, **voorstel}),
         "planning_hash": plan["planning_hash"],
         "gematchte_procedures": gematcht,  # uit de planning; de zoekfunctie zelf blijft enkel op tekst werken
-        "voorinvulling": tarificatie.voorinvulling(plan, {c["campus_code"] for c in campussen}),
+        "voorinvulling": {**tarificatie.voorinvulling(plan, {c["campus_code"] for c in campussen}), "assistent": eigen_assistent},
         "opties": {
             "campussen": campussen,
             "artsen": [{"email": a["email"].lower(), "naam": a["naam"]} for a in artsen if a["email"]],
