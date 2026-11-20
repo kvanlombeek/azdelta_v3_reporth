@@ -13,6 +13,7 @@ load_dotenv(os.getenv("DOTENV_PATH") or None)  # overschrijft geen variabelen di
 EMAIL_ALIASSEN = {
     "pieter.vandenabeele@azdelta.be": "vandenabeele.pieter@hotmail.com",
     "olivier.verstraete@azdelta.be": "verstraete.olivier@gmail.com",
+    "marie-elien.vandenberg@azdelta.be": "marieelien.vandenberg@gmail.com",
 }
 
 # Leesbare namen voor gekende tenants. Onbekend = tenant-ID tonen.
