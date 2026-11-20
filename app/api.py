@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
-from app import brief, brieven_overzicht, cache, demo, detailformulier, generic_formulier, groep, ingrepen, markers, nomenclatuur_zoek, opslag, patient_zoek, patienten, planning, procedures, tarificatie, tarificatie_codes
+from app import annulatie, brief, brieven_overzicht, cache, demo, detailformulier, generic_formulier, groep, ingrepen, markers, nomenclatuur_zoek, opslag, patient_zoek, patienten, planning, procedures, tarificatie, tarificatie_codes
 from app.auth import log
 from app.config import ORTHO_GROUP, settings
 from app.db import fout_tekst
@@ -74,8 +74,7 @@ async def weekplanning(request: Request, week: str = "", arts: str = "", onthoud
     try:
         artsen = await planning.artsen(groep.huidig.get())
         # Enkel artsen uit de eigen groep; onbekende waarden vallen terug op de aangemelde gebruiker.
-        emails = {a["email"].lower() for a in artsen if a["email"]}
-        arts_email = next((e for e in (arts.lower(), user["email"], onthouden.lower()) if e in emails), None)
+        arts_email = planning.kies_arts(artsen, user["email"], arts, onthouden)
         overzicht = None
         ontbrekend: list[dict] = []
         if arts_email:
@@ -100,6 +99,53 @@ async def weekplanning(request: Request, week: str = "", arts: str = "", onthoud
         "overzicht": overzicht,
         "ontbrekend": ontbrekend,
     }
+
+
+@router.get("/jaaroverzicht")
+async def jaaroverzicht(request: Request, arts: str = "", onthouden: str = ""):
+    """Aantal ingrepen per dag van 1 januari tot vandaag voor de arts die ook de planning toont (zelfde keuzeregels).
+    Zonder arts (assistent of admin zonder keuze): `arts_email` null. Niet in de demo (bezoekers zien elkaars ingrepen niet)."""
+    if settings.demo_mode:
+        raise HTTPException(404)
+    vandaag = planning.vandaag()
+    try:
+        arts_email = planning.kies_arts(await planning.artsen(groep.huidig.get()), request.session["user"]["email"], arts, onthouden)
+        overzicht = planning.jaaroverzicht(await planning.ingrepen_per_dag(arts_email, vandaag), vandaag) if arts_email else None
+    except Exception as exc:
+        log.warning("jaaroverzicht niet geladen fout=%s", fout_tekst(exc))
+        return JSONResponse({"detail": "De database is even niet bereikbaar."}, status_code=503)
+    return {"arts_email": arts_email, "overzicht": overzicht}
+
+
+class AnnulatieVerzoek(BaseModel):
+    patient_id: str = Field(min_length=1, max_length=50)
+    planning_hash: str
+    reden: Literal["niet_opgedaagd", "geannuleerd", "andere"]
+
+
+@router.post("/planning/annuleren")
+async def planning_annuleren(verzoek: AnnulatieVerzoek, request: Request):
+    """Annuleert een geplande ingreep (patiënt niet opgedaagd of ingreep geannuleerd): leegt de planning en archiveert ze met reden en
+    gebruiker. Alle artsen van de groep mogen dit (geen restrictie per arts). 404: patiënt onbekend of andere groep; 409: planning ondertussen gewijzigd."""
+    if settings.demo_mode:
+        raise HTTPException(404)
+    if not HASH_RE.match(verzoek.planning_hash):
+        raise HTTPException(422, "Ongeldige planning.")
+    patient_id = verzoek.patient_id.strip()
+    try:
+        await _groep(request)  # 403 voor wie niet tot de groep hoort
+        uitkomst = await annulatie.annuleer(groep.huidig.get(), patient_id, verzoek.planning_hash, verzoek.reden, request.session["user"]["email"])
+    except HTTPException:
+        raise
+    except Exception as exc:
+        log.warning("annulatie mislukt fout=%s", fout_tekst(exc))
+        return JSONResponse({"detail": "Annuleren is mislukt. Er is niets gewijzigd."}, status_code=503)
+    if uitkomst == "onbekend":
+        raise HTTPException(404)
+    if uitkomst == "gewijzigd":
+        raise HTTPException(409, "De planning is ondertussen gewijzigd. Vernieuw de pagina.")
+    log.info("planning geannuleerd reden=%s", verzoek.reden)
+    return {"ok": True}
 
 
 @router.get("/tarificatie/nieuw/{patient_id}/{planning_hash}")

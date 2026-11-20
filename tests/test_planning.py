@@ -255,3 +255,59 @@ def test_planning_zonder_rijen_doet_geen_lookup(monkeypatch):
     log = _fake_pool(monkeypatch, [], [])
     assert asyncio.run(planning.geplande_ingrepen("AZDelta", "a@b.be", date(2026, 10, 19))) == []
     assert len(log) == 1
+
+
+def test_jaaroverzicht_telt_en_sorteert():
+    rijen = [{"datum": date(2026, 3, 4), "aantal": 2}, {"datum": date(2026, 1, 5), "aantal": 5}, {"datum": date(2026, 10, 1), "aantal": 5}]
+    o = planning.jaaroverzicht(rijen, date(2026, 10, 23))
+    assert (o["van"], o["tot"], o["totaal"]) == ("2026-01-01", "2026-10-23", 12)
+    assert [d["datum"] for d in o["dagen"]] == ["2026-01-05", "2026-03-04", "2026-10-01"]
+    assert planning.jaaroverzicht([], date(2026, 10, 23))["totaal"] == 0
+
+
+def test_kies_arts():
+    assert planning.kies_arts(ARTSEN, "Dr.Test@azdelta.be", "", "") == "dr.test@azdelta.be"
+    assert planning.kies_arts(ARTSEN, "x@y.be", "", "Andere@azdelta.be") == "andere@azdelta.be"
+    assert planning.kies_arts(ARTSEN, "x@y.be", "iemand@elders.be", "") is None
+
+
+def fake_jaar(monkeypatch, rijen):
+    calls = []
+
+    async def per_dag(arts_email, vandaag):
+        calls.append((arts_email, vandaag))
+        return rijen
+
+    async def artsen(ortho_group):
+        return ARTSEN
+
+    monkeypatch.setattr(planning, "artsen", artsen)
+    monkeypatch.setattr(planning, "ingrepen_per_dag", per_dag)
+    monkeypatch.setattr(planning, "vandaag", lambda: date(2026, 10, 23))
+    return calls
+
+
+def test_api_jaaroverzicht_zonder_sessie_401():
+    assert TestClient(app).get("/api/jaaroverzicht").status_code == 401
+
+
+def test_api_jaaroverzicht_van_aangemelde_arts(monkeypatch):
+    calls = fake_jaar(monkeypatch, [{"datum": date(2026, 1, 5), "aantal": 3}])
+    d = login(monkeypatch).get("/api/jaaroverzicht").json()
+    assert calls == [("dr.test@azdelta.be", date(2026, 10, 23))]
+    assert d["arts_email"] == "dr.test@azdelta.be"
+    assert (d["overzicht"]["totaal"], d["overzicht"]["dagen"]) == (3, [{"datum": "2026-01-05", "aantal": 3}])
+
+
+def test_api_jaaroverzicht_onbekende_arts_valt_terug_op_groep(monkeypatch):
+    calls = fake_jaar(monkeypatch, [])
+    login(monkeypatch).get("/api/jaaroverzicht?arts=iemand@elders.be")
+    assert calls == [("dr.test@azdelta.be", date(2026, 10, 23))]  # nooit data van een arts buiten de groep
+
+
+def test_api_jaaroverzicht_404_in_de_demo(monkeypatch):
+    from app.config import settings
+    fake_jaar(monkeypatch, [])
+    client = login(monkeypatch)
+    monkeypatch.setattr(settings, "demo_mode", True)
+    assert client.get("/api/jaaroverzicht").status_code == 404

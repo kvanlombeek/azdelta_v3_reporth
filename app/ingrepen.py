@@ -11,7 +11,7 @@ from psycopg.rows import dict_row
 from app import db
 from app.cache import gecached
 from app.config import settings
-from app.tarificatie import LATERALITEIT, leeftijd
+from app.tarificatie import LATERALITEIT
 
 PER_PAGINA = 50
 
@@ -151,7 +151,7 @@ def ingreep_json(r: dict, procs: dict[int, list[dict]], arts_namen: dict[str, st
         "datum": r["date_procedure"].isoformat() if r["date_procedure"] else None,
         "patient_id": r["patient_id"],
         "geslacht": r["geslacht"],
-        "leeftijd": leeftijd(r["geboortedatum"], r["date_procedure"]) if r["date_procedure"] else None,
+        "geboortedatum": r["geboortedatum"].isoformat() if r["geboortedatum"] else None,
         "arts": arts_namen.get((r["arts_email"] or "").lower()),
         "regio": r["domein"],
         "lateraliteit": r["lateraliteit"],

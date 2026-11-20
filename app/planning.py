@@ -65,6 +65,16 @@ WHERE p.ortho_group = %(ortho_group)s
 ORDER BY (p.geplande_procedure->>'date_procedure')::date DESC, p.geplande_procedure->>'geplande_start_tijd'
 """
 
+# Jaaroverzicht: aantal geregistreerde ingrepen per dag van één arts, van 1 januari tot en met vandaag.
+INGREPEN_PER_DAG_SQL = """
+SELECT date_procedure AS datum, count(*) AS aantal
+FROM procedures_production.ingrepen
+WHERE arts_email = %(arts_email)s
+  AND date_procedure >= %(van)s
+  AND date_procedure <= %(tot)s
+GROUP BY date_procedure
+"""
+
 # Retool keek ook vanaf 1 januari 2026.
 ONTBREKEND_VANAF = date(2026, 1, 1)
 
@@ -125,6 +135,32 @@ async def ontbrekende(ortho_group: str, arts_email: str, vandaag: date) -> list[
         cur = conn.cursor(row_factory=dict_row)
         await cur.execute(ONTBREKEND_SQL, params)
         return [r for r in await _met_gerapporteerd(cur, await cur.fetchall()) if not r["gerapporteerd"]]
+
+
+def kies_arts(artsen: list[dict], eigen_email: str, arts: str, onthouden: str) -> str | None:
+    """Voorrang: `arts` (uitdrukkelijke keuze), de aangemelde gebruiker zelf, `onthouden`. Enkel artsen uit de lijst (de groep)."""
+    emails = {a["email"].lower() for a in artsen if a["email"]}
+    return next((e for e in (arts.lower(), eigen_email.lower(), onthouden.lower()) if e in emails), None)
+
+
+async def ingrepen_per_dag(arts_email: str, vandaag: date) -> list[dict]:
+    params = {"arts_email": arts_email.lower(), "van": date(vandaag.year, 1, 1), "tot": vandaag}
+    async with db.pool.connection(timeout=5) as conn:
+        cur = conn.cursor(row_factory=dict_row)
+        await cur.execute(INGREPEN_PER_DAG_SQL, params)
+        return await cur.fetchall()
+
+
+def jaaroverzicht(rijen: list[dict], vandaag: date) -> dict:
+    """Year-to-date: alleen dagen met ingrepen (de frontend tekent de lege vakjes zelf) en het totaal."""
+    dagen = sorted(({"datum": r["datum"], "aantal": int(r["aantal"])} for r in rijen if r["datum"] and r["aantal"]), key=lambda r: r["datum"])
+    json = [{"datum": r["datum"].isoformat(), "aantal": r["aantal"]} for r in dagen]
+    return {
+        "van": date(vandaag.year, 1, 1).isoformat(),
+        "tot": vandaag.isoformat(),
+        "totaal": sum(r["aantal"] for r in dagen),
+        "dagen": json,
+    }
 
 
 def vandaag() -> date:

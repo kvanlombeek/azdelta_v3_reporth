@@ -1,5 +1,5 @@
 import type { GenAntwoord } from "./formulieren/generiek";
-import type { DemoPatient, BerekenVerzoek, DetailformulierAntwoord, BrievenOverzichtAntwoord, BriefAntwoord, OpslagVerzoek, Catalogus, IngrepenAntwoord, NieuwePatientVerzoek, PatientZoekAntwoord, PlanningAntwoord, ProcedureAntwoord, RizivResultaat, TarificatieAntwoord, Voorstel } from "./types";
+import type { DemoPatient, BerekenVerzoek, DetailformulierAntwoord, BrievenOverzichtAntwoord, BriefAntwoord, OpslagVerzoek, Catalogus, IngrepenAntwoord, Jaaroverzicht, NieuwePatientVerzoek, PatientZoekAntwoord, PlanningAntwoord, ProcedureAntwoord, RizivResultaat, TarificatieAntwoord, Voorstel } from "./types";
 
 export class ApiFout extends Error {
   constructor(public status: number, message: string) {
@@ -49,6 +49,12 @@ export const haalBestaandeTarificatie = (ingreepId: number) => haal<TarificatieA
 
 export const haalPlanning = (week: string, arts: string, onthouden: string) =>
   haal<PlanningAntwoord>(`/api/planning?${new URLSearchParams({ ...(week && { week }), ...(arts && { arts }), ...(onthouden && { onthouden }) })}`);
+
+export const haalJaaroverzicht = (arts: string) =>
+  haal<{ arts_email: string | null; overzicht: Jaaroverzicht | null }>(`/api/jaaroverzicht?${new URLSearchParams({ arts })}`);
+
+export const annuleerPlanning = (patientId: string, planningHash: string, reden: string) =>
+  haal<{ ok: boolean }>("/api/planning/annuleren", undefined, { patient_id: patientId, planning_hash: planningHash, reden }, "POST");
 
 export const haalGebruiker = () => haal<{ name: string; demo?: boolean }>("/auth/me");
 

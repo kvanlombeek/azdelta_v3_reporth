@@ -199,6 +199,7 @@ export function Ingrepen() {
           <table className="w-full text-left text-sm">
             <thead className="border-b border-line text-xs uppercase tracking-wide text-muted">
               <tr>
+                <th className="px-3 py-2 font-medium">Nr.</th>
                 <th className="px-3 py-2 font-medium">Datum</th>
                 <th className="px-3 py-2 font-medium">Patiënt</th>
                 <th className="px-3 py-2 font-medium">Procedures</th>
@@ -211,11 +212,12 @@ export function Ingrepen() {
             <tbody className="divide-y divide-line">
               {data.ingrepen.map((i) => (
                 <tr key={i.ingreep_id} className="align-top">
+                  <td className="whitespace-nowrap px-3 py-2.5 tabular-nums text-muted">{i.ingreep_id}</td>
                   <td className="whitespace-nowrap px-3 py-2.5 tabular-nums">{datum(i.datum)}</td>
                   <td className="whitespace-nowrap px-3 py-2.5">
                     {i.patient_id}
                     <span className="block text-xs text-muted">
-                      {[i.geslacht, i.leeftijd != null && `${i.leeftijd} jaar`].filter(Boolean).join(" · ")}
+                      {[i.geslacht, i.geboortedatum && datum(i.geboortedatum)].filter(Boolean).join(" · ")}
                     </span>
                   </td>
                   <td className="min-w-64 px-3 py-2.5">

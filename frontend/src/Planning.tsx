@@ -1,10 +1,13 @@
 import { useEffect, useState } from "react";
-import { ApiFout, haalPlanning } from "./api";
+import { ApiFout, haalJaaroverzicht, haalPlanning } from "./api";
 import { Kader } from "./Kader";
 import { Laden } from "./Spinner";
 import { SELECT } from "./velden";
 import { OntbrekendeRapportages } from "./OntbrekendeRapportages";
-import type { PlanningAntwoord, PlanningDag } from "./types";
+import { Annulatie } from "./Annulatie";
+import { Jaarkalender } from "./Jaarkalender";
+import { OntbrekendLink, Weekring } from "./Weekring";
+import type { Jaaroverzicht, PlanningAntwoord, PlanningDag } from "./types";
 
 const DAGEN = ["Maandag", "Dinsdag", "Woensdag", "Donderdag", "Vrijdag", "Zaterdag", "Zondag"];
 const MAANDEN = ["januari", "februari", "maart", "april", "mei", "juni", "juli", "augustus", "september", "oktober", "november", "december"];
@@ -41,6 +44,7 @@ export function Planning() {
   const [dag, setDag] = useState<number | null>(null);
   const [poging, setPoging] = useState(0);
   const [bezig, setBezig] = useState(true);
+  const [jaar, setJaar] = useState<Jaaroverzicht | null>(null);
 
   useEffect(() => {
     let geannuleerd = false;
@@ -62,6 +66,16 @@ export function Planning() {
       geannuleerd = true;
     };
   }, [week, arts, poging]);
+
+  // Year-to-date van de arts die de planning toont; apart geladen, zodat een trage query de planning niet ophoudt.
+  // Een fout laat de kalender gewoon weg: het is een extraatje, geen reden voor een foutscherm.
+  const artsEmail = data?.arts_email ?? "";
+  useEffect(() => {
+    if (!artsEmail) { setJaar(null); return; }
+    let geannuleerd = false;
+    haalJaaroverzicht(artsEmail).then((a) => { if (!geannuleerd) setJaar(a.overzicht); }).catch(() => { if (!geannuleerd) setJaar(null); });
+    return () => { geannuleerd = true; };
+  }, [artsEmail]);
 
   // Houd week en arts in de URL, zodat de pagina herlaadbaar en deelbaar is.
   useEffect(() => {
@@ -91,6 +105,8 @@ export function Planning() {
   const huidigeDag = dag ?? data.dag_index;
   const artsNaam = data.artsen.find((a) => a.email === data.arts_email)?.naam;
   const dezeWeek = data.maandag <= data.vandaag && data.vandaag < plusDagen(data.maandag, 7);
+  const eerder = data.ontbrekend.length; // gelijk aan het aantal in het blok onderaan
+  const vernieuw = () => setPoging((p) => p + 1); // na een annulatie: planning opnieuw laden
   const pijl = `rounded-md p-1 text-muted hover:text-primary ${FOCUS}`;
 
   return (
@@ -115,21 +131,28 @@ export function Planning() {
         </>
       ) : (
         <>
-          <h1 className="mt-4 text-2xl font-semibold tracking-tight text-primary">Weekplanning {artsNaam}</h1>
-          <p className="mt-1 text-sm text-muted">
-            <span className="font-medium tabular-nums text-ink">{data.overzicht.gerapporteerd}/{data.overzicht.totaal}</span> ingrepen deze week reeds getarificeerd
-          </p>
+          <section className="mt-4 rounded-xl border border-line bg-white" aria-labelledby="weekplanning-titel">
+            <div className="flex flex-wrap items-start justify-between gap-x-8 gap-y-4 px-5 pt-5">
+              <div className="flex items-center gap-4">
+                {data.overzicht.totaal > 0 && <Weekring gerapporteerd={data.overzicht.gerapporteerd} totaal={data.overzicht.totaal} />}
+                <div>
+                  <h1 id="weekplanning-titel" className="text-2xl font-semibold tracking-tight text-primary">Weekplanning {artsNaam}</h1>
+                  <p className="mt-0.5 text-sm tabular-nums text-muted">
+                    {data.overzicht.totaal > 0 ? `${data.overzicht.gerapporteerd}/${data.overzicht.totaal} getarificeerd` : "Geen geplande ingrepen in deze week"}
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-1 text-sm text-muted">
+                {!dezeWeek && (
+                  <button onClick={() => kiesWeek("")} className={`mr-2 rounded-md font-medium text-primary hover:underline ${FOCUS}`}>Deze week</button>
+                )}
+                <button onClick={() => kiesWeek(plusDagen(data.maandag, -7))} className={pijl} aria-label="Vorige week">‹</button>
+                <span className="tabular-nums">Week {data.weeknummer} · {weeklabel(data.maandag)}</span>
+                <button onClick={() => kiesWeek(plusDagen(data.maandag, 7))} className={pijl} aria-label="Volgende week">›</button>
+              </div>
+            </div>
 
-          <div className="mt-8 flex items-center gap-1 text-sm text-muted">
-            {!dezeWeek && (
-              <button onClick={() => kiesWeek("")} className={`mr-2 rounded-md font-medium text-primary hover:underline ${FOCUS}`}>Deze week</button>
-            )}
-            <button onClick={() => kiesWeek(plusDagen(data.maandag, -7))} className={pijl} aria-label="Vorige week">‹</button>
-            <span className="tabular-nums">Week {data.weeknummer} · {weeklabel(data.maandag)}</span>
-            <button onClick={() => kiesWeek(plusDagen(data.maandag, 7))} className={pijl} aria-label="Volgende week">›</button>
-          </div>
-
-          <div role="tablist" aria-label="Openstaande ingrepen per dag" className="mt-3 grid grid-cols-7 border-b border-line">
+            <div role="tablist" aria-label="Openstaande ingrepen per dag" className="mx-5 mt-5 grid grid-cols-7 border-b border-line">
             {data.overzicht.dagen.map((d, i) => {
               const vandaag = d.datum === data.vandaag;
               return (
@@ -146,9 +169,14 @@ export function Planning() {
                 </button>
               );
             })}
-          </div>
-          <div className="mt-4"><Dagpaneel dag={data.overzicht.dagen[huidigeDag]} naam={DAGEN[huidigeDag]} /></div>
-          <OntbrekendeRapportages rijen={data.ontbrekend} />
+            </div>
+            <Dagpaneel dag={data.overzicht.dagen[huidigeDag]} naam={DAGEN[huidigeDag]} onKlaar={vernieuw} />
+            {eerder > 0 && (
+              <div className="border-t border-line px-5 py-3"><OntbrekendLink aantal={eerder} /></div>
+            )}
+          </section>
+          {jaar && <Jaarkalender data={jaar} />}
+          <OntbrekendeRapportages rijen={data.ontbrekend} onKlaar={vernieuw} />
         </>
       )}
       </div>
@@ -157,24 +185,25 @@ export function Planning() {
   );
 }
 
-function Dagpaneel({ dag, naam }: { dag: PlanningDag; naam: string }) {
+function Dagpaneel({ dag, naam, onKlaar }: { dag: PlanningDag; naam: string; onKlaar: () => void }) {
   return (
-    <section role="tabpanel" aria-label={naam} className="rounded-xl border border-line bg-white">
-      {dag.zalen.length === 0 && <p className="px-4 py-10 text-center text-sm text-muted">Geen openstaande ingrepen op deze dag.</p>}
+    <section role="tabpanel" aria-label={naam} className="pb-2">
+      {dag.zalen.length === 0 && <p className="px-5 py-10 text-center text-sm text-muted">Geen openstaande ingrepen op deze dag.</p>}
       {dag.zalen.map((z) => (
         <div key={z.zaal ?? "onbekend"}>
-          <h3 className="px-4 pt-4 pb-1 text-xs font-medium uppercase tracking-wide text-muted"><span className="font-bold">Operatiezaal:</span> {z.zaal || "onbekend"}</h3>
+          <h3 className="px-5 pt-4 pb-1 text-xs font-medium uppercase tracking-wide text-muted"><span className="font-bold">Operatiezaal:</span> {z.zaal || "onbekend"}</h3>
           <ul className="divide-y divide-line">
             {z.ingrepen.map((r) => (
-              <li key={`${r.patient_id}-${r.planning_hash}`}>
+              <li key={`${r.patient_id}-${r.planning_hash}`} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-5 py-1.5">
                 <a
                   href={`/tarificatie/nieuw/${encodeURIComponent(r.patient_id)}/${r.planning_hash}`}
-                  className={`flex flex-col gap-0.5 px-4 py-3 hover:bg-surface sm:flex-row sm:items-baseline sm:gap-4 ${FOCUS}`}
+                  className={`-mx-2 flex min-w-0 flex-1 flex-col gap-0.5 rounded-md px-2 py-1.5 hover:bg-surface sm:flex-row sm:items-baseline sm:gap-4 ${FOCUS}`}
                 >
                   <span className="w-12 flex-none text-sm tabular-nums text-muted">{r.tijd}</span>
                   <span className="min-w-0 flex-1"><span className="underline decoration-accent decoration-2 underline-offset-4">{r.beschrijving || "Geen omschrijving"}</span></span>
                   <span className="text-sm tabular-nums text-muted">{[r.geslacht, r.geboortedatum].filter(Boolean).join(" · ")}</span>
                 </a>
+                <Annulatie patientId={r.patient_id} planningHash={r.planning_hash} beschrijving={r.beschrijving} onKlaar={onKlaar} />
               </li>
             ))}
           </ul>

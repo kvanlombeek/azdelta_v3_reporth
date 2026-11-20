@@ -109,7 +109,7 @@ def test_antwoord_vorm_en_terugval_op_hoofdprocedure(monkeypatch):
     d = login(monkeypatch).get("/api/ingrepen").json()
     assert (d["totaal"], d["pagina"], d["per_pagina"]) == (120, 1, 50)
     i = d["ingrepen"][0]
-    assert i["leeftijd"] == 55 and i["arts"] == "dr. Andere" and "geboortedatum" not in i
+    assert i["geboortedatum"] == "1970-10-02" and i["arts"] == "dr. Andere"
     assert i["procedures"] == [{"procedure_key": "H1", "naam": "Hoofdnaam", "zijden": [], "stralen": []}]  # geen kindrijen
     assert i["detailformulier"] is None
     assert i["heeft_brief"] is True

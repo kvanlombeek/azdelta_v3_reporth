@@ -89,6 +89,13 @@ export type PlanningAntwoord = {
   ontbrekend: OntbrekendeIngreep[];
 };
 
+export type Jaaroverzicht = {
+  van: string;
+  tot: string;
+  totaal: number;
+  dagen: { datum: string; aantal: number }[]; // enkel dagen met ingrepen
+};
+
 export type Procedure = {
   procedure_key: string;
   procedure_name: string | null;
@@ -183,7 +190,7 @@ export type HistorischeIngreep = {
   datum: string | null;
   patient_id: string;
   geslacht: string | null;
-  leeftijd: number | null;
+  geboortedatum: string | null;
   arts: string | null;
   regio: string | null;
   lateraliteit: string | null;

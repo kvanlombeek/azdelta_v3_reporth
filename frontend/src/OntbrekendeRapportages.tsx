@@ -1,6 +1,8 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { Annulatie } from "./Annulatie";
 import { IcoonKopieer, IcoonVink } from "./Icoon";
 import type { OntbrekendeIngreep } from "./types";
+import { ONTBREKEND_ID, TOON_ONTBREKEND } from "./Weekring";
 
 const FOCUS = "focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40";
 const MAANDEN = ["jan", "feb", "mrt", "apr", "mei", "jun", "jul", "aug", "sep", "okt", "nov", "dec"];
@@ -8,9 +10,16 @@ const MAANDEN = ["jan", "feb", "mrt", "apr", "mei", "jun", "jul", "aug", "sep", 
 const kort = (iso: string) => `${Number(iso.slice(8, 10))} ${MAANDEN[Number(iso.slice(5, 7)) - 1]} ${iso.slice(0, 4)}`;
 
 // Geplande ingrepen uit het verleden zonder rapportage: vergeten of geannuleerd.
-export function OntbrekendeRapportages({ rijen }: { rijen: OntbrekendeIngreep[] }) {
+export function OntbrekendeRapportages({ rijen, onKlaar }: { rijen: OntbrekendeIngreep[]; onKlaar: () => void }) {
   const [open, setOpen] = useState(true);
   const [gekopieerd, setGekopieerd] = useState<string | null>(null);
+
+  // De link bij de weekring klapt het blok open voor hij ernaartoe scrolt.
+  useEffect(() => {
+    const open = () => setOpen(true);
+    window.addEventListener(TOON_ONTBREKEND, open);
+    return () => window.removeEventListener(TOON_ONTBREKEND, open);
+  }, []);
 
   if (rijen.length === 0) return null;
 
@@ -18,7 +27,7 @@ export function OntbrekendeRapportages({ rijen }: { rijen: OntbrekendeIngreep[] 
     navigator.clipboard.writeText(id).then(() => { setGekopieerd(id); setTimeout(() => setGekopieerd((g) => (g === id ? null : g)), 2000); }).catch(() => {});
 
   return (
-    <section className="mt-10 rounded-xl border border-line bg-white" aria-labelledby="ontbrekend-titel">
+    <section id={ONTBREKEND_ID} className="mt-10 scroll-mt-4 rounded-xl border border-line bg-white" aria-labelledby="ontbrekend-titel">
       <button
         onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-controls="ontbrekend-inhoud"
         className={`flex w-full items-center gap-3 rounded-xl px-4 py-3 text-left ${FOCUS}`}
@@ -36,7 +45,7 @@ export function OntbrekendeRapportages({ rijen }: { rijen: OntbrekendeIngreep[] 
           </p>
           <ul className="divide-y divide-line border-t border-line">
             {rijen.map((r) => (
-              <li key={`${r.patient_id}-${r.planning_hash}`} className="flex flex-col gap-1 px-4 py-3 sm:flex-row sm:items-baseline sm:gap-4">
+              <li key={`${r.patient_id}-${r.planning_hash}`} className="flex flex-col gap-1 px-4 py-3 sm:flex-row sm:flex-wrap sm:items-center sm:gap-4">
                 <span className="w-28 flex-none text-sm tabular-nums text-muted">{kort(r.datum)}</span>
                 <a
                   href={`/tarificatie/nieuw/${encodeURIComponent(r.patient_id)}/${r.planning_hash}`}
@@ -52,6 +61,7 @@ export function OntbrekendeRapportages({ rijen }: { rijen: OntbrekendeIngreep[] 
                   {gekopieerd === r.patient_id ? <IcoonVink /> : <IcoonKopieer />}
                   {r.patient_id}
                 </button>
+                <Annulatie patientId={r.patient_id} planningHash={r.planning_hash} beschrijving={r.beschrijving} onKlaar={onKlaar} />
               </li>
             ))}
           </ul>
