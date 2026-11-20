@@ -389,33 +389,36 @@ function Prompt({ prompt }: { prompt: string }) {
   );
 }
 
-// Popup na het opslaan: de flow is afgelopen, de hoofdknop brengt de arts terug naar de planning. Sluiten (✕, Escape, buiten klikken) laat hem op de brief.
+// Popup na het opslaan: eerst plakken in Hix, pas na bevestiging kan de arts terug naar de planning. Sluiten kan enkel met ✕ of "Werk verder" (niet per ongeluk via Escape of naast de popup klikken).
 function KlaarPopup({ gekopieerd, kopieer, sluit }: { gekopieerd: boolean; kopieer: () => void; sluit: () => void }) {
-  const hoofdknop = useRef<HTMLAnchorElement>(null);
-  const sluitRef = useRef(sluit); // stabiel: de effect hieronder loopt maar één keer (focus en toetsenbord)
-  sluitRef.current = sluit;
-  useEffect(() => {
-    hoofdknop.current?.focus();
-    const toets = (e: KeyboardEvent) => e.key === "Escape" && sluitRef.current();
-    window.addEventListener("keydown", toets);
-    return () => window.removeEventListener("keydown", toets);
-  }, []);
+  const [geplakt, setGeplakt] = useState(false);
+  const bevestig = useRef<HTMLInputElement>(null);
+  useEffect(() => { bevestig.current?.focus(); }, []);
   return (
-    <div className="fixed inset-0 z-20 flex items-center justify-center bg-black/40 p-4" onClick={sluit}>
-      <div role="alertdialog" aria-modal="true" aria-labelledby="klaar-titel" onClick={(e) => e.stopPropagation()} className="relative w-full max-w-md rounded-xl bg-white p-6 shadow-lg">
+    <div className="fixed inset-0 z-20 flex items-center justify-center bg-black/40 p-4">
+      <div role="alertdialog" aria-modal="true" aria-labelledby="klaar-titel" className="relative w-full max-w-md rounded-xl bg-white p-6 shadow-lg">
         <button type="button" onClick={sluit} aria-label="Sluiten" className={`absolute right-3 top-3 rounded-md px-2 py-1 text-lg leading-none text-muted hover:bg-surface hover:text-primary ${FOCUS}`}>✕</button>
-        <h2 id="klaar-titel" className="pr-8 text-lg font-semibold text-primary">
-          {gekopieerd ? "De brief is opgeslagen en gekopieerd" : "De brief is opgeslagen"}
-        </h2>
-        <p className="mt-2 text-sm">
-          {gekopieerd
-            ? "Je kunt ze nu plakken in het patiëntendossier."
-            : "Kopiëren naar het klembord is mislukt. Klik op “Brief kopiëren” of selecteer de tekst en kopieer ze zelf, en plak ze dan in het patiëntendossier."}
-        </p>
+        <h2 id="klaar-titel" className="pr-8 text-lg font-semibold text-primary">✓ De brief is opgeslagen</h2>
+        <div className="mt-4 rounded-lg bg-surface p-4 ring-1 ring-line">
+          <p className="text-base font-semibold text-primary">Plak de brief nu in het patiëntendossier (Hix)</p>
+          {gekopieerd ? (
+            <p className="mt-1 text-sm">De brief staat op je klembord: ga naar Hix en plak met Ctrl+V (Cmd+V op Mac).</p>
+          ) : (
+            <>
+              <p className="mt-1 text-sm">Kopiëren naar het klembord is mislukt. Klik op “Brief kopiëren” (of selecteer de tekst en kopieer ze zelf) en plak ze dan in Hix.</p>
+              <button type="button" onClick={kopieer} className={`mt-3 ${KNOP}`}>Brief kopiëren</button>
+            </>
+          )}
+        </div>
+        <label className="mt-4 flex cursor-pointer items-start gap-3 text-sm font-medium text-primary">
+          <input ref={bevestig} type="checkbox" checked={geplakt} onChange={(e) => setGeplakt(e.target.checked)} className="mt-0.5 h-5 w-5 shrink-0" />
+          <span>Ik heb de brief in Hix geplakt</span>
+        </label>
         <div className="mt-6 flex flex-wrap items-center justify-end gap-3">
-          {!gekopieerd && <button type="button" onClick={kopieer} className={KNOP}>Brief kopiëren</button>}
           <button type="button" onClick={sluit} className={`rounded-md px-3 py-2 text-sm text-muted hover:bg-surface hover:text-primary ${FOCUS}`}>Werk verder</button>
-          <a ref={hoofdknop} href="/" className={KNOP_ACCENT}>Terug naar planning</a>
+          {geplakt
+            ? <a href="/" className={KNOP_ACCENT}>Terug naar planning</a>
+            : <span aria-disabled="true" title="Plak eerst de brief in Hix en vink hierboven aan" className="inline-flex cursor-not-allowed items-center rounded-lg bg-surface px-4 py-2 text-sm font-medium text-muted opacity-60 ring-1 ring-line">Terug naar planning</span>}
         </div>
       </div>
     </div>
