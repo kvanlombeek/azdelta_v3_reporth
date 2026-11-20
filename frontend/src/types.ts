@@ -94,6 +94,7 @@ export type Jaaroverzicht = {
   tot: string;
   totaal: number;
   dagen: { datum: string; aantal: number }[]; // enkel dagen met ingrepen
+  regios: { regio: string; aantal: number }[]; // grootste eerst, "Overig" laatst
 };
 
 export type Procedure = {

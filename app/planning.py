@@ -65,15 +65,17 @@ WHERE p.ortho_group = %(ortho_group)s
 ORDER BY (p.geplande_procedure->>'date_procedure')::date DESC, p.geplande_procedure->>'geplande_start_tijd'
 """
 
-# Jaaroverzicht: aantal geregistreerde ingrepen per dag van één arts, van 1 januari tot en met vandaag.
+# Jaaroverzicht: aantal geregistreerde ingrepen per dag en lichaamsregio van één arts, van 1 januari tot en met vandaag.
 INGREPEN_PER_DAG_SQL = """
-SELECT date_procedure AS datum, count(*) AS aantal
+SELECT date_procedure AS datum, domein, count(*) AS aantal
 FROM procedures_production.ingrepen
 WHERE arts_email = %(arts_email)s
   AND date_procedure >= %(van)s
   AND date_procedure <= %(tot)s
-GROUP BY date_procedure
+GROUP BY date_procedure, domein
 """
+
+ANDERE_REGIO = "Overig"
 
 # Retool keek ook vanaf 1 januari 2026.
 ONTBREKEND_VANAF = date(2026, 1, 1)
@@ -152,14 +154,26 @@ async def ingrepen_per_dag(arts_email: str, vandaag: date) -> list[dict]:
 
 
 def jaaroverzicht(rijen: list[dict], vandaag: date) -> dict:
-    """Year-to-date: alleen dagen met ingrepen (de frontend tekent de lege vakjes zelf) en het totaal."""
-    dagen = sorted(({"datum": r["datum"], "aantal": int(r["aantal"])} for r in rijen if r["datum"] and r["aantal"]), key=lambda r: r["datum"])
-    json = [{"datum": r["datum"].isoformat(), "aantal": r["aantal"]} for r in dagen]
+    """Year-to-date: alleen dagen met ingrepen (de frontend tekent de lege vakjes zelf), het totaal en het aantal per lichaamsregio.
+
+    `rijen`: (datum, domein, aantal) per dag en regio. Een ingreep zonder regio telt als "Overig".
+    """
+    per_dag: dict[date, int] = {}
+    per_regio: dict[str, int] = {}
+    for r in rijen:
+        if not r["datum"] or not r["aantal"]:
+            continue
+        per_dag[r["datum"]] = per_dag.get(r["datum"], 0) + int(r["aantal"])
+        regio = (r.get("domein") or "").strip() or ANDERE_REGIO
+        per_regio[regio] = per_regio.get(regio, 0) + int(r["aantal"])
+    # Grootste regio eerst; "Overig" altijd laatst.
+    regios = sorted(per_regio.items(), key=lambda kv: (kv[0] == ANDERE_REGIO, -kv[1], kv[0]))
     return {
         "van": date(vandaag.year, 1, 1).isoformat(),
         "tot": vandaag.isoformat(),
-        "totaal": sum(r["aantal"] for r in dagen),
-        "dagen": json,
+        "totaal": sum(per_dag.values()),
+        "dagen": [{"datum": d.isoformat(), "aantal": n} for d, n in sorted(per_dag.items())],
+        "regios": [{"regio": r, "aantal": n} for r, n in regios],
     }
 
 

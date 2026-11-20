@@ -258,11 +258,19 @@ def test_planning_zonder_rijen_doet_geen_lookup(monkeypatch):
 
 
 def test_jaaroverzicht_telt_en_sorteert():
-    rijen = [{"datum": date(2026, 3, 4), "aantal": 2}, {"datum": date(2026, 1, 5), "aantal": 5}, {"datum": date(2026, 10, 1), "aantal": 5}]
+    rijen = [
+        {"datum": date(2026, 3, 4), "domein": "Knie", "aantal": 2},
+        {"datum": date(2026, 1, 5), "domein": "Knie", "aantal": 3},
+        {"datum": date(2026, 1, 5), "domein": "Heup", "aantal": 2},
+        {"datum": date(2026, 10, 1), "domein": None, "aantal": 1},
+        {"datum": date(2026, 10, 2), "domein": "Schouder", "aantal": 0},  # niets te tellen
+    ]
     o = planning.jaaroverzicht(rijen, date(2026, 10, 23))
-    assert (o["van"], o["tot"], o["totaal"]) == ("2026-01-01", "2026-10-23", 12)
-    assert [d["datum"] for d in o["dagen"]] == ["2026-01-05", "2026-03-04", "2026-10-01"]
-    assert planning.jaaroverzicht([], date(2026, 10, 23))["totaal"] == 0
+    assert (o["van"], o["tot"], o["totaal"]) == ("2026-01-01", "2026-10-23", 8)
+    assert o["dagen"] == [{"datum": "2026-01-05", "aantal": 5}, {"datum": "2026-03-04", "aantal": 2}, {"datum": "2026-10-01", "aantal": 1}]
+    assert o["regios"] == [{"regio": "Knie", "aantal": 5}, {"regio": "Heup", "aantal": 2}, {"regio": "Overig", "aantal": 1}]  # Overig laatst
+    leeg = planning.jaaroverzicht([], date(2026, 10, 23))
+    assert (leeg["totaal"], leeg["dagen"], leeg["regios"]) == (0, [], [])
 
 
 def test_kies_arts():
@@ -292,7 +300,7 @@ def test_api_jaaroverzicht_zonder_sessie_401():
 
 
 def test_api_jaaroverzicht_van_aangemelde_arts(monkeypatch):
-    calls = fake_jaar(monkeypatch, [{"datum": date(2026, 1, 5), "aantal": 3}])
+    calls = fake_jaar(monkeypatch, [{"datum": date(2026, 1, 5), "domein": "Knie", "aantal": 3}])
     d = login(monkeypatch).get("/api/jaaroverzicht").json()
     assert calls == [("dr.test@azdelta.be", date(2026, 10, 23))]
     assert d["arts_email"] == "dr.test@azdelta.be"
@@ -311,3 +319,10 @@ def test_api_jaaroverzicht_404_in_de_demo(monkeypatch):
     client = login(monkeypatch)
     monkeypatch.setattr(settings, "demo_mode", True)
     assert client.get("/api/jaaroverzicht").status_code == 404
+
+
+def test_gerapporteerd_telt_ook_een_ingreep_van_een_andere_arts():
+    """Een geplande ingreep die door een andere arts is uitgevoerd en getarificeerd, is niet ontbrekend: de query op `ingrepen`
+    filtert enkel op patiënt, nooit op arts."""
+    sql = planning.INGREPEN_VAN_PATIENTEN_SQL.lower()
+    assert "patient_id = any" in sql and "arts" not in sql
