@@ -40,8 +40,10 @@ export function PatientKaart({ patientId, patient, opties, comorb, setComorb, op
 
   const zet = (code: string, aan: boolean) => {
     setMelding("");
-    if (!aan) return setCodes(codes.filter((c) => c !== code));
-    setCodes(code === GEEN ? [GEEN] : [...codes.filter((c) => c !== GEEN), code]);
+    const nieuw = !aan ? codes.filter((c) => c !== code) : code === GEEN ? [GEEN] : [...codes.filter((c) => c !== GEEN), code];
+    setCodes(nieuw);
+    // Zonder "Volgende"-stap (de kaart staat open omdat de comorbiditeit ontbreekt) gaat de keuze meteen naar het formulier.
+    if (volgende === null && !nieuw.includes(ANDERE)) setComorb({ codes: nieuw, andere: null });
   };
 
   // true = in orde (overgenomen in het formulier of niets te doen); false = melding getoond, kaart blijft open.
@@ -127,10 +129,10 @@ export function PatientKaart({ patientId, patient, opties, comorb, setComorb, op
             </fieldset>
           </div>
 
-          {volgende && (
+          {open && (
             <div className="flex flex-wrap items-center gap-4">
               <button type="button" onClick={ga} className={KNOP_ACCENT}>
-                {volgende}<IcoonVolgende />
+                {volgende ?? "Verder: algemene gegevens"}<IcoonVolgende />
               </button>
               <a href="/" className="text-sm text-muted hover:text-primary">Annuleren</a>
             </div>

@@ -69,10 +69,10 @@ export function TarificatieFormulier({ antwoord }: { antwoord: TarificatieAntwoo
     lateraliteit: v.lateraliteit ?? "",
   });
   const [fouten, setFouten] = useState<Fouten>({});
-  // Patiëntkaart eerst: bij een geplande gehospitaliseerde ingreep zonder comorbiditeit komt er geen volgende stap voor ze ingevuld is.
+  // Patiëntkaart eerst: bij een nieuwe ingreep zonder comorbiditeit staat de kaart open (de procedure is nog niet gekozen, dus we weten niet of het naar Sciensano gaat). Verplicht bij gehospitaliseerd; anders mag de arts doorklikken.
   const [comorb, setComorb] = useState(antwoord.patient.comorbiditeit);
   const [comorbFout, setComorbFout] = useState(false);
-  const [startGeblokkeerd] = useState(!opgeslagen && v.ambulant_gehospitaliseerd === GEHOSPITALISEERD && comorb.codes.length === 0);
+  const [startGeblokkeerd] = useState(!opgeslagen && comorb.codes.length === 0);
   const [patientOpen, setPatientOpen] = useState(startGeblokkeerd);
   const [patientKlaar, setPatientKlaar] = useState(!startGeblokkeerd);
   const [kaart1Open, setKaart1Open] = useState(!opgeslagen && !startGeblokkeerd);
