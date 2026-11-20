@@ -23,7 +23,7 @@ const LABELS: Record<string, string> = {
   EXTRA_INFO_DIAGNOSE: "Extra informatie diagnose", EXTRA_INFO_INGREEP: "Extra informatie ingreep", EXTRA_INFO_IMPLANTAAT: "Extra informatie implantaat",
   TX_SPINE_FIRM_OTHER: "Andere producent", TX_FIXATION_LUMB_OTHER: "Ander lumbaal implantaat", TX_FIXATION_CERV_OTHER: "Ander cervicaal implantaat",
   SPINEcervicaal: "Cervicale segmenten", SPINEdorsaal: "Dorsale segmenten", SPINElumbaal: "Lumbale segmenten", SPINEsacraal: "Sacrale segmenten",
-  DT_DISCH: "Ontslagdatum",
+  DT_DISCH: "Ontslagdatum", TX_CLINICAL_PRESENTATION: "Specifiëren andere klinische presentatie",
 };
 
 // "Vlot verloop" (zoals in Retool): ontslag morgen, geen complicaties of reïnterventies, verblijf zonder problemen, therapeutisch doel bereikt.
@@ -38,7 +38,7 @@ const SECTIES: Sectie[] = [
     { kolommen: [
       ["CD_BILL", "CD_SMOK", "asia_impairment_scale", "CD_PREV_SPINE_SURG_SAME_LVL", "CD_PREV_SPINE_SURG_OTH_LVL", "CD_DUR_SYMP_TREAT"],
       ["CD_MAIN_PATH", "TX_MAIN_PATH", "CD_PRM_DEGNRTN", "TX_PRM_DEGNRTN", "CD_SEC_DEGNRTN", "TX_SEC_DEGNRTN", "CD_LOC_TUMOR", "TX_LOC_TUMOR", "CD_INFECT_SPEC", "TX_INFECT_SPEC", "CD_REAS_REPEAT_SURGE", "TX_REAS_REPEAT_SURGE"],
-      ["CD_ADD_PATHO", "TX_ADD_PATHO", "CD_SPL", "CD_DEFRMY", "TX_DEFRMY", "CD_CLINICAL_PRESENTATION"]] },
+      ["CD_ADD_PATHO", "TX_ADD_PATHO", "CD_SPL", "CD_DEFRMY", "TX_DEFRMY", "CD_CLINICAL_PRESENTATION", "TX_CLINICAL_PRESENTATION"]] },
     { kolommen: [["EXTRA_INFO_DIAGNOSE"]] }] },
   { titel: "3.2 Operatie", rijen: [
     { kolommen: [
@@ -87,7 +87,7 @@ const REGELS: Record<string, Regel> = {
     verplicht: altijd,
     bij: (w, nieuw) => {
       if (nieuw !== "10") wis(w, "TX_MAIN_PATH");
-      if (nieuw !== "1") wis(w, "CD_PRM_DEGNRTN", "TX_PRM_DEGNRTN", "CD_SEC_DEGNRTN", "TX_SEC_DEGNRTN", "CD_CLINICAL_PRESENTATION");
+      if (nieuw !== "1") wis(w, "CD_PRM_DEGNRTN", "TX_PRM_DEGNRTN", "CD_SEC_DEGNRTN", "TX_SEC_DEGNRTN", "CD_CLINICAL_PRESENTATION", "TX_CLINICAL_PRESENTATION");
       if (nieuw !== "8") wis(w, "CD_LOC_TUMOR", "TX_LOC_TUMOR");
       if (nieuw !== "7") wis(w, "CD_INFECT_SPEC", "TX_INFECT_SPEC");
       if (nieuw !== "9") wis(w, "CD_REAS_REPEAT_SURGE", "TX_REAS_REPEAT_SURGE");
@@ -120,7 +120,8 @@ const REGELS: Record<string, Regel> = {
   CD_SPL: { ...alsActief(spl) },
   CD_DEFRMY: { ...alsActief(deformiteit), bij: wisAnder("TX_DEFRMY") },
   TX_DEFRMY: alsAnder("CD_DEFRMY", deformiteit),
-  CD_CLINICAL_PRESENTATION: { ...alsActief((w) => hoofd(w) === "1") },
+  CD_CLINICAL_PRESENTATION: { ...alsActief((w) => hoofd(w) === "1"), bij: wisAnder("TX_CLINICAL_PRESENTATION") },
+  TX_CLINICAL_PRESENTATION: alsAnder("CD_CLINICAL_PRESENTATION", (w) => hoofd(w) === "1"),
 
   // 3.2
   CD_SPINE_LEVEL: {
