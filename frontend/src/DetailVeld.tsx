@@ -48,9 +48,9 @@ export function DetailVeld({ code, soort, rijen, vast, label, waarde, status, op
             {(vast ? lijst : sorteerOpties(lijst)).map((o) => <option key={o.waarde} value={o.waarde}>{o.label}</option>)}
           </select>
         ) : soort === "vrij" ? (
-          <textarea id={id} rows={rijen ?? 2} value={tekst} onChange={(e) => onChange(e.target.value)} className={`mt-1 ${INPUT}`} />
+          <textarea id={id} autoComplete="off" rows={rijen ?? 2} value={tekst} onChange={(e) => onChange(e.target.value)} className={`mt-1 ${INPUT}`} />
         ) : (
-          <input id={id} type={soort === "datum" ? "date" : soort === "getal" ? "number" : "text"} value={soort === "datum" ? tekst.slice(0, 10) : tekst} onChange={(e) => onChange(e.target.value)} aria-invalid={!!fout} className={`mt-1 ${INPUT}`} />
+          <input id={id} autoComplete="off" type={soort === "datum" ? "date" : soort === "getal" ? "number" : "text"} value={soort === "datum" ? tekst.slice(0, 10) : tekst} onChange={(e) => onChange(e.target.value)} aria-invalid={!!fout} className={`mt-1 ${INPUT}`} />
         )}
         {fout && <p role="alert" className="mt-1 text-xs text-red-600">{fout}</p>}
       </div>

@@ -189,7 +189,7 @@ def vertaal(waarde, opties: dict[str, str], andere: str = "") -> tuple[str, bool
     uit, volledig = [], True
     for d in delen:
         d = tekst(d)
-        if d == ANDERE and andere:
+        if (d == ANDERE or d.endswith("_oth")) and andere:  # "Andere": code 74964007, bij huisarts `huisarts_oth`
             uit.append(andere)
         elif d in opties:
             uit.append(opties[d])

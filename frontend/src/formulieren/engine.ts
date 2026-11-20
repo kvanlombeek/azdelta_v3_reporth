@@ -107,6 +107,12 @@ export function metGeldigeKeuzes(w: Waarden, opties: (code: string, w: Waarden) 
   return uit;
 }
 
+// Maten (implantaatmaat, diameter, lengte, dikte, offset) krijgen nooit een voorstel uit eerdere ingrepen: de arts vult ze zelf in.
+// Uitzondering: de diameter van het kopje (staat bijna altijd op 36). De lengte van het kopje blijft zonder voorstel.
+const MAAT_CODE = /(SIZE|HEAD_LENGTH|_DIA(_|$)|THICKNESS|Dimensions|OFFS|OFFSET|TUN_LEN)/;
+const MAAT_MET_VOORSTEL = new Set(["CD_THP_FEMO_HEAD_SIZE"]);
+export const isMaat = (code: string): boolean => MAAT_CODE.test(code) && !MAAT_MET_VOORSTEL.has(code);
+
 export type Voorstellen = Record<string, { waarde: Waarde; bron: "arts" | "groep" }>;
 
 // Voorstellen uit eerdere ingrepen invullen in de volgorde van het formulier, via dezelfde regels als bij een handmatige keuze
@@ -121,7 +127,7 @@ export function metVoorstellen(
   const gebruikt: Record<string, Waarde> = {};
   for (const code of codesPerSectie(c).flat()) {
     const v = voorstellen[opslagSleutel(c, code)];
-    if (!v || c.geenVoorstel?.(code) || soortVan(c, code) === "datum" || velden(c, w)[code]?.disabled) continue; // een datum uit het verleden is nooit een voorstel
+    if (!v || isMaat(code) || c.geenVoorstel?.(code) || soortVan(c, code) === "datum" || velden(c, w)[code]?.disabled) continue; // een datum uit het verleden is nooit een voorstel
     const toegelaten = new Set((opties?.(code, w) ?? []).map((o) => o.waarde));
     const waarde = toegelaten.size === 0 ? v.waarde : Array.isArray(v.waarde) ? v.waarde.filter((x) => toegelaten.has(x)) : toegelaten.has(v.waarde) ? v.waarde : [];
     if (isLeeg(waarde)) continue;

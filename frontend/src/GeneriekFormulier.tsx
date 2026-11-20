@@ -120,7 +120,7 @@ function GeneriekFormulier({ data }: { data: GenAntwoord }) {
         <section className="rounded-xl border border-line bg-white p-4">
           <h2 className="text-base font-semibold">3.{secties.length + 1} Vrije tekst</h2>
           <label htmlFor="veld-vrije-tekst" className="mt-3 block text-sm font-medium">Extra informatie over de ingreep</label>
-          <textarea id="veld-vrije-tekst" rows={4} value={typeof waarden[f.vrije_tekst] === "string" ? (waarden[f.vrije_tekst] as string) : ""}
+          <textarea id="veld-vrije-tekst" autoComplete="off" rows={4} value={typeof waarden[f.vrije_tekst] === "string" ? (waarden[f.vrije_tekst] as string) : ""}
             onChange={(e) => zet(f.vrije_tekst, e.target.value)} className={`mt-1 ${INPUT}`} />
         </section>
       </div>
@@ -200,9 +200,9 @@ function GeneriekVeld({ veld, formulier, waarden, fout, onChange }: {
       <div>
         <label htmlFor={`${id}-invoer`} className="block text-sm font-medium">{label}{ster}</label>
         {veld.soort === "textarea" ? (
-          <textarea id={`${id}-invoer`} rows={3} value={tekst} onChange={(e) => onChange(e.target.value)} aria-invalid={!!melding} className={`mt-1 ${INPUT}`} />
+          <textarea id={`${id}-invoer`} autoComplete="off" rows={3} value={tekst} onChange={(e) => onChange(e.target.value)} aria-invalid={!!melding} className={`mt-1 ${INPUT}`} />
         ) : (
-          <input id={`${id}-invoer`} type={veld.soort === "number" ? "number" : "text"} inputMode={veld.soort === "number" ? "decimal" : undefined} value={tekst}
+          <input id={`${id}-invoer`} autoComplete="off" type={veld.soort === "number" ? "number" : "text"} inputMode={veld.soort === "number" ? "decimal" : undefined} value={tekst}
             onChange={(e) => onChange(e.target.value)} aria-invalid={!!melding} className={`mt-1 ${INPUT}`} />
         )}
         {melding && <p role="alert" className="mt-1 text-xs text-red-600">{melding}</p>}
