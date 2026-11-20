@@ -19,16 +19,11 @@ export function RizivZoeken({ verblijf, aanwezig, onKies, onSluit }: {
   const [fout, setFout] = useState(false);
   const [poging, setPoging] = useState(0);
   const terugNaar = useRef<Element | null>(null);
-  const sluit = useRef(onSluit); // de nieuwste onSluit, zonder dat het effect hieronder opnieuw loopt
-  sluit.current = onSluit;
 
-  // Esc sluit; bij het sluiten gaat de focus terug naar de knop die de popup opende.
+  // De popup sluit enkel via het kruisje (niet via Esc of een klik ernaast); bij het sluiten gaat de focus terug naar de knop die de popup opende.
   useEffect(() => {
     terugNaar.current = document.activeElement;
-    const op = (e: KeyboardEvent) => e.key === "Escape" && sluit.current();
-    window.addEventListener("keydown", op);
     return () => {
-      window.removeEventListener("keydown", op);
       if (terugNaar.current instanceof HTMLElement) terugNaar.current.focus();
     };
   }, []);
@@ -49,9 +44,9 @@ export function RizivZoeken({ verblijf, aanwezig, onKies, onSluit }: {
   }, [q, verblijf, poging]);
 
   return (
-    <div className="fixed inset-0 z-30 flex items-start justify-center bg-black/40 p-4 sm:items-center" onClick={onSluit}>
+    <div className="fixed inset-0 z-30 flex items-start justify-center bg-black/40 p-4 sm:items-center">
       <div role="dialog" aria-modal="true" aria-labelledby="riziv-titel"
-        className="flex max-h-full w-full max-w-2xl flex-col rounded-xl bg-white shadow-2xl ring-1 ring-black/5" onClick={(e) => e.stopPropagation()}>
+        className="flex max-h-full w-full max-w-2xl flex-col rounded-xl bg-white shadow-2xl ring-1 ring-black/5">
         <div className="p-5 pb-3 sm:px-6">
           <div className="flex items-start justify-between gap-4">
             <h2 id="riziv-titel" className="text-lg font-semibold text-primary">Manueel RIZIV-nummer toevoegen</h2>
