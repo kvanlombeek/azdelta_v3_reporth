@@ -600,35 +600,60 @@ def test_operatienummer_van_de_rug_gaat_niet_naar_de_brief():
 
 def test_bewaar_brief_kiest_de_sql_in_python_en_gebruikt_geen_coalesce(monkeypatch):
     # PostgreSQL kan het type van een parameter in COALESCE(%(x)s, ...) niet afleiden (AmbiguousParameter, 503); mocks vangen dat niet op.
-    for sql in (brief.BEWAAR_MET_ORIGINEEL_SQL, brief.BEWAAR_ZONDER_ORIGINEEL_SQL):
+    for sql in (brief.BEWAAR_MET_ORIGINEEL_SQL, brief.BEWAAR_ZONDER_ORIGINEEL_SQL, brief.UPDATE_MET_ORIGINEEL_SQL, brief.UPDATE_ZONDER_ORIGINEEL_SQL, brief._OPRUIM_SQL):
         assert "COALESCE" not in sql and "{" not in sql
     assert "aibrief_origineel = EXCLUDED" in brief.BEWAAR_MET_ORIGINEEL_SQL and "aibrief_origineel =" not in brief.BEWAAR_ZONDER_ORIGINEEL_SQL
+    assert "aibrief_origineel = %(origineel)s" in brief.UPDATE_MET_ORIGINEEL_SQL and "aibrief_origineel" not in brief.UPDATE_ZONDER_ORIGINEEL_SQL
 
     uitgevoerd = []
 
-    class Conn:
-        async def execute(self, sql, params):
-            uitgevoerd.append((sql, params))
+    def maak_pool(bestaande_rijen):
+        class Resultaat:
+            rowcount = bestaande_rijen
 
-    class Pool:
-        def connection(self, timeout=None):
-            conn = Conn()
+        class Conn:
+            async def execute(self, sql, params):
+                uitgevoerd.append((sql, params))
+                return Resultaat()
 
-            class Ctx:
-                async def __aenter__(self_):
-                    return conn
+            def transaction(self):
+                class T:
+                    async def __aenter__(self_):
+                        return None
 
-                async def __aexit__(self_, *a):
-                    return False
+                    async def __aexit__(self_, *a):
+                        return False
 
-            return Ctx()
+                return T()
 
-    monkeypatch.setattr(brief.db, "pool", Pool())
+        class Pool:
+            def connection(self, timeout=None):
+                class Ctx:
+                    async def __aenter__(self_):
+                        return Conn()
+
+                    async def __aexit__(self_, *a):
+                        return False
+
+                return Ctx()
+
+        return Pool()
+
     ingreep = {"patient_id": "P1", "ingreep_id": 7, "procedure_key": "K1", "domein": "Knie", "arts_email": "a@b.be"}
+
+    # Er bestaat al een brief: oudere rijen weg, de recentste bijwerken (de sleutel mag mee veranderen), geen nieuwe rij.
+    monkeypatch.setattr(brief.db, "pool", maak_pool(1))
     asyncio.run(brief.bewaar(ingreep, " tekst ", "ai"))
     asyncio.run(brief.bewaar(ingreep, "tekst", None))
-    assert uitgevoerd[0][0] == brief.BEWAAR_MET_ORIGINEEL_SQL and uitgevoerd[0][1]["origineel"] == "ai"
-    assert uitgevoerd[1][0] == brief.BEWAAR_ZONDER_ORIGINEEL_SQL and uitgevoerd[1][1]["origineel"] == "tekst"  # nieuwe rij: de brief is het origineel
+    assert [s for s, _ in uitgevoerd] == [brief._OPRUIM_SQL, brief.UPDATE_MET_ORIGINEEL_SQL, brief._OPRUIM_SQL, brief.UPDATE_ZONDER_ORIGINEEL_SQL]
+    assert uitgevoerd[1][1]["origineel"] == "ai" and uitgevoerd[1][1]["brief"] == "tekst"
+
+    # Nog geen brief: een nieuwe rij, met de brief als origineel als er geen AI-tekst meekomt.
+    uitgevoerd.clear()
+    monkeypatch.setattr(brief.db, "pool", maak_pool(0))
+    asyncio.run(brief.bewaar(ingreep, "tekst", None))
+    assert [s for s, _ in uitgevoerd] == [brief._OPRUIM_SQL, brief.UPDATE_ZONDER_ORIGINEEL_SQL, brief.BEWAAR_ZONDER_ORIGINEEL_SQL]
+    assert uitgevoerd[2][1]["origineel"] == "tekst"  # nieuwe rij: de brief is het origineel
 
 
 def test_markers_gaan_enkel_naar_de_brief_als_ze_aan_staan():

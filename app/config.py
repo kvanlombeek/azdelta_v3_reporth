@@ -71,6 +71,7 @@ class Settings:
     database_url: str
     gemini_api_key: str  # optioneel: zonder sleutel werkt het zoeken enkel op tekst en code (geen betekenis)
     gemini_brief_model: str  # model dat de brieven schrijft
+    gemini_chat_model: str  # model van de chat met je data
     contentful_token: str  # Content Delivery API (enkel lezen); zonder token geen voorbeeldbrieven en dus geen brieven
     frontend_url: str  # waar de gebruiker na het inloggen landt; productie: '/' (zelfde domein)
     dev_login_email: str  # enkel lokaal; leeg = dev-login uit
@@ -118,6 +119,7 @@ def load_settings() -> Settings:
         database_url=os.environ["DATABASE_URL"].strip(),
         gemini_api_key=os.getenv("GEMINI_API_KEY", "").strip(),
         gemini_brief_model=os.getenv("GEMINI_BRIEF_MODEL", "gemini-3-flash-preview").strip(),
+        gemini_chat_model=os.getenv("GEMINI_CHAT_MODEL", "gemini-3-flash-preview").strip(),
         contentful_token=os.getenv("CONTENTFUL_ACCESS_TOKEN", "").strip(),
         frontend_url=os.getenv("FRONTEND_URL", "/").strip() or "/",
         dev_login_email=dev_login_email,

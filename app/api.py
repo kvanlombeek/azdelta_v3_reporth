@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
-from app import annulatie, brief, brieven_overzicht, cache, demo, detailformulier, generic_formulier, groep, ingrepen, markers, nomenclatuur_zoek, opslag, patient_zoek, patienten, planning, procedures, tarificatie, tarificatie_codes
+from app import annulatie, brief, brieven_overzicht, cache, chat_embeddings, demo, detailformulier, generic_formulier, groep, ingrepen, markers, nomenclatuur_zoek, opslag, patient_zoek, patienten, planning, procedures, tarificatie, tarificatie_codes
 from app.auth import log
 from app.config import ORTHO_GROUP, settings
 from app.db import fout_tekst
@@ -838,6 +838,11 @@ async def brief_opslaan(ingreep_id: int, verzoek: BriefOpslaan, request: Request
         log.warning("brief niet opgeslagen ingreep=%s fout=%s", ingreep_id, fout_tekst(exc))
         return JSONResponse({"detail": "Opslaan is mislukt. Er is niets bewaard."}, status_code=503)
     log.info("brief opgeslagen")
+    # Voor het zoeken in de chat: best effort en kort (het indexeerscript haalt het anders later in); nooit een fout naar de arts.
+    try:
+        await asyncio.wait_for(chat_embeddings.probeer_te_indexeren(ingreep_id), timeout=8)
+    except Exception:
+        pass
     return {"ingreep_id": ingreep_id}
 
 

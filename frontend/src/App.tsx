@@ -3,6 +3,8 @@ import { ApiFout, haalBestaandeTarificatie, haalGebruiker, haalNieuweTarificatie
 import { Afgemeld, Aanmelden, Fout } from "./Aanmelding";
 import { BriefPagina } from "./Brief";
 import { BrievenOverzicht } from "./BrievenOverzicht";
+import { Chat } from "./Chat";
+import { ChatLogboek } from "./ChatLogboek";
 import { DemoStart } from "./Demo";
 import { Ingrepen } from "./Ingrepen";
 import { DetailformulierPagina } from "./Detailformulier";
@@ -33,6 +35,8 @@ export default function App() {
   if (pad === "/ingrepen") return <Ingrepen />;
   if (pad === "/patienten") return <ZoekPatiënt />;
   if (pad === "/brieven-overzicht") return <BrievenOverzicht />;
+  if (pad === "/chat") return <Chat />;
+  if (pad === "/chat-logboek") return <ChatLogboek />;
   if (pad === "/aanmelden") return <Aanmelden />;
   if (pad === "/afgemeld") return <Afgemeld />;
   if (pad === "/fout") return <Fout />;

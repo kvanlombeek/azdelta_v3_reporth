@@ -8,7 +8,7 @@ from starlette.exceptions import HTTPException
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.middleware.sessions import SessionMiddleware
 
-from app import api, db, demo
+from app import api, chat_api, db, demo
 from app.auth import LoginRequiredMiddleware, router as auth_router
 from app.config import settings
 
@@ -36,6 +36,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="Reporth v3", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
 app.include_router(auth_router)
 app.include_router(api.router)
+app.include_router(chat_api.router)
 
 
 @app.get("/health")

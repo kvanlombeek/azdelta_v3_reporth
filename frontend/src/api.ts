@@ -1,5 +1,5 @@
 import type { GenAntwoord } from "./formulieren/generiek";
-import type { DemoPatient, BerekenVerzoek, DetailformulierAntwoord, BrievenOverzichtAntwoord, BriefAntwoord, OpslagVerzoek, Catalogus, IngrepenAntwoord, Jaaroverzicht, NieuwePatientVerzoek, PatientZoekAntwoord, PlanningAntwoord, ProcedureAntwoord, RizivResultaat, TarificatieAntwoord, Voorstel } from "./types";
+import type { ChatEvent, ChatFilters, ChatIndex, ChatLogboekAntwoord, ChatBericht, DemoPatient, BerekenVerzoek, DetailformulierAntwoord, BrievenOverzichtAntwoord, BriefAntwoord, OpslagVerzoek, Catalogus, IngrepenAntwoord, Jaaroverzicht, NieuwePatientVerzoek, PatientZoekAntwoord, PlanningAntwoord, ProcedureAntwoord, RizivResultaat, TarificatieAntwoord, Voorstel } from "./types";
 
 export class ApiFout extends Error {
   constructor(public status: number, message: string) {
@@ -131,3 +131,68 @@ export async function bewaarBrief(ingreepId: number, tekst: string, origineel: s
 
 export const haalBrievenOverzicht = (filters: Record<string, string>, signal: AbortSignal) =>
   haal<BrievenOverzichtAntwoord>(`/api/brieven-overzicht?${new URLSearchParams(Object.entries(filters).filter(([, w]) => w))}`, signal);
+
+// Chat met je data. De vraag komt als stroom JSON-regels (NDJSON): elke regel is een `ChatEvent`.
+export async function stelChatVraag(
+  vraag: string, geschiedenis: Pick<ChatBericht, "rol" | "tekst">[], arts: string, signal: AbortSignal, bijEvent: (e: ChatEvent) => void
+): Promise<void> {
+  let r: Response;
+  try {
+    r = await fetch("/api/chat/vraag", {
+      method: "POST", signal, headers: { "Content-Type": "application/json", Accept: "application/x-ndjson" },
+      body: JSON.stringify({ vraag, geschiedenis, arts: arts || null }),
+    });
+  } catch (e) {
+    if (signal.aborted) throw e;
+    throw new ApiFout(0, "Geen verbinding met de server. Controleer je internetverbinding.");
+  }
+  if (r.status === 401) throw new ApiFout(401, "Je sessie is verlopen. Meld je opnieuw aan; je vraag blijft hier staan.");
+  if (!r.ok || !r.body) {
+    const detail = (await r.json().catch(() => null))?.detail;
+    throw new ApiFout(r.status, typeof detail === "string" ? detail : FOUTTEKSTEN[r.status] ?? "Er ging iets mis. Probeer het opnieuw.");
+  }
+  const lezer = r.body.getReader();
+  const decoder = new TextDecoder();
+  let rest = "";
+  for (;;) {
+    const { done, value } = await lezer.read();
+    rest += decoder.decode(value, { stream: !done });
+    const regels = rest.split("\n");
+    rest = regels.pop() ?? "";
+    for (const regel of regels) if (regel.trim()) bijEvent(JSON.parse(regel) as ChatEvent);
+    if (done) break;
+  }
+  if (rest.trim()) bijEvent(JSON.parse(rest) as ChatEvent);
+}
+
+export const beoordeelChat = (id: number, waarde: -1 | 0 | 1) =>
+  haal<{ ok: boolean }>("/api/chat/beoordeling", undefined, { id, waarde }, "POST", true);
+
+// Het cohort als Excel-bestand: de browser bewaart het zoals de server het benoemt.
+export async function downloadChatExcel(naam: string, filters: ChatFilters, metBrief: boolean, metPatientnummer: boolean): Promise<void> {
+  let r: Response;
+  try {
+    r = await fetch("/api/chat/excel", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ naam, filters, met_brief: metBrief, met_patientnummer: metPatientnummer }),
+    });
+  } catch {
+    throw new ApiFout(0, "Geen verbinding met de server. Controleer je internetverbinding.");
+  }
+  if (!r.ok) throw new ApiFout(r.status, FOUTTEKSTEN[r.status] ?? "De Excel kon niet gemaakt worden.");
+  const bestand = r.headers.get("Content-Disposition")?.match(/filename="([^"]+)"/)?.[1] ?? "cohort.xlsx";
+  const url = URL.createObjectURL(await r.blob());
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = bestand;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+}
+
+export const haalChatLogboek = (filters: Record<string, string>, signal: AbortSignal) =>
+  haal<ChatLogboekAntwoord>(`/api/chat/logboek?${new URLSearchParams(Object.entries(filters).filter(([, w]) => w))}`, signal);
+export const haalChatIndex = () => haal<ChatIndex>("/api/chat/index");
+export const indexeerBrieven = () => haal<ChatIndex & { verwerkt: number; mislukt: number }>("/api/chat/indexeer?aantal=200", undefined, {}, "POST");
+export const haalChatOpties = () => haal<{ admin: boolean; artsen: { email: string; naam: string }[] }>("/api/chat/opties");

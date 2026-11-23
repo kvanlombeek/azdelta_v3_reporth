@@ -266,3 +266,39 @@ export type PatientZoekAntwoord = {
   planning: { datum: string; planning_hash: string; beschrijving: string | null; regio: string | null; arts_email: string; arts: string | null } | null;
 };
 export type NieuwePatientVerzoek = { patient_id: string; geslacht: "man" | "vrouw"; geboortedatum: string; asa_klasse?: string; lengte?: number; gewicht?: number };
+
+// Chat met je data (zie app/chat*.py). `ChatFilters` is de vorm van `app/chat_data.ChatFilters`; een bewaard cohort is een filterdefinitie.
+export type ChatFilters = {
+  van?: string | null; tot?: string | null; domeinen?: string[]; procedure_keys?: string[]; arts_emails?: string[];
+  lateraliteit?: string | null; verblijf?: string | null; geslacht?: string | null; leeftijd_min?: number | null; leeftijd_max?: number | null;
+  revisie?: boolean | null; infectie?: boolean | null; comorbiditeit?: string | null; met_brief?: boolean | null;
+};
+export type ChatRij = { groep: string | number | null; aantal_ingrepen: number; waarde?: number | null; aantal_met_waarde?: number };
+export type ChatIngreep = {
+  ingreep_id: number; datum: string | null; arts: string | null; domein: string | null; procedures: string | null; zijde: string | null;
+  verblijf: string | null; geslacht: string | null; leeftijd: number | null; heeft_brief: boolean;
+};
+export type ChatBron = {
+  naam: string; titel: string; regels: string[]; filters?: ChatFilters; aantal?: number; rijen?: ChatRij[]; metriek?: string; variabele?: string | null;
+  groepeer_per?: string | null; ingrepen?: ChatIngreep[]; ingreep_ids?: number[];
+  brieven?: { ingreep_id: number; datum: string | null; procedures: string | null; score: number }[];
+  procedures?: { procedure_key: string; naam: string; domein: string }[];
+};
+export type ChatEvent =
+  | { type: "status"; tekst: string } | { type: "tekst"; delta: string } | { type: "wis" } | { type: "bron"; bron: ChatBron }
+  | { type: "fout"; tekst: string } | { type: "klaar"; id: number | null };
+export type ChatBericht = {
+  rol: "gebruiker" | "assistent"; tekst: string; bronnen?: ChatBron[]; logId?: number | null; beoordeling?: -1 | 0 | 1; fout?: boolean;
+};
+export type Cohort = { id: string; naam: string; filters: ChatFilters; aantal: number; regels: string[]; datum: string };
+
+export type ChatLogRij = {
+  id: number; tijdstip: string; gebruiker_email: string; vraag: string; antwoord: string | null;
+  gereedschappen: { naam: string; regels: string[]; aantal: number | null }[] | null;
+  model: string | null; duur_ms: number | null; tokens_in: number | null; tokens_uit: number | null; fout: string | null; beoordeling: number | null;
+};
+export type ChatLogboekAntwoord = {
+  samenvatting: { vragen: number; fouten: number; tokens_in: number; tokens_uit: number; positief: number; negatief: number; gebruikers: number; gemiddelde_duur_ms: number };
+  rijen: ChatLogRij[]; per_pagina: number; gebruikers: { email: string; naam: string | null }[]; namen: Record<string, string>;
+};
+export type ChatIndex = { brieven: number; geindexeerd: number; te_doen: number; model: string };

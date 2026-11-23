@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { IcoonKalender, IcoonRapporten, IcoonTabel, IcoonZoeken } from "./Icoon";
+import { IcoonChat, IcoonKalender, IcoonRapporten, IcoonTabel, IcoonZoeken } from "./Icoon";
 
 const LOGO_PATH =
   "M37.207 0C47.0575 0.000138117 52.6689 4.35833 52.6689 12C52.6689 18.5075 48.9081 22.3881 41.3857 23.1045V23.582C44.9679 24.5373 46.3414 26.4479 47.834 29.2539L53.625 40H43.2363L37.7441 29.6123C36.1322 26.5078 34.6392 25.4932 29.9824 25.4932H24.0723V18.7461H37.1465C41.3853 18.7461 43.2959 17.5522 43.2959 13.373C43.2958 9.43285 41.3853 8.05957 37.1465 8.05957H24.0723V0H37.207ZM19.1191 39.998H5.94238V34.7344L0 28.4307H19.1191V39.998ZM19.1191 25.7852H5.94238V20.5166L0 14.2119H19.1191V25.7852ZM19.1191 11.5674H5.94238V6.30273L0 0H19.1191V11.5674Z";
@@ -21,6 +21,7 @@ const MENU: (Link | { naam: string; icoon: ReactNode; kinderen: Link[] })[] = [
   { naam: "Planning", pad: "/", icoon: <IcoonKalender /> },
   { naam: "Zoek patiënt", pad: "/patienten", icoon: <IcoonZoeken /> },
   { naam: "Ingrepen", pad: "/ingrepen", icoon: <IcoonTabel /> },
+  { naam: "Chat", pad: "/chat", icoon: <IcoonChat /> },
   { naam: "Rapporten", icoon: <IcoonRapporten />, kinderen: [{ naam: "AI-brieven", pad: "/brieven-overzicht" }] },
 ];
 
@@ -113,7 +114,8 @@ export function Kader({ children, breed, kaal }: { children: ReactNode; breed?: 
     fetch("/auth/me").then((r) => (r.ok ? r.json() : null)).then((u) => { setNaam(u?.name ?? null); setDemo(!!u?.demo); setAdmin(!!u?.admin); }).catch(() => {});
   }, [kaal]);
   // Demo: enkel patiënten kiezen; geen historiek, zoeken of rapporten.
-  const menu = demo ? [{ ...MENU[0], naam: "Patiënten" }] : MENU;
+  // Het logboek van de chat is enkel voor admins.
+  const menu = demo ? [{ ...MENU[0], naam: "Patiënten" }] : MENU.map((m) => admin && "kinderen" in m && m.naam === "Rapporten" ? { ...m, kinderen: [...m.kinderen, { naam: "Chat-logboek", pad: "/chat-logboek" }] } : m);
   return (
     <>
       {demo && (

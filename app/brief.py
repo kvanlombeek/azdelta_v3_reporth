@@ -46,6 +46,22 @@ LIMIT 1
 
 # Geen COALESCE met parameters: PostgreSQL kan het type dan niet afleiden (AmbiguousParameter). Python kiest de variant:
 # met een nieuw AI-origineel wordt dat mee bewaard, zonder blijft het bestaande origineel staan (een nieuwe rij krijgt de brief als origineel).
+#
+# Eén rij per ingreep. De tabel is uniek op (patient_id, ingreep_id, procedure_key): veranderde de hoofdprocedure na het bewaren, dan gaf
+# `ON CONFLICT` alleen een tweede rij voor dezelfde ingreep (6 gevallen in nov 2026). Daarom per ingreep: oudere rijen weg, de recentste
+# bijwerken (ook de sleutel, met behoud van het origineel), en enkel als er niets was een nieuwe rij.
+_OPRUIM_SQL = """
+DELETE FROM procedures_production.aibrieven_ingrepen
+WHERE ingreep_id = %(ingreep_id)s
+  AND ctid <> (SELECT ctid FROM procedures_production.aibrieven_ingrepen WHERE ingreep_id = %(ingreep_id)s ORDER BY date_entry DESC LIMIT 1)
+"""
+_UPDATE_SQL = """
+UPDATE procedures_production.aibrieven_ingrepen
+SET patient_id = %(patient_id)s, procedure_key = %(procedure_key)s, domein = %(domein)s, date_entry = CURRENT_TIMESTAMP, aibrief = %(brief)s{origineel}
+WHERE ingreep_id = %(ingreep_id)s
+"""
+UPDATE_MET_ORIGINEEL_SQL = _UPDATE_SQL.format(origineel=", aibrief_origineel = %(origineel)s")
+UPDATE_ZONDER_ORIGINEEL_SQL = _UPDATE_SQL.format(origineel="")
 _BEWAAR_SQL = """
 INSERT INTO procedures_production.aibrieven_ingrepen
     (patient_id, ingreep_id, procedure_key, domein, date_entry, aibrief, aibrief_origineel, arts_email, type_ai_brief)
@@ -268,4 +284,8 @@ async def bewaar(ingreep: dict, brief: str, origineel: str | None) -> None:
         "domein": ingreep["domein"], "brief": brief, "origineel": origineel or brief, "arts_email": ingreep["arts_email"],
     }
     async with db.pool.connection(timeout=5) as conn:
-        await conn.execute(BEWAAR_MET_ORIGINEEL_SQL if origineel else BEWAAR_ZONDER_ORIGINEEL_SQL, params)
+        async with conn.transaction():
+            await conn.execute(_OPRUIM_SQL, params)
+            bijgewerkt = await conn.execute(UPDATE_MET_ORIGINEEL_SQL if origineel else UPDATE_ZONDER_ORIGINEEL_SQL, params)
+            if bijgewerkt.rowcount == 0:  # nog geen brief voor deze ingreep
+                await conn.execute(BEWAAR_MET_ORIGINEEL_SQL if origineel else BEWAAR_ZONDER_ORIGINEEL_SQL, params)

@@ -42,3 +42,19 @@ WHERE length(details->>'DT_DISCHARGE') > 10;
 -- ===== Al uitgevoerd op 2026-11-11 =====
 -- algemene_velden: CA_DIAGNOSE `RHIZARTROSE` -> `37895003`; ingrepen: CA_DIAGNOSE `RHIZARTROSE` -> `37895003`;
 -- ingrepen: CA_POSTOP_WOUND_CARE `sut_out_2w` -> `wound_sut_out_2w`; CA_INCISIE `moberg_gedda` -> `INC_MOBERG_GEDDA`.
+
+-- ===== 6. Eén brief per ingreep afdwingen (pas na het uitfaseren van Retool; de dubbele rijen zijn al opgeruimd) =====
+-- Nu is `aibrieven_ingrepen` uniek op (patient_id, ingreep_id, procedure_key). Verandert een van die drie na het bewaren, dan ontstaat een tweede
+-- rij voor dezelfde ingreep. v3 houdt sinds nov 2026 zelf één rij per ingreep bij; Retool niet, en met deze index zou een Retool-opslag met een
+-- gewijzigde procedure een fout geven. Dus pas bij de go-live. Controle vooraf: 0 rijen.
+SELECT ingreep_id, count(*) FROM procedures_production.aibrieven_ingrepen GROUP BY ingreep_id HAVING count(*) > 1;
+
+CREATE UNIQUE INDEX CONCURRENTLY aibrieven_unique_ingreep ON procedures_production.aibrieven_ingrepen (ingreep_id);
+
+-- ===== Al uitgevoerd op 2026-11-23 (chat met je data) =====
+-- Nieuw: procedures_production.chat_logboek (id bigserial PK, tijdstip timestamptz, ortho_group, gebruiker_email, vraag, antwoord, gereedschappen jsonb,
+--   model, duur_ms, tokens_in, tokens_uit, fout, beoordeling smallint; indexen op (ortho_group, tijdstip DESC) en (gebruiker_email, tijdstip DESC)).
+-- Nieuw: procedures_production.brief_embeddings (ingreep_id, stuk_nr smallint, embedding vector(768), brief_hash, model, tsv tsvector met GIN-index,
+--   aangemaakt; PK (ingreep_id, stuk_nr)). Gevuld met scripts/indexeer_brieven.py.
+-- aibrieven_ingrepen: 6 dubbele rijen (ingreep 5781, 7491, 8628, 8630, 10478, 10545; oudere rij per ingreep) opgeruimd; oorzaak: de unieke sleutel is
+--   (patient_id, ingreep_id, procedure_key) en een wijziging van de hoofdprocedure gaf een tweede rij.
