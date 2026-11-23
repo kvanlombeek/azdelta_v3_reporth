@@ -4,7 +4,6 @@ import { IcoonExtern } from "./Icoon";
 import { Laden } from "./Spinner";
 import { Kader } from "./Kader";
 import { DATUM_INPUT, INPUT, SELECT } from "./velden";
-import { formulierPad, heeftFormulier } from "./formulieren";
 import type { HistorischeIngreep, IngrepenAntwoord, IngreepProcedure } from "./types";
 
 const FOCUS = "focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40";
@@ -18,7 +17,7 @@ export function procedureDetail(p: IngreepProcedure): string {
   return [zijden, stralen].filter(Boolean).join(" · ");
 }
 
-// Vervolgstappen van een ingreep: bewaarde onderdelen aanpassen; zonder bewaarde brief staat er "Brief maken". Voor een formulier dat v3 nog niet heeft, is de knop uitgeschakeld.
+// Vervolgstappen van een ingreep: bewaarde onderdelen aanpassen; zonder bewaarde brief staat er "Brief maken". De detailformulieren staan bij de procedures in de tarificatie.
 const KNOP = "rounded-md px-2 py-1 text-xs font-medium text-primary ring-1 ring-line";
 
 // Alle knoppen onder elkaar, even breed, met een externe-link-icoon rechts.
@@ -27,15 +26,7 @@ export function Stappen({ ingreep }: { ingreep: HistorischeIngreep }) {
   const icoon = <IcoonExtern />;
   return (
     <div className="flex w-fit flex-col gap-1.5">
-      <a href={`/tarificatie/ingreep/${ingreep.ingreep_id}`} className={`${knop} hover:bg-surface ${FOCUS}`}>Tarificatie{icoon}</a>
-      {heeftFormulier(ingreep.detailformulier) ? (
-        <a href={formulierPad(ingreep.detailformulier, ingreep.ingreep_id)} className={`${knop} hover:bg-surface ${FOCUS}`}>Detailformulier{icoon}</a>
-      ) : (
-        <button type="button" disabled title="Nog niet beschikbaar" aria-label={`Detailformulier van ingreep ${ingreep.ingreep_id}`}
-          className={`${knop} disabled:cursor-not-allowed disabled:opacity-40`}>
-          Detailformulier{icoon}
-        </button>
-      )}
+      <a href={`/tarificatie/ingreep/${ingreep.ingreep_id}`} className={`${knop} hover:bg-surface ${FOCUS}`}>Tarificatie en details{icoon}</a>
       <a href={`/brief/${ingreep.ingreep_id}`} className={`${knop} hover:bg-surface ${FOCUS}`}>{ingreep.heeft_brief ? "Brief" : "Brief maken"}{icoon}</a>
     </div>
   );
