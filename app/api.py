@@ -95,6 +95,8 @@ async def weekplanning(request: Request, week: str = "", arts: str = "", onthoud
         "weeknummer": maandag.isocalendar().week,
         "artsen": [{"email": a["email"].lower(), "naam": a["naam"]} for a in artsen if a["email"]],
         "arts_email": arts_email,
+        # De jaargrafiek is persoonlijk (zie /api/jaaroverzicht): de frontend vraagt ze enkel als dit waar is.
+        "jaaroverzicht_toegestaan": not settings.demo_mode and planning.mag_jaaroverzicht(groep.is_admin(request), user["email"], arts_email),
         "dag_index": planning.standaard_dag(vandaag, maandag, overzicht),
         "overzicht": overzicht,
         "ontbrekend": ontbrekend,
@@ -103,14 +105,21 @@ async def weekplanning(request: Request, week: str = "", arts: str = "", onthoud
 
 @router.get("/jaaroverzicht")
 async def jaaroverzicht(request: Request, arts: str = "", onthouden: str = ""):
-    """Aantal ingrepen per dag van 1 januari tot vandaag voor de arts die ook de planning toont (zelfde keuzeregels).
-    Zonder arts (assistent of admin zonder keuze): `arts_email` null. Niet in de demo (bezoekers zien elkaars ingrepen niet)."""
+    """Aantal ingrepen per dag van 1 januari tot vandaag, voor de arts die ook de planning toont (zelfde keuzeregels).
+
+    Bewuste uitzondering op "alle artsen van de groep zien alles" (Kasper, nov 2026): de totalen zijn persoonlijk. Een arts ziet enkel de
+    eigen grafiek, een admin die van elke arts van de groep (één tegelijk), een assistent nooit: 403. Niet in de demo (404)."""
     if settings.demo_mode:
         raise HTTPException(404)
     vandaag = planning.vandaag()
+    eigen = request.session["user"]["email"]
     try:
-        arts_email = planning.kies_arts(await planning.artsen(groep.huidig.get()), request.session["user"]["email"], arts, onthouden)
-        overzicht = planning.jaaroverzicht(await planning.ingrepen_per_dag(arts_email, vandaag), vandaag) if arts_email else None
+        arts_email = planning.kies_arts(await planning.artsen(groep.huidig.get()), eigen, arts, onthouden)
+        if not planning.mag_jaaroverzicht(groep.is_admin(request), eigen, arts_email):
+            raise HTTPException(403, "Je hebt geen toegang tot dit overzicht.")
+        overzicht = planning.jaaroverzicht(await planning.ingrepen_per_dag(arts_email, vandaag), vandaag)
+    except HTTPException:
+        raise
     except Exception as exc:
         log.warning("jaaroverzicht niet geladen fout=%s", fout_tekst(exc))
         return JSONResponse({"detail": "De database is even niet bereikbaar."}, status_code=503)

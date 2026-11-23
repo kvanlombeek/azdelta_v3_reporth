@@ -307,10 +307,62 @@ def test_api_jaaroverzicht_van_aangemelde_arts(monkeypatch):
     assert (d["overzicht"]["totaal"], d["overzicht"]["dagen"]) == (3, [{"datum": "2026-01-05", "aantal": 3}])
 
 
-def test_api_jaaroverzicht_onbekende_arts_valt_terug_op_groep(monkeypatch):
+def test_api_jaaroverzicht_onbekende_arts_valt_terug_op_eigen_grafiek(monkeypatch):
     calls = fake_jaar(monkeypatch, [])
     login(monkeypatch).get("/api/jaaroverzicht?arts=iemand@elders.be")
     assert calls == [("dr.test@azdelta.be", date(2026, 10, 23))]  # nooit data van een arts buiten de groep
+
+
+def test_api_jaaroverzicht_arts_ziet_niet_de_grafiek_van_een_collega(monkeypatch):
+    calls = fake_jaar(monkeypatch, [])
+    client = login(monkeypatch)
+    assert client.get("/api/jaaroverzicht?arts=andere@azdelta.be").status_code == 403
+    assert client.get("/api/jaaroverzicht?arts=ANDERE@azdelta.be").status_code == 403  # hoofdletters maken niets uit
+    assert calls == []
+    assert client.get("/api/jaaroverzicht?onthouden=andere@azdelta.be").json()["arts_email"] == "dr.test@azdelta.be"  # arts blijft bij de eigen grafiek
+
+
+def test_api_jaaroverzicht_assistent_nooit(monkeypatch):
+    calls = fake_jaar(monkeypatch, [])
+    client = login(monkeypatch)  # Dr.Test is hier geen arts van de lijst: een assistent of buitenstaander
+
+    async def zonder_hem(ortho_group):
+        return [ARTSEN[1]]
+
+    monkeypatch.setattr(planning, "artsen", zonder_hem)
+    for q in ("", "?arts=andere@azdelta.be", "?onthouden=andere@azdelta.be"):
+        assert client.get(f"/api/jaaroverzicht{q}").status_code == 403
+    assert calls == []
+
+
+def test_api_jaaroverzicht_admin_ziet_elke_arts_van_de_groep(monkeypatch):
+    from app.config import settings
+    calls = fake_jaar(monkeypatch, [])
+    monkeypatch.setattr(settings, "admin_emails", frozenset({"dr.test@azdelta.be"}))
+    client = login(monkeypatch)
+    assert client.get("/api/jaaroverzicht?arts=andere@azdelta.be").json()["arts_email"] == "andere@azdelta.be"
+    assert calls == [("andere@azdelta.be", date(2026, 10, 23))]
+    assert client.get("/api/jaaroverzicht?arts=iemand@elders.be").json()["arts_email"] == "dr.test@azdelta.be"  # nooit een arts buiten de groep
+    assert [c[0] for c in calls] == ["andere@azdelta.be", "dr.test@azdelta.be"]
+
+
+def test_mag_jaaroverzicht():
+    assert planning.mag_jaaroverzicht(False, "Dr.Test@azdelta.be", "dr.test@azdelta.be")
+    assert not planning.mag_jaaroverzicht(False, "dr.test@azdelta.be", "andere@azdelta.be")
+    assert planning.mag_jaaroverzicht(True, "dr.test@azdelta.be", "andere@azdelta.be")
+    assert not planning.mag_jaaroverzicht(True, "dr.test@azdelta.be", None)
+    assert not planning.mag_jaaroverzicht(False, "dr.test@azdelta.be", None)
+
+
+def test_api_planning_vlag_jaaroverzicht_toegestaan(monkeypatch):
+    from app.config import settings
+    fake_db(monkeypatch, [])
+    client = login(monkeypatch)
+    assert client.get("/api/planning").json()["jaaroverzicht_toegestaan"] is True  # eigen planning
+    r = client.get("/api/planning?arts=andere@azdelta.be")
+    assert r.status_code == 200 and r.json()["jaaroverzicht_toegestaan"] is False  # planning van een collega blijft zichtbaar, de grafiek niet
+    monkeypatch.setattr(settings, "admin_emails", frozenset({"dr.test@azdelta.be"}))
+    assert client.get("/api/planning?arts=andere@azdelta.be").json()["jaaroverzicht_toegestaan"] is True
 
 
 def test_api_jaaroverzicht_404_in_de_demo(monkeypatch):

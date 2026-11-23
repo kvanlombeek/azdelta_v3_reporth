@@ -70,13 +70,14 @@ export function Planning() {
   // Year-to-date van de arts die de planning toont; apart geladen, zodat een trage query de planning niet ophoudt.
   // Een fout laat de kalender gewoon weg: het is een extraatje, geen reden voor een foutscherm.
   const artsEmail = data?.arts_email ?? "";
+  const jaarToegestaan = !!data?.jaaroverzicht_toegestaan; // persoonlijk: de server weigert de rest ook
   useEffect(() => {
-    if (!artsEmail) { setJaar(null); return; }
+    if (!artsEmail || !jaarToegestaan) { setJaar(null); return; }
     let geannuleerd = false;
     setJaar(undefined);
     haalJaaroverzicht(artsEmail).then((a) => { if (!geannuleerd) setJaar(a.overzicht); }).catch(() => { if (!geannuleerd) setJaar(null); });
     return () => { geannuleerd = true; };
-  }, [artsEmail]);
+  }, [artsEmail, jaarToegestaan]);
 
   // Houd week en arts in de URL, zodat de pagina herlaadbaar en deelbaar is.
   useEffect(() => {
@@ -185,7 +186,7 @@ export function Planning() {
               <div className="border-t border-line px-5 py-3"><OntbrekendLink aantal={eerder} /></div>
             )}
           </section>
-          {artsEmail && jaar === undefined && <JaarkalenderSkeleton />}
+          {artsEmail && jaarToegestaan && jaar === undefined && <JaarkalenderSkeleton />}
           {jaar && <Jaarkalender data={jaar} artsEmail={artsEmail} />}
           <OntbrekendeRapportages rijen={data.ontbrekend} onKlaar={vernieuw} />
         </>

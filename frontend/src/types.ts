@@ -84,6 +84,7 @@ export type PlanningAntwoord = {
   weeknummer: number;
   artsen: { email: string; naam: string }[];
   arts_email: string | null;
+  jaaroverzicht_toegestaan: boolean; // de jaargrafiek is persoonlijk: eigen grafiek voor een arts, alle artsen voor een admin, nooit voor een assistent
   dag_index: number;
   overzicht: { totaal: number; gerapporteerd: number; dagen: PlanningDag[] } | null;
   ontbrekend: OntbrekendeIngreep[];

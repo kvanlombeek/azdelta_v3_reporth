@@ -145,6 +145,14 @@ def kies_arts(artsen: list[dict], eigen_email: str, arts: str, onthouden: str) -
     return next((e for e in (arts.lower(), eigen_email.lower(), onthouden.lower()) if e in emails), None)
 
 
+def mag_jaaroverzicht(admin: bool, eigen_email: str, arts_email: str | None) -> bool:
+    """Wie de jaargrafiek (totalen en gemiddelden) van `arts_email` mag zien: een admin die van elke arts van de groep, een arts enkel de
+    eigen grafiek, een assistent nooit (die is nooit de gekozen arts). `arts_email` komt uit `kies_arts`, dus altijd een arts van de groep."""
+    if not arts_email:
+        return False
+    return admin or eigen_email.lower() == arts_email.lower()
+
+
 async def ingrepen_per_dag(arts_email: str, vandaag: date) -> list[dict]:
     params = {"arts_email": arts_email.lower(), "van": date(vandaag.year, 1, 1), "tot": vandaag}
     async with db.pool.connection(timeout=5) as conn:
