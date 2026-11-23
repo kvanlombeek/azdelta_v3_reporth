@@ -16,9 +16,11 @@ type Toestand = { soort: "laden" } | { soort: "fout"; bericht: string } | { soor
 
 // Het detailformulier van één gekozen procedure (aan één zijde) in een popup. De ingreep bestaat nog niet: "Klaar" geeft de ingevulde
 // waarden terug aan de tarificatiepagina (voorlopig enkel in het geheugen, nog niet in de database).
-export function DetailPopup({ titel, procedureKey, procedureNaam, formulier, revisie, begin, onKlaar, onSluit }: {
+export function DetailPopup({ titel, procedureKey, procedureNaam, formulier, revisie, begin, gedeeld, onKlaar, onSluit }: {
   titel: string; procedureKey: string; procedureNaam: string | null; formulier: string; revisie: boolean;
-  begin: Details | undefined; onKlaar: (details: Details) => void; onSluit: () => void;
+  begin: Details | undefined;
+  gedeeld?: Record<string, string | string[]>; // voorstellen uit de andere formulieren van deze ingreep
+  onKlaar: (details: Details) => void; onSluit: () => void;
 }) {
   const [toestand, setToestand] = useState<Toestand>({ soort: "laden" });
   const [poging, setPoging] = useState(0);
@@ -71,8 +73,8 @@ export function DetailPopup({ titel, procedureKey, procedureNaam, formulier, rev
               <button type="button" onClick={() => setPoging((p) => p + 1)} className={`mt-4 rounded-lg px-4 py-2 text-sm font-medium text-primary ring-1 ring-line hover:bg-surface ${FOCUS}`}>Opnieuw proberen</button>
             </div>
           )}
-          {toestand.soort === "vast" && FORMULIEREN[formulier] && <DetailFormulierInhoud config={FORMULIEREN[formulier]} data={toestand.data} popup={{ onKlaar }} />}
-          {toestand.soort === "generiek" && <GeneriekFormulier data={toestand.data} popup={{ onKlaar }} />}
+          {toestand.soort === "vast" && FORMULIEREN[formulier] && <DetailFormulierInhoud config={FORMULIEREN[formulier]} data={toestand.data} popup={{ onKlaar, gedeeld }} />}
+          {toestand.soort === "generiek" && <GeneriekFormulier data={toestand.data} popup={{ onKlaar, gedeeld }} />}
         </div>
       </div>
     </div>

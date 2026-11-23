@@ -158,6 +158,22 @@ export function beginwaarden(formulier: GenFormulier, details: Record<string, un
   return uit;
 }
 
+/** Voorstellen uit een ander formulier van dezelfde ingreep (zie gedeeld.ts): enkel voor velden die dit formulier heeft en waarvan de waarde een keuze is. */
+export function metGedeeld(formulier: GenFormulier, waarden: GenWaarden, gedeeld: Record<string, string | string[]>): GenWaarden {
+  const uit = { ...waarden };
+  for (const veld of formulier.velden) {
+    const n = normaliseer(veld, gedeeld[veld.sleutel]);
+    if (n === undefined || isLeeg(n)) continue;
+    if (veld.soort === "single_select" || veld.soort === "multi_select") {
+      const toegelaten = new Set(optiesVoor(veld, formulier, uit).map((o) => o.waarde));
+      const gekozen = (Array.isArray(n) ? n : [n]).map(String).filter((x) => toegelaten.has(x));
+      if (gekozen.length === 0) continue;
+      uit[veld.sleutel] = veld.soort === "multi_select" ? gekozen : gekozen[0];
+    } else uit[veld.sleutel] = n;
+  }
+  return uit;
+}
+
 /** Wat naar de server gaat: opgeschoond, met getallen als getal en zonder schakelaars die uit staan. */
 export function naarDetails(formulier: GenFormulier, waarden: GenWaarden): Record<string, string | string[] | boolean | number> {
   const soorten = new Map(formulier.velden.map((v) => [v.sleutel, v.soort]));

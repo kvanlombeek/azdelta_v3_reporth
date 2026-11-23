@@ -10,6 +10,7 @@ import { useCatalogus } from "./catalogus";
 import { BevestigPopup } from "./BevestigPopup";
 import { DetailPopup } from "./DetailPopup";
 import { heeftFormulier } from "./formulieren";
+import { gedeeldeWaarden, samenvoegGedeeld } from "./formulieren/gedeeld";
 
 const FOCUS = "focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40";
 
@@ -56,6 +57,10 @@ export function Procedures({ startzoek, gematcht, regio, verblijf, lateraliteit,
   // Verplicht = het formulier gaat naar Sciensano (knie, heup, rug) en de ingreep is nieuw. Een bestaande ingreep mag zonder.
   const verplichtFormulier = (g: Gekozen) => nieuweIngreep && !!catalogus?.procedures.find((p) => p.procedure_key === g.procedure.procedure_key)?.comorbiditeit_verplicht;
   const ontbreekt = (g: Gekozen) => verplichtFormulier(g) && !heeftDetails(inhoud[g.id], formulierVan(g));
+  // Voorstellen voor het formulier van een rij: de gedeelde velden (anesthesie, postoperatief, …) die bij de andere rijen al ingevuld zijn.
+  const gedeeldVoor = (g: Gekozen) => samenvoegGedeeld(
+    gekozen.filter((x) => x.id !== g.id && heeftDetails(inhoud[x.id], formulierVan(x))).map((x) => gedeeldeWaarden(formulierVan(x)!, inhoud[x.id].details ?? {})),
+  );
   const zijdeTekst = (g: Gekozen) => (g.zijde === "Links" || g.zijde === "Rechts" ? ` (${g.zijde.toLowerCase()})` : "");
 
   const domein = enkelRegio ? regio : "";
@@ -266,6 +271,7 @@ export function Procedures({ startzoek, gematcht, regio, verblijf, lateraliteit,
           procedureKey={popup.procedure.procedure_key} procedureNaam={popup.procedure.procedure_name}
           formulier={formulierVan(popup)!} revisie={!!catalogus?.procedures.find((p) => p.procedure_key === popup.procedure.procedure_key)?.revisie}
           begin={heeftDetails(inhoud[popup.id], formulierVan(popup)) ? inhoud[popup.id].details ?? undefined : undefined}
+          gedeeld={gedeeldVoor(popup)}
           onKlaar={(d) => { setInhoud({ ...inhoud, [popup.id]: { notitie: inhoud[popup.id]?.notitie ?? "", formulier: formulierVan(popup), details: d } }); setPopup(null); }}
           onSluit={() => setPopup(null)}
         />

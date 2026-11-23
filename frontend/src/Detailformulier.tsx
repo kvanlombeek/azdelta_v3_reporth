@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { ApiFout, bewaarDetailformulier, haalDetailformulier } from "./api";
 import { Kader } from "./Kader";
-import { codesPerSectie, metGeldigeKeuzes, metVoorstellen, sectieZichtbaar, soortVan, naarDetails, sectiesOk, snelInvullen, uitDetails, velden as bereken, wijzig } from "./formulieren/engine";
+import { codesPerSectie, metGeldigeKeuzes, opslagSleutel, metVoorstellen, sectieZichtbaar, soortVan, naarDetails, sectiesOk, snelInvullen, uitDetails, velden as bereken, wijzig } from "./formulieren/engine";
 import { isLeeg, vandaag } from "./formulieren/hulp";
 import { FORMULIEREN } from "./formulieren";
 import { KOP } from "./formulieren/types";
@@ -87,7 +87,10 @@ function PrefillKeuze({ aantal, kies }: { aantal: number; kies: (gebruik: boolea
 }
 
 // In de popup van de tarificatie (nog geen ingreep): "Klaar" geeft de ingevulde details terug in plaats van ze te bewaren.
-export type PopupProps = { onKlaar: (details: Record<string, string | string[]>) => void };
+export type PopupProps = {
+  onKlaar: (details: Record<string, string | string[]>) => void;
+  gedeeld?: Record<string, string | string[]>; // voorstellen uit het formulier van een andere procedure van dezelfde ingreep (zie formulieren/gedeeld.ts)
+};
 
 export function DetailFormulierInhoud({ config, data, popup }: { config: FormulierConfig; data: Antwoord; popup?: PopupProps }) {
   const { secties } = config;
@@ -105,7 +108,9 @@ export function DetailFormulierInhoud({ config, data, popup }: { config: Formuli
   const [start] = useState(() => {
     const bewaard = uitDetails(config, data.details);
     if (Object.keys(bewaard).length > 0) return { waarden: metGeldigeKeuzes(bewaard, opties), voorgesteld: {} as Record<string, "arts" | "groep"> };
-    const nieuw = metVoorstellen(config, data.prefills ?? {}, config.beginwaarden?.(data), opties);
+    // Wat de arts bij een andere procedure van deze ingreep al invulde (anesthesie, postoperatief, …) gaat voor de voorstellen uit eerdere ingrepen.
+    const gedeeld = Object.fromEntries(Object.entries(popup?.gedeeld ?? {}).map(([code, waarde]) => [opslagSleutel(config, code), { waarde, bron: "arts" as const }]));
+    const nieuw = metVoorstellen(config, { ...(data.prefills ?? {}), ...gedeeld }, config.beginwaarden?.(data), opties);
     if (sectieCodes.flat().includes("DT_DISCHARGE") && isLeeg(nieuw.waarden.DT_DISCHARGE)) nieuw.waarden = { ...nieuw.waarden, DT_DISCHARGE: vandaag() };
     return nieuw;
   });

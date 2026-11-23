@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { ApiFout, bewaarGeneriekFormulier, haalGeneriekFormulier } from "./api";
 import { Kader } from "./Kader";
-import { beginwaarden, isLeeg, isVerplicht, naarDetails, ontbrekend, optiesVoor, SECTIES, wijzig, zichtbaar } from "./formulieren/generiek";
+import { beginwaarden, isLeeg, metGedeeld, isVerplicht, naarDetails, ontbrekend, optiesVoor, SECTIES, wijzig, zichtbaar } from "./formulieren/generiek";
 import type { GenAntwoord, GenFormulier, GenVeld, GenWaarde, GenWaarden } from "./formulieren/generiek";
 import { IcoonOpslaan, KNOP_ACCENT } from "./Icoon";
 import { INPUT, Keuzerondjes, randOpties, Uitklapknop } from "./velden";
@@ -42,11 +42,17 @@ export function GeneriekFormulierPagina({ id }: { id: number }) {
   );
 }
 
-export type GeneriekPopup = { onKlaar: (details: Record<string, string | string[] | boolean | number>) => void };
+export type GeneriekPopup = {
+  onKlaar: (details: Record<string, string | string[] | boolean | number>) => void;
+  gedeeld?: Record<string, string | string[]>; // voorstellen uit het formulier van een andere procedure van dezelfde ingreep
+};
 
 export function GeneriekFormulier({ data, popup }: { data: GenAntwoord; popup?: GeneriekPopup }) {
   const f = data.formulier;
-  const [waarden, setWaarden] = useState<GenWaarden>(() => beginwaarden(f, data.details));
+  const [waarden, setWaarden] = useState<GenWaarden>(() => {
+    const begin = beginwaarden(f, data.details);
+    return popup?.gedeeld && Object.keys(data.details).length === 0 ? metGedeeld(f, begin, popup.gedeeld) : begin; // enkel bij een nog leeg formulier
+  });
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const [aangeraakt, setAangeraakt] = useState<Set<string>>(new Set());
   const [toonAlles, setToonAlles] = useState(false);
