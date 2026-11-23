@@ -14,7 +14,7 @@ EMAIL_ALIASSEN = {
     "pieter.vandenabeele@azdelta.be": "vandenabeele.pieter@hotmail.com",
     "olivier.verstraete@azdelta.be": "verstraete.olivier@gmail.com",
     "marie-elien.vandenberg@azdelta.be": "marieelien.vandenberg@gmail.com",
-    "alexander.poelmans@azdelta.com": "alexander.poelmans@hotmail.com",
+    "alexander.poelmans@azdelta.be": "alexander.poelmans@hotmail.com",
     "lenka.stroobant@azdelta.be": "lenka.stroobant@ugent.be",
 }
 
