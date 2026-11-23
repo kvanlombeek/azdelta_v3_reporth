@@ -7,7 +7,8 @@ const FOCUS = "focus:outline-none focus-visible:ring-2 focus-visible:ring-primar
 const FOUTEN: Record<string, string> = {
   organisatie: "Je organisatie heeft (nog) geen toegang tot Reporth.",
   lijst: "Je account staat niet op de lijst van toegelaten gebruikers.",
-  microsoft: "Microsoft meldt een fout bij het aanmelden.",
+  microsoft:
+    "Microsoft meldt een fout bij het aanmelden. Heb je de uitnodiging van Reporth al aanvaard? Je vindt ze in je mailbox (afzender Microsoft Invitations, controleer ook je spam). Open de mail, klik op \"Uitnodiging accepteren\" en meld je daarna opnieuw aan.",
   token: "Het aanmeldtoken is ongeldig.",
   login: "De login kon niet worden voltooid.",
 };
@@ -42,13 +43,11 @@ export function Aanmelden() {
             Aanmelden met Microsoft
           </a>
           <p className="mt-6 text-xs text-white/65">Je meldt je aan via Microsoft. Reporth krijgt je wachtwoord nooit te zien.</p>
+          <p className="mt-4 rounded-lg bg-white/10 p-3 text-xs text-white/80">
+            <strong className="font-semibold">Eerste keer?</strong> Je ontvangt eerst een uitnodiging van Microsoft Invitations op je ziekenhuisadres
+            (controleer ook je spam). Klik daarin op "Uitnodiging accepteren" en meld je daarna hier aan.
+          </p>
         </div>
-        <p className="mt-6 text-center text-xs text-white/50">
-          Gastaccount?{" "}
-          <a href="/auth/login?via=reporth" className="font-medium text-accent hover:underline focus:outline-none focus-visible:underline">
-            Aanmelden via Reporth
-          </a>
-        </p>
       </main>
     </div>
   );
