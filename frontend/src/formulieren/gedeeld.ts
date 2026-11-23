@@ -1,7 +1,8 @@
 // Velden die bij elke procedure van één ingreep dezelfde zijn: de anesthesie, de positionering, het garrot en het hele postoperatieve blok.
 // Wie bij een eerste procedure al een formulier invulde, ziet die antwoorden als voorstel in het formulier van een volgende procedure,
 // zodat de arts ze niet twee keer hoeft in te vullen. Wat per procedure verschilt (diagnose, incisie, portals, beschrijving) wordt nooit overgenomen.
-// Bewust enkel een voorstel bij een nog leeg formulier: de velden blijven in elk formulier staan (Sciensano en de brief lezen ze daar).
+// Enkel voor een generiek formulier (de aanroeper in Procedures.tsx), en enkel als voorstel bij een nog leeg formulier. De verplichte (Sciensano-)formulieren
+// krijgen nooit voorstellen uit een ander formulier. De velden blijven in elk formulier staan (Sciensano en de brief lezen ze daar).
 import { FORMULIEREN } from "./index";
 import { uitDetails } from "./engine";
 import { GENERIEK } from "./generiek";
