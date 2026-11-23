@@ -160,11 +160,12 @@ class OngeldigeKeuze(Exception):
 def keuzes_van(gekozen: list[dict], selecties: list[list[tuple[str, int | None]]]) -> dict[str, list[tuple[str, int | None]]]:
     """{procedure_key: [(zijde, straal)]} voor de gekozen procedures (zelfde volgorde als `selecties`).
 
-    Stralen horen enkel bij procedures met verschillende stralen, en dan altijd.
+    Stralen horen enkel bij procedures met verschillende stralen. Zonder straal (de arts vult ze voorlopig niet in bij de tarificatie
+    maar in het detailformulier) wordt de hoofdcode één keer per zijde aangerekend; met stralen één keer per (zijde, straal).
     """
     keuzes = {}
     for p, sel in zip(gekozen, selecties):
-        if any((straal is not None) != p["verschillende_stralen"] for _, straal in sel):
+        if any(straal is not None and not p["verschillende_stralen"] for _, straal in sel):
             raise OngeldigeKeuze
         keuzes[p["procedure_key"]] = sel
     return keuzes

@@ -221,7 +221,7 @@ def opgeslagen_procedures(rijen: list[dict], gevonden: dict[str, dict]) -> list[
         {
             "procedure": gevonden.get(key) or {
                 "procedure_key": key, "procedure_name": k["naam"], "domein": None, "nc_main_a": None, "nc_main_h": None,
-                "label_A": None, "label_H": None, "verschillende_stralen": k["stralen"], "code_match": [], "frequentie": None,
+                "label_A": None, "label_H": None, "n_waarde_A": None, "n_waarde_H": None, "verschillende_stralen": k["stralen"], "code_match": [], "frequentie": None,
             },
             "selecties": k["selecties"],
         }

@@ -98,6 +98,12 @@ export const bewaarBestaandeTarificatie = (verzoek: OpslagVerzoek, ingreepId: nu
 export const bewaarDetailformulier = (formulier: string, ingreepId: number, details: Record<string, string | string[]>) =>
   haal<{ ingreep_id: number }>(`/api/detailformulier/${formulier}/${ingreepId}`, undefined, { details }, "POST");
 
+// Detailformulier van een procedure die nog niet bewaard is (popup "Details" in de tarificatie): zonder ingreep, zonder bewaarde details.
+export const haalDetailformulierVoor = (formulier: string, procedureKey: string) =>
+  haal<DetailformulierAntwoord>(`/api/detailformulier-voor/${formulier}?${new URLSearchParams({ procedure_key: procedureKey })}`);
+export const haalGeneriekFormulierVoor = (procedureKey: string) =>
+  haal<GenAntwoord>(`/api/generic-formulier-voor?${new URLSearchParams({ procedure_key: procedureKey })}`);
+
 // Generiek detailformulier: de velden komen per procedure uit de database.
 export const haalGeneriekFormulier = (ingreepId: number) => haal<GenAntwoord>(`/api/generic-formulier/${ingreepId}`);
 

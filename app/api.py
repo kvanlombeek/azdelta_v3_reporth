@@ -449,6 +449,40 @@ def _formulier(naam: str) -> detailformulier.Formulier:
     return f
 
 
+@router.get("/detailformulier-voor/{formulier}")
+async def detailformulier_voor_procedure(formulier: str, request: Request, procedure_key: str = Query("", max_length=60)):
+    """Het detailformulier van een procedure die nog niet bewaard is (de popup "Details" in de tarificatie): dezelfde inhoud als bij
+    een bestaande ingreep, maar zonder ingreep en zonder bewaarde details. De voorstellen komen van de ingelogde arts en de groep.
+    Bewaart niets; 404 voor een onbekend formulier."""
+    _formulier(formulier)
+    try:
+        namen = await _groep(request)
+        opties = await detailformulier.opties(formulier)
+        if detailformulier.FORMULIEREN[formulier].algemeen_per_procedure and procedure_key:
+            opties = {**opties, **await detailformulier.algemene_opties_voor_procedures(detailformulier.FORMULIEREN[formulier], [procedure_key])}
+    except HTTPException:
+        raise
+    except Exception as exc:
+        log.warning("detailformulier niet geladen formulier=%s fout=%s", formulier, fout_tekst(exc))
+        return JSONResponse({"detail": "De database is even niet bereikbaar."}, status_code=503)
+    try:
+        ik = request.session["user"]["email"].lower()
+        bron = [a["email"] for a in await ingrepen.artsen(demo.PREFILL_GROEP)] if settings.demo_mode else list(namen)
+        voorstellen = await detailformulier.prefills_formulier(formulier, {"details": None, "procedure_key": procedure_key or None, "arts_email": ik if ik in namen else ""}, bron)
+    except Exception as exc:  # zonder voorstellen blijft het formulier bruikbaar
+        log.warning("prefills detailformulier niet berekend formulier=%s fout=%s", formulier, fout_tekst(exc))
+        voorstellen = {}
+    return {
+        "operatienummer": None,
+        "ingreep": None,
+        "procedures": [{"procedure_key": procedure_key, "naam": None}] if procedure_key else [],
+        "details": {},
+        "prefills": voorstellen,
+        "prefills_vraag": False,
+        **opties,
+    }
+
+
 @router.get("/detailformulier/{formulier}/{ingreep_id}")
 async def detailformulier_openen(formulier: str, ingreep_id: int, request: Request):
     """Het opgeslagen detailformulier met de keuzelijsten.
@@ -505,6 +539,25 @@ async def detailformulier_openen(formulier: str, ingreep_id: int, request: Reque
         "prefills": voorstellen,
         "prefills_vraag": settings.demo_mode and bool(voorstellen),  # demo: de frontend vraagt of de voorstellen gebruikt worden
         **opties,
+    }
+
+
+@router.get("/generic-formulier-voor")
+async def generic_formulier_voor_procedure(request: Request, procedure_key: str = Query("", max_length=60)):
+    """Het generieke detailformulier van een procedure die nog niet bewaard is (popup "Details" in de tarificatie). Bewaart niets."""
+    try:
+        await _groep(request)
+        velden = await generic_formulier.formulier(procedure_key) if procedure_key else None
+    except HTTPException:
+        raise
+    except Exception as exc:
+        log.warning("generiek formulier niet geladen fout=%s", fout_tekst(exc))
+        return JSONResponse({"detail": "De database is even niet bereikbaar."}, status_code=503)
+    return {
+        "ingreep": None,
+        "procedures": [{"procedure_key": procedure_key, "naam": None}] if procedure_key else [],
+        "details": {},
+        "formulier": velden or generic_formulier.leeg_formulier(procedure_key or None),
     }
 
 

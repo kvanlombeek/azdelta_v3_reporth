@@ -284,3 +284,66 @@ def test_operatienummer_in_antwoord_enkel_voor_rug(monkeypatch):
     fake(monkeypatch)
     monkeypatch.setattr(tarificatie, "opgeslagen_rijen", rijen)
     assert login(monkeypatch).get(URL).json()["operatienummer"] is None
+
+
+# --- Detailformulier voor een procedure die nog niet bewaard is (popup "Details" in de tarificatie) ---
+
+URL_VOOR = "/api/detailformulier-voor/_3KnieTKP?procedure_key=K1"
+
+
+def fake_voor(monkeypatch):
+    fake(monkeypatch)
+    aanroepen = []
+
+    async def prefills(naam, ingreep, groep_emails):
+        aanroepen.append((naam, ingreep, groep_emails))
+        return {"_3KnieTKP_CD_X": {"waarde": "1", "bron": "arts"}}
+
+    monkeypatch.setattr(detailformulier, "prefills_formulier", prefills)
+    return aanroepen
+
+
+def test_voor_zonder_sessie_401():
+    from fastapi.testclient import TestClient
+
+    from app.main import app
+
+    assert TestClient(app).get(URL_VOOR).status_code == 401
+
+
+def test_voor_geeft_leeg_formulier_met_voorstellen_van_de_arts(monkeypatch):
+    aanroepen = fake_voor(monkeypatch)
+    r = login(monkeypatch).get(URL_VOOR)
+    assert r.status_code == 200
+    j = r.json()
+    assert j["details"] == {} and j["ingreep"] is None
+    assert j["procedures"] == [{"procedure_key": "K1", "naam": None}]
+    assert j["prefills"] == {"_3KnieTKP_CD_X": {"waarde": "1", "bron": "arts"}}
+    naam, ingreep, groep = aanroepen[0]
+    assert naam == "_3KnieTKP" and ingreep["procedure_key"] == "K1" and ingreep["details"] is None
+    assert {e.lower() for e in groep} == {a["email"].lower() for a in ARTSEN}  # enkel de artsen van de eigen groep
+
+
+def test_voor_onbekend_formulier_404(monkeypatch):
+    fake_voor(monkeypatch)
+    assert login(monkeypatch).get("/api/detailformulier-voor/_3Bestaatniet?procedure_key=K1").status_code == 404
+
+
+def test_voor_buiten_de_groep_403(monkeypatch):
+    fake_voor(monkeypatch)
+    monkeypatch.setattr(ingrepen, "artsen", lambda groep: _artsen([]))
+    assert login(monkeypatch).get(URL_VOOR).status_code == 403
+
+
+async def _artsen(lijst):
+    return lijst
+
+
+def test_voor_db_fout_503(monkeypatch):
+    fake_voor(monkeypatch)
+
+    async def stuk(formulier):
+        raise RuntimeError("db")
+
+    monkeypatch.setattr(detailformulier, "opties", stuk)
+    assert login(monkeypatch).get(URL_VOOR).status_code == 503

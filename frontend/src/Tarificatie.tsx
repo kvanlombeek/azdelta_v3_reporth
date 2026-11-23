@@ -3,7 +3,7 @@ import { berekenTarificatie } from "./api";
 import { useCatalogus } from "./catalogus";
 import { formulierPad, heeftFormulier } from "./formulieren";
 import type { Opgeslagen, RizivResultaat, Rij, Voorstel } from "./types";
-import { selecties, type Gekozen } from "./zijden";
+import { procedureSelecties, type Gekozen } from "./zijden";
 import { IcoonOpslaan, KNOP_ACCENT } from "./Icoon";
 import { RizivZoeken } from "./RizivZoeken";
 import { Uitklapknop } from "./velden";
@@ -34,7 +34,7 @@ export function Tarificatie({ gekozen, verblijf, regio, kop, opgeslagen, onOpsla
   // De server rekent het voorstel uit; hier blijven enkel de afwijkingen van de arts (uit/aan) bewaard.
   const verzoek = useMemo(() => JSON.stringify({
     ambulant_gehospitaliseerd: verblijf,
-    procedures: gekozen.map((g) => ({ procedure_key: g.procedure.procedure_key, selecties: selecties(g, kop) })),
+    procedures: procedureSelecties(gekozen, kop),
   }), [gekozen, verblijf, kop]);
 
   const beginVerzoek = useRef(verzoek);

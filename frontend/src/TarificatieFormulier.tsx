@@ -8,7 +8,7 @@ import { Procedures } from "./Procedures";
 import { Tarificatie } from "./Tarificatie";
 import { DATUM_INPUT, INPUT, SELECT, Keuzerondjes, Uitklapknop, Veld } from "./velden";
 import type { Markers, Rij, TarificatieAntwoord } from "./types";
-import { foutmelding, nieuweKeuze, selecties, type Gekozen, type Zijde } from "./zijden";
+import { foutmelding, gekozenUitSelecties, procedureSelecties, type Gekozen } from "./zijden";
 import { IcoonVolgende, KNOP_ACCENT } from "./Icoon";
 
 const GEHOSPITALISEERD = "Gehospitaliseerd";
@@ -45,14 +45,6 @@ export function valideer(w: Waarden): Fouten {
 
 // Beginwaarden komen uit de planning (of straks een bestaande ingreep, of blanco): het formulier
 // kijkt enkel naar `voorinvulling` en weet niet waar die vandaan komt.
-// De opgeslagen (zijde, straal)-rijen terug naar de keuze zoals de arts ze maakte.
-function gekozenUitOpslag({ procedure, selecties }: NonNullable<TarificatieAntwoord["opgeslagen"]>["procedures"][number]): Gekozen {
-  const g = nieuweKeuze(procedure);
-  g.zijden = [...new Set(selecties.map((s) => s.zijde))] as Zijde[];
-  for (const s of selecties) if (s.straal) g.stralen[s.zijde].push(s.straal);
-  return g;
-}
-
 export function TarificatieFormulier({ antwoord }: { antwoord: TarificatieAntwoord }) {
   const { voorinvulling: v, opties, opgeslagen } = antwoord;
   // Een bestaande ingreep opent met alles ingevuld en ingeklapt, de tarificatie zoals opgeslagen.
@@ -79,7 +71,7 @@ export function TarificatieFormulier({ antwoord }: { antwoord: TarificatieAntwoo
   const [kaart2, setKaart2] = useState(!!opgeslagen); // verschijnt na "Volgende" en blijft daarna staan
   const [kaart2Open, setKaart2Open] = useState(false);
   const [kaart3, setKaart3] = useState(!!opgeslagen);
-  const [gekozen, setGekozen] = useState<Gekozen[]>(() => (opgeslagen?.procedures ?? []).map(gekozenUitOpslag));
+  const [gekozen, setGekozen] = useState<Gekozen[]>(() => (opgeslagen?.procedures ?? []).flatMap((p) => gekozenUitSelecties(p.procedure, p.selecties)));
   // Kwalitatieve markers. Een bestaande ingreep toont wat er staat; zonder enige marker telt dat als "Geen van bovenstaande".
   const [markers, setMarkers] = useState<Markers>(opgeslagen?.markers ?? GEEN_MARKERS);
   const [geenMarkers, setGeenMarkers] = useState(!!opgeslagen && !(markers.revisie || markers.infectie || markers.amyloidose || markers.markering));
@@ -174,7 +166,7 @@ export function TarificatieFormulier({ antwoord }: { antwoord: TarificatieAntwoo
     const verzoek = {
       datum: w.datum, campus_code: w.campus_code, opname_id: w.opname_id, ambulant_gehospitaliseerd: w.ambulant_gehospitaliseerd,
       arts_email: w.arts_email, hulp: w.hulp || "geen", hulp_id: w.hulp === "assistent" || w.hulp === "collega" ? w.hulp_id : null, regio: w.regio, lateraliteit: w.lateraliteit,
-      procedures: gekozen.map((g) => ({ procedure_key: g.procedure.procedure_key, selecties: selecties(g, w.lateraliteit) })),
+      procedures: procedureSelecties(gekozen, w.lateraliteit),
       rijen: rijen.map((r) => ({ code: r.code, zijde: r.zijde, straal: r.straal })),
       ...(comorb.codes.length > 0 && { comorbiditeit: comorb }),
       markers,

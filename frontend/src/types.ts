@@ -106,6 +106,8 @@ export type Procedure = {
   nc_main_h: string | null;
   label_A: string | null; // korte RIZIV-omschrijving (label_short_nl) bij de ambulante code
   label_H: string | null;
+  n_waarde_A: string | null; // N-waarde van de ambulante code
+  n_waarde_H: string | null;
   verschillende_stralen: boolean; // de arts geeft aan op welke stralen (1-5) de procedure gebeurde
   code_match: string[];
   frequentie: number | null; // hoe vaak al uitgevoerd

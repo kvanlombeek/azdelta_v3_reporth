@@ -86,7 +86,10 @@ function PrefillKeuze({ aantal, kies }: { aantal: number; kies: (gebruik: boolea
   );
 }
 
-function DetailFormulierInhoud({ config, data }: { config: FormulierConfig; data: Antwoord }) {
+// In de popup van de tarificatie (nog geen ingreep): "Klaar" geeft de ingevulde details terug in plaats van ze te bewaren.
+export type PopupProps = { onKlaar: (details: Record<string, string | string[]>) => void };
+
+export function DetailFormulierInhoud({ config, data, popup }: { config: FormulierConfig; data: Antwoord; popup?: PopupProps }) {
   const { secties } = config;
   const sectieCodes = useMemo(() => codesPerSectie(config), [config]);
   const bron = (c: string) => config.optiesVan?.[c] ?? c;
@@ -139,6 +142,7 @@ function DetailFormulierInhoud({ config, data }: { config: FormulierConfig; data
   };
   const kanOpslaan = ok.slice(0, verplicht).every(Boolean);
   const bewaar = () => {
+    if (popup) return popup.onKlaar(naarDetails(config, waarden, status));
     setBezig(true);
     setOpslagFout(null);
     bewaarDetailformulier(config.naam, data.ingreep.ingreep_id, naarDetails(config, waarden, status))
@@ -162,6 +166,8 @@ function DetailFormulierInhoud({ config, data }: { config: FormulierConfig; data
 
   return (
     <div>
+      {!popup && (
+        <>
       <a href="/ingrepen" className={`text-sm font-medium text-primary hover:underline ${FOCUS}`}>‹ Terug naar ingrepen</a>
       <h1 className="mt-2 text-2xl font-semibold tracking-tight text-primary">{config.titel}</h1>
       <p className="mt-1 text-sm text-muted">
@@ -172,6 +178,9 @@ function DetailFormulierInhoud({ config, data }: { config: FormulierConfig; data
         <span className="text-muted">Getarificeerde procedures: </span>
         {data.procedures.map((p) => `${p.procedure_key} ${p.naam ?? ""}`.trim()).join(", ") || "–"}
       </p>
+
+        </>
+      )}
 
       <nav aria-label="Secties" className="sticky top-0 z-10 -mx-1 mt-4 flex gap-1 overflow-x-auto border-b border-line bg-white/95 px-1 py-2 backdrop-blur">
         {secties.map((sectie, i) => sectieZichtbaar(config, i, waarden) && (
@@ -246,7 +255,7 @@ function DetailFormulierInhoud({ config, data }: { config: FormulierConfig; data
       <div className="mt-6 flex items-center gap-3">
         <button type="button" disabled={!kanOpslaan || bezig} onClick={bewaar}
           className={KNOP_ACCENT}>
-          <IcoonOpslaan />{bezig ? "Opslaan…" : "Opslaan"}
+          <IcoonOpslaan />{popup ? "Klaar" : bezig ? "Opslaan…" : "Opslaan"}
         </button>
         {!kanOpslaan && <span className="text-xs text-muted">De secties met een vinkje moeten in orde zijn om op te slaan.</span>}
         {opslagFout && <span role="alert" className="text-sm text-red-700">{opslagFout}</span>}
