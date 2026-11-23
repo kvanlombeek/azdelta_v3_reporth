@@ -9,7 +9,7 @@ Voorlopig bewust niet: de geboortedatum gaat ongewijzigd mee.
 
 import asyncio
 
-from app import brief_parsers as parsers, brief_voorbeelden as voorbeelden, db, detailformulier, generic_formulier
+from app import brief_parsers as parsers, brief_voorbeelden as voorbeelden, db, detailformulier, generic_formulier, procedure_details
 from app.brief_instructies import CORRECTIES_INSTRUCTIE, INSTRUCTIES
 from app.cache import gecached
 from app.config import settings
@@ -24,7 +24,7 @@ WHERE patient_id = %(patient_id)s
 """
 
 PROCEDURES_SQL = """
-SELECT procedure_key, procedure_name, description_snomed, snomed_code_main, lateraliteit, stralen
+SELECT procedure_key, procedure_name, description_snomed, snomed_code_main, lateraliteit, stralen, detailformulier, details, notitie
 FROM procedures_production.procedures_ingrepen_autoid
 WHERE ingreep_id = %(ingreep_id)s
 ORDER BY procedure_id
@@ -111,9 +111,77 @@ def bouw_prompt(blokken: list[dict]) -> str:
     return "<brief_prompt>\n" + "\n\n".join(delen) + "\n</brief_prompt>"
 
 
+GEEN_EXTRA = {"mirror": None, "extras": [], "notities": []}
+GEDEELD_UITLEG = "Notities die de arts snel bij een procedure typte; verwerk ze waar relevant in de brief."
+
+
+def extra_rijen(procedures: list[dict], ingreep: dict) -> dict:
+    """Wat er naast het formulier van de hoofdprocedure (`ingrepen.details`, de spiegel) nog is: de formulieren van de andere rijen
+    (procedure + zijde) en de snelle notities. {"mirror": {naam, zijde} | None, "extras": [{naam, zijde, formulier, procedure_key, details}], "notities": [{naam, zijde, tekst}]}."""
+    namen = {p["procedure_key"]: p["procedure_name"] for p in procedures}
+    spiegel = detailformulier.details_json(ingreep.get("details"))
+    mirror, extras, notities = None, [], []
+    for e in procedure_details.uit_rijen(procedures, ingreep):
+        info = {"naam": namen.get(e["procedure_key"]) or e["procedure_key"], "zijde": {"Links": "links", "Rechts": "rechts"}.get(e["zijde"], "")}
+        if e["notitie"]:
+            notities.append({**info, "tekst": e["notitie"]})
+        if not e["details"]:
+            continue
+        if mirror is None and spiegel and e["details"] == spiegel and (e["formulier"] or None) == (ingreep.get("detailformulier") or None):
+            mirror = info  # dit is het formulier dat al als hoofdformulier in de prompt zit
+        elif e["formulier"] in detailformulier.FORMULIEREN or e["formulier"] == parsers.GENERIEK:
+            extras.append({**info, "formulier": e["formulier"], "procedure_key": e["procedure_key"], "details": e["details"]})
+    return {"mirror": mirror, "extras": extras, "notities": notities}
+
+
+async def extra_opties(extra: dict) -> dict:
+    """Voor elk extra formulier de keuzelijsten om de codes te vertalen (zoals voor het hoofdformulier)."""
+    async def opties(e: dict) -> dict:
+        if e["formulier"] == parsers.GENERIEK:
+            return await generic_formulier.vertaalgegevens(e["procedure_key"])
+        return await detailformulier.opties(e["formulier"])
+
+    resultaten = await asyncio.gather(*(opties(e) for e in extra["extras"]))
+    return {**extra, "extras": [{**e, "opties": o} for e, o in zip(extra["extras"], resultaten)]}
+
+
+def _eigen(e: dict) -> set[str]:
+    """De sleutels die een generiek extra formulier zelf vertaalt (die horen niet bij de gedeelde velden); een vast formulier heeft er geen."""
+    return {v["sleutel"] for v in e.get("opties", {}).get("velden", [])} if e["formulier"] == parsers.GENERIEK else set()
+
+
+def _plaats(info: dict | None) -> str:
+    return f"{info['naam']}{' (' + info['zijde'] + ')' if info['zijde'] else ''}" if info else ""
+
+
+def extra_blokken(extra: dict, algemeen: dict[str, dict], hoofd_aanwezig: bool) -> list[dict]:
+    """Een detailblok per extra formulier (met de procedure en zijde erbij) en één blok met de snelle notities."""
+    blokken = []
+    meerdere = len(extra["extras"]) + (1 if hoofd_aanwezig else 0) >= 2
+    for n, e in enumerate(extra["extras"], 1):
+        details, opties = e["details"], e.get("opties", {})
+        if e["formulier"] == parsers.GENERIEK:
+            rijen = parsers.generic_rijen(details, opties.get("velden", []), opties.get("labels", {}), opties.get("vrije_tekst", ""))
+        else:
+            f = detailformulier.formulier_van(e["formulier"])
+            voorvoegsels = (f.voorvoegsel, *f.extra_voorvoegsels) if f else ()
+            rijen = parsers.detail_rijen(voorvoegsels, details, opties.get("velden", {}), opties.get("cementen", {})) if f else []
+        # Wat per procedure verschilt (incisie, diagnose, …) hoort bij dit formulier; de gedeelde velden staan al bij de peroperatieve en postoperatieve blokken.
+        rijen += parsers.algemene_rijen({k: w for k, w in parsers.eigen_algemene_details(details).items() if k not in _eigen(e)}, algemeen, postop=False)
+        kop = [parsers.rij("procedure", "Procedure", _plaats(e), f"Procedure: {_plaats(e)}")] if meerdere else []
+        tag = parsers.GENERIEK_TAG if e["formulier"] == parsers.GENERIEK else parsers.tag_van(e["formulier"])
+        alle = kop + rijen
+        blokken.append(blok(f"detail_extra_{n}", f"Detailformulier ({e['formulier']}) · {_plaats(e)}", tag, parsers.regels(alle), rijen=alle))
+    if extra["notities"]:
+        rijen = [parsers.rij("notitie", _plaats(x), x["tekst"], x["tekst"]) for x in extra["notities"]]
+        tekst = GEDEELD_UITLEG + "\n" + parsers.regels(rijen)
+        blokken.append(blok("notities", "Snelle notities van de arts", "snelle_notities", tekst, rijen=rijen))
+    return blokken
+
+
 def bouw_blokken(
     ingreep: dict, patient: dict | None, procedures: list[dict], tarieven: list[dict], algemeen: dict[str, dict],
-    detail: dict, stijl: dict, selflearning: list[dict], correcties: list[dict], referenties: list[dict],
+    detail: dict, stijl: dict, selflearning: list[dict], correcties: list[dict], referenties: list[dict], extra: dict | None = None,
 ) -> list[dict]:
     """De blokken van de prompt, in de volgorde van Retool. `rijen` (gegevens) en `items` (voorbeelden) zijn enkel voor het scherm."""
     details = ingreep["details"] if isinstance(ingreep["details"], dict) else {}
@@ -142,6 +210,9 @@ def bouw_blokken(
     # formulier zelf kent (bv. `CA_RECONSTRUCTION_TYPE`) staan al in het detailblok: niet nog eens.
     eigen = {v["sleutel"] for v in detail["velden"]} if generiek else set()
     algemene_details = {k: w for k, w in details.items() if k not in eigen}
+    # Extra formulieren (andere rijen van de ingreep): hun gedeelde velden (anesthesie, postoperatief, …) gaan één keer mee, de eerste met een waarde wint.
+    extra = extra or GEEN_EXTRA
+    algemene_details = parsers.gedeelde_details(algemene_details, [{k: w for k, w in e["details"].items() if k not in _eigen(e)} for e in extra["extras"]])
     perop_r = parsers.algemene_rijen(algemene_details, algemeen, postop=False)
     postop_r = parsers.algemene_rijen(algemene_details, algemeen, postop=True)
     blokken += [
@@ -151,7 +222,10 @@ def bouw_blokken(
     ]
     if generiek or formulier in detailformulier.FORMULIEREN:
         tag = parsers.GENERIEK_TAG if generiek else parsers.tag_van(formulier)
+        if extra["mirror"] and detail_r and len(extra["extras"]) >= 1:  # meerdere formulieren: het model moet weten bij welke procedure en zijde dit hoort
+            detail_r = [parsers.rij("procedure", "Procedure", _plaats(extra["mirror"]), f"Procedure: {_plaats(extra['mirror'])}")] + detail_r
         blokken.append(blok("detail", f"Detailformulier ({formulier})", tag, parsers.regels(detail_r), rijen=detail_r))
+    blokken += extra_blokken(extra, algemeen, hoofd_aanwezig=bool(detail_r))
     blokken.append(blok("postop", "Postoperatieve instructies", "postoperatieve_instructies", parsers.regels(postop_r), rijen=postop_r))
     if selflearning:
         blokken.append(blok(
@@ -224,7 +298,8 @@ async def voorbereiden(ingreep: dict, ortho_group: str) -> dict:
     if isinstance(contentful, BaseException) and not contentful_fout:
         raise contentful
     referenties = [] if contentful_fout else voorbeelden.kies_referentiebrieven(contentful, ingreep["procedure_key"], ingreep_id)
-    blokken = bouw_blokken(ingreep, patient, procedures, tarieven, algemeen, detail, stijl, leer, corr, referenties)
+    extra = await extra_opties(extra_rijen(procedures, ingreep))  # alleen database-aanroepen als er extra formulieren zijn
+    blokken = bouw_blokken(ingreep, patient, procedures, tarieven, algemeen, detail, stijl, leer, corr, referenties, extra)
     prompt = bouw_prompt(blokken)
     return {
         "blokken": blokken,

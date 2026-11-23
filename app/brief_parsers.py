@@ -35,6 +35,41 @@ def tag_van(formulier: str) -> str:
     return re.sub(r"(?<=[a-z0-9])(?=[A-Z])", "_", naam).lower() + "_details"
 
 
+# Velden die bij alle procedures van één ingreep dezelfde zijn (zie frontend/src/formulieren/gedeeld.ts): anesthesie, positionering, garrot en het
+# postoperatieve blok. Staan ze in meerdere formulieren van de ingreep, dan gaan ze één keer naar het model (de eerste met een waarde wint).
+GEDEELD = re.compile(r"^CA_(ANESTESIE|DECUBITUS|GARROT)(_OTH)?$")
+
+
+def kale_naam(sleutel: str) -> str:
+    """`_3KnieTKP_CA_ANESTESIE` -> `CA_ANESTESIE` (zoals `algemene_rijen`)."""
+    return re.sub(r"2$", "", sleutel[sleutel.find("CA_"):])
+
+
+def is_gedeeld(naam: str) -> bool:
+    return bool(GEDEELD.match(naam)) or naam.startswith("CA_POSTOP_")
+
+
+def gedeelde_details(details: dict, anderen: list[dict]) -> dict:
+    """De details van het eerste formulier, aangevuld met de gedeelde `CA_*`-velden van de andere formulieren die er nog niet in staan."""
+    uit = dict(details)
+    gezien = {kale_naam(k) for k, w in uit.items() if "CA_" in k and not leeg(w)}
+    for d in anderen:
+        for sleutel, waarde in d.items():
+            if "CA_" not in sleutel or leeg(waarde):
+                continue
+            naam = kale_naam(sleutel)
+            if naam in gezien or not is_gedeeld(naam):
+                continue
+            uit[sleutel] = waarde
+            gezien.add(naam)
+    return uit
+
+
+def eigen_algemene_details(details: dict) -> dict:
+    """De `CA_*`-velden die per procedure verschillen (incisie, diagnose, portals, beschrijving): die blijven bij het formulier van die procedure."""
+    return {k: w for k, w in details.items() if "CA_" in k and not is_gedeeld(kale_naam(k))}
+
+
 # Het generieke formulier (velden uit `generic_proc`): geen voorvoegsel; één tag voor alles, zoals in Retool.
 GENERIEK, GENERIEK_TAG = "_3GenericDetailForm", "generic_form_details"
 
