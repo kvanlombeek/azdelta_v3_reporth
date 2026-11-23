@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
-from app import annulatie, brief, brieven_overzicht, cache, chat_embeddings, demo, detailformulier, generic_formulier, groep, ingrepen, markers, nomenclatuur_zoek, opslag, patient_zoek, patienten, planning, procedures, tarificatie, tarificatie_codes
+from app import annulatie, brief, brieven_overzicht, cache, chat_embeddings, demo, detailformulier, generic_formulier, groep, ingrepen, markers, nomenclatuur_zoek, opslag, patient_zoek, patienten, planning, procedure_details, procedures, tarificatie, tarificatie_codes
 from app.auth import log
 from app.config import ORTHO_GROUP, settings
 from app.db import fout_tekst
@@ -436,6 +436,7 @@ async def bestaande_tarificatie(ingreep_id: int, request: Request):
             "markers": markers.uit_rij(ingreep),
             "procedure_key": ingreep["procedure_key"],
             "procedures": tarificatie.opgeslagen_procedures(procedure_rijen, gevonden),
+            "procedure_details": procedure_details.uit_rijen(procedure_rijen, ingreep),
             "rijen": tarificatie.opgeslagen_codes(tarief, gekozen, nomenclatuur),
         },
     }
@@ -650,6 +651,15 @@ class Markers(BaseModel):
     markering_tekst: str | None = Field(None, max_length=1000)
 
 
+class ProcedureDetails(BaseModel):
+    """Het detailformulier en de snelle notitie van één gekozen rij (procedure + zijde), uit de popups in de tarificatie."""
+    procedure_key: str = Field(max_length=100)
+    zijde: Literal["Links", "Rechts", "Geen"]
+    formulier: str | None = Field(None, max_length=60)
+    details: dict[str, str | list[str] | bool | int | float] | None = None  # plat, sleutels van het formulier (zie detailformulier / generic_formulier)
+    notitie: str | None = Field(None, max_length=2000)
+
+
 class TarificatieOpslaan(BaseModel):
     datum: date
     campus_code: str = Field(max_length=20)
@@ -664,6 +674,7 @@ class TarificatieOpslaan(BaseModel):
     rijen: list[Rijkeuze] = Field(min_length=1, max_length=100)
     comorbiditeit: Comorbiditeit | None = None  # de keuze in de kaart Patiëntgegevens; verplicht bij een nieuwe gehospitaliseerde ingreep
     markers: Markers | None = None  # de kaart Kwalitatieve markers; zonder blijft een bestaande ingreep zoals ze was (nieuw: alles uit)
+    procedure_details: list[ProcedureDetails] | None = Field(None, max_length=40)  # details en notitie per rij; zonder blijft wat er stond
 
 
 class NieuweTarificatie(TarificatieOpslaan):
@@ -673,7 +684,7 @@ class NieuweTarificatie(TarificatieOpslaan):
 
 def _opslag_invoer(v: TarificatieOpslaan) -> dict:
     return {
-        **v.model_dump(exclude={"procedures", "rijen", "patient_id", "planning_hash", "comorbiditeit", "markers"}),
+        **v.model_dump(exclude={"procedures", "rijen", "patient_id", "planning_hash", "comorbiditeit", "markers", "procedure_details"}),
         "procedures": [{"procedure_key": p.procedure_key, "selecties": [(s.zijde, s.straal) for s in p.selecties]} for p in v.procedures],
         "rijen": [r.model_dump() for r in v.rijen],
     }
@@ -687,6 +698,11 @@ async def _comorbiditeit(verzoek: TarificatieOpslaan) -> dict | None:
         return patienten.valideer(verzoek.comorbiditeit.codes, verzoek.comorbiditeit.andere, await patienten.comorbiditeit_opties())
     except patienten.ComorbiditeitFout as fout:
         raise HTTPException(422, str(fout))
+
+
+def _procedure_details(verzoek: TarificatieOpslaan) -> list[dict] | None:
+    """De details en notities per rij, of None als de client ze niet meestuurde (dan blijft wat er stond)."""
+    return None if verzoek.procedure_details is None else [p.model_dump() for p in verzoek.procedure_details]
 
 
 def _markers(verzoek: TarificatieOpslaan) -> dict:
@@ -729,6 +745,7 @@ async def nieuwe_tarificatie_opslaan(verzoek: NieuweTarificatie, request: Reques
         if comorbiditeit is None and rijen["sciensano"]:
             raise HTTPException(422, "Vul eerst de comorbiditeiten van de patiënt in (verplicht bij een ingreep die naar Sciensano gaat).")
         rijen["ingreep"].update(await patienten.momentopname(groep.huidig.get(), plan["patient_id"], comorbiditeit))
+        await procedure_details.valideer(_procedure_details(verzoek), rijen, nieuw=True)
         ingreep_id = await opslag.bewaar(None, rijen)
         demo.onthoud(request, ingreep_id)
     except HTTPException:
@@ -756,6 +773,7 @@ async def bestaande_tarificatie_opslaan(ingreep_id: int, verzoek: TarificatieOps
         rijen = await opslag.voorbereiden(groep.huidig.get(), _opslag_invoer(verzoek), gebruiker)
         rijen["ingreep"].update(_markers(verzoek))
         rijen["ingreep"].update(await patienten.momentopname(groep.huidig.get(), ingreep["patient_id"], await _comorbiditeit(verzoek)))
+        await procedure_details.valideer(_procedure_details(verzoek), rijen, nieuw=False)
         await opslag.bewaar(ingreep_id, rijen)
     except HTTPException:
         raise

@@ -135,8 +135,8 @@ def test_voorbereiden_dubbele_rijen_worden_een_rij(monkeypatch):
 # --- bewaar (transactie) ---
 
 class FakeCursor:
-    def __init__(self, log, bestaat=True, stuk_bij=None):
-        self.log, self.bestaat, self.stuk_bij, self.laatste = log, bestaat, stuk_bij, ""
+    def __init__(self, log, bestaat=True, stuk_bij=None, bestaande_details=()):
+        self.log, self.bestaat, self.stuk_bij, self.laatste, self.bestaande_details = log, bestaat, stuk_bij, "", list(bestaande_details)
 
     async def execute(self, sql, params=None):
         if self.stuk_bij and self.stuk_bij in sql:
@@ -148,6 +148,9 @@ class FakeCursor:
         if self.stuk_bij and self.stuk_bij in sql:
             raise RuntimeError("db")
         self.log.append(("executemany", sql, list(params)))
+
+    async def fetchall(self):
+        return self.bestaande_details
 
     async def fetchone(self):
         if not self.bestaat:
@@ -200,7 +203,7 @@ def test_bestaande_ingreep_vervangt_kindrijen_en_raakt_imported_niet_aan(monkeyp
     monkeypatch.setattr(db, "pool", FakePool(log))
     asyncio.run(opslag.bewaar(5, RIJEN))
     sqls = [e[1].split()[0] + " " + e[1].split()[1] for e in log if e[0] != "begin" and e[0] != "commit"]
-    assert sqls == ["SELECT cd_comorb,", "UPDATE procedures_production.ingrepen", "DELETE FROM", "DELETE FROM", "INSERT INTO", "INSERT INTO"]
+    assert sqls == ["SELECT cd_comorb,", "UPDATE procedures_production.ingrepen", "SELECT procedure_key,", "DELETE FROM", "DELETE FROM", "INSERT INTO", "INSERT INTO"]
     assert "imported" not in log[2][1]
 
 
@@ -490,3 +493,63 @@ def test_fout_tekst_toont_enkel_veilige_details():
     assert fout_tekst(RuntimeError("geheim")) == "RuntimeError"
     assert fout_tekst(Fout("42P18", "could not determine data type of parameter $5")) == "Fout sqlstate=42P18 melding=could not determine data type of parameter $5"
     assert fout_tekst(Fout("22P02", 'invalid input syntax for type integer: "123456"')) == "Fout sqlstate=22P02"  # kan een waarde bevatten
+
+
+# --- Details en notitie per procedurerij (zie procedure_details.py) ---
+
+def _inserts(log):
+    return [e[2][0] for e in log if e[0] == "executemany" and "procedures_ingrepen_autoid" in e[1]]
+
+
+def test_nieuwe_rijen_zonder_details_hebben_lege_kolommen(monkeypatch):
+    log = []
+    monkeypatch.setattr(db, "pool", FakePool(log))
+    asyncio.run(opslag.bewaar(None, RIJEN))
+    r = _inserts(log)[0]
+    assert (r["detailformulier"], r["details"], r["notitie"]) == (None, None, None)
+
+
+def test_details_per_rij_en_spiegel_worden_bewaard(monkeypatch):
+    from psycopg.types.json import Jsonb
+
+    log = []
+    monkeypatch.setattr(db, "pool", FakePool(log))
+    rijen = {
+        **RIJEN, "procedure_details": {},
+        "procedures": [{"procedure_key": "K1", "lateraliteit": "7771000", "detailformulier": "_3HeupTHP", "details": {"_3HeupTHP_X": "1"}, "notitie": "snel"}],
+        "spiegel": {"formulier": "_3HeupTHP", "details": {"_3HeupTHP_X": "1"}},
+    }
+    asyncio.run(opslag.bewaar(None, rijen))
+    r = _inserts(log)[0]
+    assert r["detailformulier"] == "_3HeupTHP" and isinstance(r["details"], Jsonb) and r["details"].obj == {"_3HeupTHP_X": "1"} and r["notitie"] == "snel"
+    spiegel = next(e for e in log if e[0] == "execute" and e[1].lstrip().startswith("UPDATE procedures_production.ingrepen SET details"))
+    assert spiegel[2]["formulier"] == "_3HeupTHP" and spiegel[2]["details"].obj == {"_3HeupTHP_X": "1"}
+
+
+def test_zonder_details_in_het_verzoek_blijven_bestaande_details_staan(monkeypatch):
+    log = []
+    bestaand = [("K1", "7771000", "_3HeupTHP", {"_3HeupTHP_X": "1"}, "oude notitie")]
+    monkeypatch.setattr(db, "pool", FakePool(log, bestaande_details=bestaand))
+    rijen = {**RIJEN, "procedures": [{"procedure_key": "K1", "lateraliteit": "7771000"}, {"procedure_key": "K2", "lateraliteit": "7771000"}]}
+    asyncio.run(opslag.bewaar(5, rijen))
+    k1, k2 = [e[2] for e in log if e[0] == "executemany" and "procedures_ingrepen_autoid" in e[1]][0]
+    assert k1["detailformulier"] == "_3HeupTHP" and k1["details"].obj == {"_3HeupTHP_X": "1"} and k1["notitie"] == "oude notitie"
+    assert (k2["detailformulier"], k2["details"], k2["notitie"]) == (None, None, None)  # een andere procedure erft niets
+
+
+def test_met_details_in_het_verzoek_worden_bestaande_niet_overgenomen(monkeypatch):
+    log = []
+    monkeypatch.setattr(db, "pool", FakePool(log, bestaande_details=[("K1", "7771000", "_3HeupTHP", {"x": "1"}, "n")]))
+    asyncio.run(opslag.bewaar(5, {**RIJEN, "procedure_details": {}, "procedures": [{"procedure_key": "K1", "lateraliteit": "7771000"}]}))
+    assert not any(e[0] == "execute" and "details IS NOT NULL" in e[1] for e in log)
+    assert _inserts(log)[0]["details"] is None
+
+
+def test_alle_details_weggehaald_wist_ook_de_kopie_bij_een_bestaande_ingreep(monkeypatch):
+    log = []
+    monkeypatch.setattr(db, "pool", FakePool(log))
+    asyncio.run(opslag.bewaar(5, {**RIJEN, "procedure_details": {}, "spiegel": {"leeg": True}}))
+    assert any(e[0] == "execute" and "details = NULL" in e[1] for e in log)
+    log.clear()
+    asyncio.run(opslag.bewaar(None, {**RIJEN, "procedure_details": {}, "spiegel": {"leeg": True}}))  # nieuw: er valt niets te wissen
+    assert not any(e[0] == "execute" and "details = NULL" in e[1] for e in log)
