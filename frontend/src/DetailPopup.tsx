@@ -7,10 +7,10 @@ import { GENERIEK } from "./formulieren/generiek";
 import { vandaag } from "./formulieren/hulp";
 import type { Antwoord } from "./formulieren/types";
 import type { GenAntwoord } from "./formulieren/generiek";
+import type { Details } from "./zijden";
 
 const FOCUS = "focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40";
 
-export type Details = Record<string, string | string[] | boolean | number>;
 
 type Toestand = { soort: "laden" } | { soort: "fout"; bericht: string } | { soort: "vast"; data: Antwoord } | { soort: "generiek"; data: GenAntwoord };
 

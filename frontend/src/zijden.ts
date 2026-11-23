@@ -1,4 +1,4 @@
-import type { Procedure, Selectie } from "./types";
+import type { Procedure, ProcedureDetails, Selectie } from "./types";
 
 // Eén gekozen rij = één procedure aan één zijde. Een bilaterale ingreep is dus dezelfde procedure twee keer onder elkaar:
 // één keer links en één keer rechts, elk met een eigen detailformulier. "Geen": lateraliteit niet van toepassing.
@@ -76,4 +76,40 @@ export function gekozenUitSelecties(procedure: Procedure, selecties: Selectie[])
     id: nieuwId(), procedure, zijde,
     stralen: selecties.filter((s) => s.zijde === zijde && s.straal).map((s) => s.straal as number),
   }));
+}
+
+// --- Detailformulier en snelle notitie per rij (popups "Details" en "Snelle notitie") ---
+
+export type Details = Record<string, string | string[] | boolean | number>;
+/** Wat de arts bij één rij invulde. `formulier` is het formulier waarvoor de details gelden: wijzigt de procedure van formulier, dan tellen ze niet meer. */
+export type RijInhoud = { formulier: string | null; details: Details | null; notitie: string };
+export type Inhoud = Record<string, RijInhoud>; // per rij-id
+
+export const heeftDetails = (i: RijInhoud | undefined, formulier: string | null): boolean =>
+  !!i && !!formulier && i.formulier === formulier && !!i.details && Object.keys(i.details).length > 0;
+export const heeftInhoud = (i: RijInhoud | undefined, formulier: string | null): boolean => heeftDetails(i, formulier) || !!i?.notitie.trim();
+
+/** De opgeslagen details en notities terug bij hun rij (procedure + zijde). */
+export function inhoudUitOpslag(rijen: Gekozen[], opgeslagen: ProcedureDetails[] | undefined): Inhoud {
+  const uit: Inhoud = {};
+  for (const e of opgeslagen ?? []) {
+    const rij = rijen.find((g) => g.procedure.procedure_key === e.procedure_key && g.zijde === e.zijde);
+    if (rij) uit[rij.id] = { formulier: e.formulier, details: e.details, notitie: e.notitie ?? "" };
+  }
+  return uit;
+}
+
+/** Wat met het opslaan meegaat: per rij met details of een notitie. Details van een ander formulier dan dat van de procedure vallen weg. */
+export function procedureDetails(rijen: Gekozen[], inhoud: Inhoud, kop: string, formulierVan: (g: Gekozen) => string | null): ProcedureDetails[] {
+  const uit: ProcedureDetails[] = [];
+  for (const g of rijen) {
+    const zijde = zijdeVan(g, kop);
+    const i = inhoud[g.id];
+    if (!zijde || !i) continue;
+    const formulier = formulierVan(g);
+    const details = heeftDetails(i, formulier) ? i.details : null;
+    const notitie = i.notitie.trim() || null;
+    if (details || notitie) uit.push({ procedure_key: g.procedure.procedure_key, zijde, formulier: details ? formulier : null, details, notitie });
+  }
+  return uit;
 }

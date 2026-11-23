@@ -39,7 +39,7 @@ async def valideer(invoer: list[dict] | None, rijen: dict, nieuw: bool) -> None:
     invoer: [{procedure_key, zijde, formulier, details, notitie}], of None als de client ze niet meestuurde: dan blijft wat er stond ongemoeid
     (`rijen["procedure_details"]` blijft None en `opslag.bewaar` neemt de bestaande over). `nieuw`: een nieuwe ingreep, waar een formulier dat naar
     Sciensano gaat altijd ingevuld moet zijn (bestaande ingrepen nooit).
-    Zet ook `rijen["spiegel"]`: het formulier van de hoofdprocedure voor `ingrepen.details` (of `{"leeg": True}` als er geen meer is).
+    Zet ook `rijen["spiegel"]`: het formulier van de hoofdprocedure voor `ingrepen.details` (of `{"leeg": True, "beheerd": [...]}` als er geen meer is: dan wist `opslag.bewaar` enkel een kopie van een formulier uit `beheerd`).
     """
     rijen["procedure_details"] = None
     rijen["spiegel"] = None
@@ -87,7 +87,7 @@ async def valideer(invoer: list[dict] | None, rijen: dict, nieuw: bool) -> None:
     hoofd = rijen["ingreep"].get("procedure_key")
     kandidaten = sorted(rijen["procedures"], key=lambda r: r["procedure_key"] != hoofd)  # stabiel: de volgorde blijft binnen de groepen
     gekozen_rij = next((r for r in kandidaten if r.get("details")), None)
-    rijen["spiegel"] = {"formulier": gekozen_rij["detailformulier"], "details": gekozen_rij["details"]} if gekozen_rij else {"leeg": True}
+    rijen["spiegel"] = {"formulier": gekozen_rij["detailformulier"], "details": gekozen_rij["details"]} if gekozen_rij else {"leeg": True, "beheerd": [*detailformulier.FORMULIEREN, generic_formulier.FORMULIER]}
 
 
 def uit_rijen(procedure_rijen: list[dict], ingreep: dict) -> list[dict]:

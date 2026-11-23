@@ -84,7 +84,7 @@ def test_alle_details_weggehaald_geeft_een_lege_spiegel(monkeypatch):
     gezien = fake_api(monkeypatch)
     fake_bestaande(monkeypatch)
     assert login(monkeypatch).put("/api/tarificatie/ingreep/7", json={**VERZOEK, "procedure_details": []}).status_code == 200
-    assert bewaard(gezien)["spiegel"] == {"leeg": True}
+    assert bewaard(gezien)["spiegel"]["leeg"] is True and "_3HeupTHP" in bewaard(gezien)["spiegel"]["beheerd"] and "Algemeen" not in bewaard(gezien)["spiegel"]["beheerd"]
 
 
 def test_spiegel_is_de_hoofdprocedure_en_anders_de_eerste_met_details():

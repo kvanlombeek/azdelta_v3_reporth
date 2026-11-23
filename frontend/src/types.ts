@@ -60,6 +60,7 @@ export type Opgeslagen = {
   ingreep_id: number;
   procedure_key: string | null;
   procedures: { procedure: Procedure; selecties: Selectie[] }[];
+  procedure_details: ProcedureDetails[]; // detailformulier en snelle notitie per (procedure, zijde)
   rijen: Rij[];
   markers: Markers;
 };
@@ -171,6 +172,14 @@ export type BerekenVerzoek = {
 };
 
 // Verzoek voor het opslaan van de tarificatie (zie app/api.py, TarificatieOpslaan).
+// Het detailformulier (plat object, sleutels van het formulier) en de snelle notitie van één gekozen rij (procedure + zijde).
+export type ProcedureDetails = {
+  procedure_key: string;
+  zijde: "Links" | "Rechts" | "Geen";
+  formulier: string | null;
+  details: Record<string, string | string[] | boolean | number> | null;
+  notitie: string | null;
+};
 export type OpslagVerzoek = {
   datum: string;
   campus_code: string;
@@ -185,6 +194,7 @@ export type OpslagVerzoek = {
   rijen: { code: string; zijde: "Links" | "Rechts" | null; straal: number | null }[];
   comorbiditeit?: { codes: string[]; andere: string | null }; // de keuze in de kaart Patiëntgegevens
   markers?: Markers; // de kaart Kwalitatieve markers
+  procedure_details: ProcedureDetails[]; // details en notitie per rij; altijd meesturen: wat ontbreekt wordt bij een bestaande ingreep gewist
 };
 
 // Antwoord van GET /api/ingrepen (zie app/ingrepen.py): de reeds geregistreerde ingrepen.

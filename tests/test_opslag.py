@@ -548,8 +548,9 @@ def test_met_details_in_het_verzoek_worden_bestaande_niet_overgenomen(monkeypatc
 def test_alle_details_weggehaald_wist_ook_de_kopie_bij_een_bestaande_ingreep(monkeypatch):
     log = []
     monkeypatch.setattr(db, "pool", FakePool(log))
-    asyncio.run(opslag.bewaar(5, {**RIJEN, "procedure_details": {}, "spiegel": {"leeg": True}}))
-    assert any(e[0] == "execute" and "details = NULL" in e[1] for e in log)
+    asyncio.run(opslag.bewaar(5, {**RIJEN, "procedure_details": {}, "spiegel": {"leeg": True, "beheerd": ["_3HeupTHP"]}}))
+    wis = next(e for e in log if e[0] == "execute" and "details = NULL" in e[1])
+    assert "detailformulier = ANY" in wis[1] and wis[2]["beheerd"] == ["_3HeupTHP"]  # alleen formulieren die v3 beheert
     log.clear()
-    asyncio.run(opslag.bewaar(None, {**RIJEN, "procedure_details": {}, "spiegel": {"leeg": True}}))  # nieuw: er valt niets te wissen
+    asyncio.run(opslag.bewaar(None, {**RIJEN, "procedure_details": {}, "spiegel": {"leeg": True, "beheerd": ["_3HeupTHP"]}}))  # nieuw: er valt niets te wissen
     assert not any(e[0] == "execute" and "details = NULL" in e[1] for e in log)

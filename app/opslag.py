@@ -94,8 +94,10 @@ WHERE ingreep_id = %(ingreep_id)s AND (details IS NOT NULL OR notitie IS NOT NUL
 ORDER BY procedure_id
 """
 # De spiegel: het formulier van de hoofdprocedure blijft tot de go-live ook in `ingrepen` staan (Retool, brief, prefills, chat).
+# Alleen als het formulier er een is dat v3 beheert: de details van een Retool-ingreep (`Algemeen`, formulieren die v3 niet kent) blijven altijd staan.
 WIS_DETAILS_SQL = """
-UPDATE procedures_production.ingrepen SET details = NULL, detailformulier = NULL WHERE ingreep_id = %(ingreep_id)s
+UPDATE procedures_production.ingrepen SET details = NULL, detailformulier = NULL
+WHERE ingreep_id = %(ingreep_id)s AND detailformulier = ANY(%(beheerd)s)
 """
 INSERT_TARIEF_SQL = """
 INSERT INTO procedures_production.tarificaties_ingrepen_autoid
@@ -271,7 +273,7 @@ async def bewaar(ingreep_id: int | None, rijen: dict) -> int:
             if spiegel and spiegel.get("details"):
                 await cur.execute(UPDATE_DETAILS_SQL, {"ingreep_id": nieuw_id, "formulier": spiegel["formulier"], "details": Jsonb(spiegel["details"])})
             elif spiegel and ingreep_id is not None:  # alle details zijn weggehaald: ook de kopie bij de ingreep
-                await cur.execute(WIS_DETAILS_SQL, {"ingreep_id": nieuw_id})
+                await cur.execute(WIS_DETAILS_SQL, {"ingreep_id": nieuw_id, "beheerd": spiegel.get("beheerd", [])})
     return nieuw_id
 
 

@@ -1,13 +1,14 @@
 import { useEffect, useState } from "react";
 import { haalProcedures } from "./api";
 import type { Procedure, ProcedureAntwoord } from "./types";
-import { foutmelding, nieuweKeuzes, type Gekozen, type Zijde } from "./zijden";
+import { foutmelding, heeftDetails, heeftInhoud, nieuweKeuzes, type Gekozen, type Inhoud, type Zijde } from "./zijden";
 import { Uitklapknop } from "./velden";
 import { Zijdeselect } from "./Zijdekeuze";
 import { IcoonFormulier, IcoonNotitie, IcoonVolgende, KNOP_ACCENT, Vinkje } from "./Icoon";
 import { NotitiePopup } from "./NotitiePopup";
 import { useCatalogus } from "./catalogus";
-import { DetailPopup, type Details } from "./DetailPopup";
+import { BevestigPopup } from "./BevestigPopup";
+import { DetailPopup } from "./DetailPopup";
 import { heeftFormulier } from "./formulieren";
 
 const FOCUS = "focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40";
@@ -29,9 +30,11 @@ function Rizivregel({ p, verblijf }: { p: Procedure; verblijf: string }) {
   );
 }
 
-export function Procedures({ startzoek, gematcht, regio, verblijf, lateraliteit, gekozen, setGekozen, open, klaar, onVolgende, onToggle }: {
+export function Procedures({ startzoek, gematcht, regio, verblijf, lateraliteit, gekozen, setGekozen, inhoud, setInhoud, nieuweIngreep, open, klaar, onVolgende, onToggle }: {
   startzoek: string | null; gematcht: Procedure[]; regio: string; verblijf: string; lateraliteit: string; // lateraliteit: SNOMED-code uit de kop
   gekozen: Gekozen[]; setGekozen: (p: Gekozen[]) => void;
+  inhoud: Inhoud; setInhoud: (i: Inhoud) => void; // details en snelle notitie per rij
+  nieuweIngreep: boolean; // een nieuwe ingreep: het formulier van een Sciensano-procedure is verplicht
   open: boolean; klaar: boolean; onVolgende: () => void; onToggle: () => void; // klaar: de arts ging al door naar de tarificatie
 }) {
   // De omschrijving uit de planning is het startpunt; de arts kan ze aanpassen of wissen.
@@ -41,18 +44,18 @@ export function Procedures({ startzoek, gematcht, regio, verblijf, lateraliteit,
   const [fout, setFout] = useState<string | null>(null);
   const [sorteer, setSorteer] = useState<"fit" | "populariteit">("fit");
   const [toonFouten, setToonFouten] = useState(false); // na een poging om verder te gaan
-  // Details per gekozen rij (procedure + zijde). Voorlopig enkel in het geheugen van deze pagina: de ingreep bestaat nog niet.
+  // Details en notitie per gekozen rij (procedure + zijde); ze staan in de tarificatiepagina en gaan mee met "Ingreep opslaan".
   const catalogus = useCatalogus();
-  const [details, setDetails] = useState<Record<string, Details>>({});
   const [popup, setPopup] = useState<Gekozen | null>(null);
-  const [notities, setNotities] = useState<Record<string, string>>({}); // snelle notitie per rij, ook voorlopig enkel in het geheugen
   const [notitieVan, setNotitieVan] = useState<Gekozen | null>(null);
+  const [teWissen, setTeWissen] = useState<{ rijen: Gekozen[]; wis: () => void } | null>(null); // bevestiging: details of notitie gaan verloren
   const formulierVan = (g: Gekozen) => {
     const f = catalogus?.procedures.find((p) => p.procedure_key === g.procedure.procedure_key)?.detail_formulier;
     return heeftFormulier(f) ? f : null;
   };
-  // Verplicht = het formulier gaat naar Sciensano (knie, heup, rug). Voorlopig enkel een markering; het blokkeert niets.
-  const verplichtFormulier = (g: Gekozen) => !!catalogus?.procedures.find((p) => p.procedure_key === g.procedure.procedure_key)?.comorbiditeit_verplicht;
+  // Verplicht = het formulier gaat naar Sciensano (knie, heup, rug) en de ingreep is nieuw. Een bestaande ingreep mag zonder.
+  const verplichtFormulier = (g: Gekozen) => nieuweIngreep && !!catalogus?.procedures.find((p) => p.procedure_key === g.procedure.procedure_key)?.comorbiditeit_verplicht;
+  const ontbreekt = (g: Gekozen) => verplichtFormulier(g) && !heeftDetails(inhoud[g.id], formulierVan(g));
   const zijdeTekst = (g: Gekozen) => (g.zijde === "Links" || g.zijde === "Rechts" ? ` (${g.zijde.toLowerCase()})` : "");
 
   const domein = enkelRegio ? regio : "";
@@ -86,13 +89,20 @@ export function Procedures({ startzoek, gematcht, regio, verblijf, lateraliteit,
 
   const isGekozen = (p: Procedure) => gekozen.some((g) => g.procedure.procedure_key === p.procedure_key);
   const voegToe = (p: Procedure) => !isGekozen(p) && setGekozen([...gekozen, ...nieuweKeuzes(p, lateraliteit)]);
-  const verwijder = (p: Procedure) => setGekozen(gekozen.filter((g) => g.procedure.procedure_key !== p.procedure_key)); // alle rijen van de procedure
-  const verwijderRij = (id: string) => setGekozen(gekozen.filter((g) => g.id !== id));
+  // Verwijderen: heeft een rij een ingevuld formulier of een notitie, dan eerst vragen (die gaat verloren).
+  const wis = (rijen: Gekozen[]) => {
+    const ids = new Set(rijen.map((r) => r.id));
+    setGekozen(gekozen.filter((g) => !ids.has(g.id)));
+    setInhoud(Object.fromEntries(Object.entries(inhoud).filter(([id]) => !ids.has(id))));
+  };
+  const verwijderRijen = (rijen: Gekozen[]) => (rijen.some((g) => heeftInhoud(inhoud[g.id], formulierVan(g))) ? setTeWissen({ rijen, wis: () => wis(rijen) }) : wis(rijen));
+  const verwijder = (p: Procedure) => verwijderRijen(gekozen.filter((g) => g.procedure.procedure_key === p.procedure_key)); // alle rijen van de procedure
+  const verwijderRij = (g: Gekozen) => verwijderRijen([g]);
   const wijzig = (nieuw: Gekozen) => setGekozen(gekozen.map((g) => (g.id === nieuw.id ? nieuw : g)));
   const rijenVan = (g: Gekozen) => gekozen.filter((x) => x.procedure.procedure_key === g.procedure.procedure_key);
   const bezetBij = (g: Gekozen): Zijde[] => rijenVan(g).filter((x) => x.id !== g.id && x.zijde).map((x) => x.zijde as Zijde);
   const verder = () => {
-    if (gekozen.some((g) => foutmelding(g, lateraliteit))) {
+    if (gekozen.some((g) => foutmelding(g, lateraliteit) || ontbreekt(g))) {
       setToonFouten(true);
       return;
     }
@@ -212,25 +222,28 @@ export function Procedures({ startzoek, gematcht, regio, verblijf, lateraliteit,
                     {g.procedure.procedure_name}
                     <Rizivregel p={g.procedure} verblijf={verblijf} />
                   </span>
-                  <button type="button" onClick={() => setNotitieVan(g)} title={notities[g.id] || "Snel een notitie toevoegen"}
+                  <button type="button" onClick={() => setNotitieVan(g)} title={inhoud[g.id]?.notitie || "Snel een notitie toevoegen"}
                     className={`inline-flex flex-none items-center gap-2 rounded-lg px-3 py-1.5 text-sm font-medium ring-1 ${FOCUS} ${
-                      notities[g.id] ? "bg-surface text-primary ring-primary" : "bg-white text-muted ring-line hover:bg-surface hover:text-primary"
+                      inhoud[g.id]?.notitie ? "bg-surface text-primary ring-primary" : "bg-white text-muted ring-line hover:bg-surface hover:text-primary"
                     }`}>
-                    <IcoonNotitie />{notities[g.id] ? "Notitie ✓" : "Snelle notitie"}
+                    <IcoonNotitie />{inhoud[g.id]?.notitie ? "Notitie ✓" : "Snelle notitie"}
                   </button>
                   {formulierVan(g) && (
-                    <button type="button" onClick={() => setPopup(g)} title="Het detailformulier van deze procedure invullen"
-                      className={`inline-flex flex-none items-center gap-2 rounded-lg px-3.5 py-1.5 text-sm font-semibold ring-2 ${FOCUS} ${
-                        details[g.id] ? "bg-accent text-accent-ink ring-accent hover:brightness-95" : "bg-white text-primary ring-primary hover:bg-surface"
-                      }`}>
-                      {details[g.id] ? <Vinkje ok klein /> : <IcoonFormulier />}
-                      {details[g.id] ? "Detailformulier ingevuld" : "Detailformulier invullen"}
-                      {verplichtFormulier(g) && !details[g.id] && (
-                        <span className="text-base leading-none text-red-600" title="Verplicht formulier (Sciensano)" aria-label="verplicht">*</span>
-                      )}
-                    </button>
+                    <div className="flex flex-none flex-col items-end gap-1">
+                      <button type="button" onClick={() => setPopup(g)} title="Het detailformulier van deze procedure invullen"
+                        className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-1.5 text-sm font-semibold ring-2 ${FOCUS} ${
+                          heeftDetails(inhoud[g.id], formulierVan(g)) ? "bg-accent text-accent-ink ring-accent hover:brightness-95" : toonFouten && ontbreekt(g) ? "bg-white text-primary ring-red-500 hover:bg-surface" : "bg-white text-primary ring-primary hover:bg-surface"
+                        }`}>
+                        {heeftDetails(inhoud[g.id], formulierVan(g)) ? <Vinkje ok klein /> : <IcoonFormulier />}
+                        {heeftDetails(inhoud[g.id], formulierVan(g)) ? "Detailformulier ingevuld" : "Detailformulier invullen"}
+                        {verplichtFormulier(g) && !heeftDetails(inhoud[g.id], formulierVan(g)) && (
+                          <span className="text-base leading-none text-red-600" title="Verplicht formulier (Sciensano)" aria-label="verplicht">*</span>
+                        )}
+                      </button>
+                      {toonFouten && ontbreekt(g) && <span role="alert" className="text-xs text-red-600">Verplicht: dit formulier gaat naar Sciensano.</span>}
+                    </div>
                   )}
-                  <button type="button" onClick={() => verwijderRij(g.id)} aria-label={`Verwijder ${g.procedure.procedure_name}`}
+                  <button type="button" onClick={() => verwijderRij(g)} aria-label={`Verwijder ${g.procedure.procedure_name}`}
                     className={`rounded-md px-2 text-lg leading-none text-muted hover:text-primary ${FOCUS}`}>×</button>
                 </li>
               ))}
@@ -252,17 +265,25 @@ export function Procedures({ startzoek, gematcht, regio, verblijf, lateraliteit,
           titel={`${popup.procedure.procedure_name ?? popup.procedure.procedure_key}${zijdeTekst(popup)}`}
           procedureKey={popup.procedure.procedure_key} procedureNaam={popup.procedure.procedure_name}
           formulier={formulierVan(popup)!} revisie={!!catalogus?.procedures.find((p) => p.procedure_key === popup.procedure.procedure_key)?.revisie}
-          begin={details[popup.id]}
-          onKlaar={(d) => { setDetails((o) => ({ ...o, [popup.id]: d })); setPopup(null); }}
+          begin={heeftDetails(inhoud[popup.id], formulierVan(popup)) ? inhoud[popup.id].details ?? undefined : undefined}
+          onKlaar={(d) => { setInhoud({ ...inhoud, [popup.id]: { notitie: inhoud[popup.id]?.notitie ?? "", formulier: formulierVan(popup), details: d } }); setPopup(null); }}
           onSluit={() => setPopup(null)}
         />
       )}
       {notitieVan && (
         <NotitiePopup
           titel={`${notitieVan.procedure.procedure_name ?? notitieVan.procedure.procedure_key}${zijdeTekst(notitieVan)}`}
-          begin={notities[notitieVan.id] ?? ""}
-          onBewaar={(t) => { setNotities((o) => ({ ...o, [notitieVan.id]: t })); setNotitieVan(null); }}
+          begin={inhoud[notitieVan.id]?.notitie ?? ""}
+          onBewaar={(t) => { setInhoud({ ...inhoud, [notitieVan.id]: { formulier: inhoud[notitieVan.id]?.formulier ?? null, details: inhoud[notitieVan.id]?.details ?? null, notitie: t } }); setNotitieVan(null); }}
           onSluit={() => setNotitieVan(null)}
+        />
+      )}
+      {teWissen && (
+        <BevestigPopup
+          titel="Gegevens gaan verloren"
+          tekst="Deze procedure heeft een ingevuld detailformulier of een notitie. Als je ze verwijdert, gaan die gegevens verloren."
+          knop="Toch verwijderen"
+          onBevestig={() => { teWissen.wis(); setTeWissen(null); }} onAnnuleer={() => setTeWissen(null)}
         />
       )}
     </section>
