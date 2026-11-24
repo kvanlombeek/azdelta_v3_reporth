@@ -49,12 +49,24 @@ export function sectiesOk(c: FormulierConfig, w: Waarden, status = velden(c, w))
   );
 }
 
+// Een niet-actief veld heeft nooit een waarde: wat door een keuze elders is uitgeschakeld (of in een verborgen sectie valt) wordt leeggemaakt,
+// zodat het ook niet zichtbaar blijft staan of bij het terugzetten van de keuze ongevraagd terugkomt. Geeft een nieuw object terug.
+export function zonderNietActief(c: FormulierConfig, w: Waarden): Waarden {
+  const status = velden(c, w);
+  return Object.fromEntries(Object.entries(w).filter(([code]) => !status[code]?.disabled));
+}
+
 // Een wijziging doorvoeren met de automatische gevolgen voor andere velden. Geeft een nieuw object terug.
+// Alleen voor een handmatige wijziging (en een snelknop): de voorstellen lopen via `metVoorstellen`, dat dezelfde regels in volgorde toepast.
 export function wijzig(c: FormulierConfig, oud: Waarden, code: string, waarde: Waarde): Waarden {
   const w: Waarden = { ...oud, [code]: waarde };
   c.regels[code]?.bij?.(w, waarde, oud);
   return w;
 }
+
+// Handmatige wijziging van de arts: `wijzig` plus het leegmaken van velden die daardoor niet meer actief zijn.
+export const wijzigHandmatig = (c: FormulierConfig, oud: Waarden, code: string, waarde: Waarde): Waarden =>
+  zonderNietActief(c, wijzig(c, oud, code, waarde));
 
 // Een snelknop: de waarden één voor één doorvoeren (met de automatische gevolgen). Een keuzewaarde die geen keuze is van haar veld
 // (bv. een verouderde code) wordt overgeslagen, net als een veld dat niet actief is: een niet-actief veld heeft nooit een waarde.
@@ -67,7 +79,7 @@ export function snelInvullen(c: FormulierConfig, oud: Waarden, nieuw: Waarden, o
       const toegelaten = opties(code, w).map((o) => o.waarde);
       if ((Array.isArray(waarde) ? waarde : [waarde]).some((v) => !toegelaten.includes(v as string))) continue;
     }
-    w = wijzig(c, w, code, waarde);
+    w = zonderNietActief(c, wijzig(c, w, code, waarde));
   }
   return w;
 }

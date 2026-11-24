@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { ApiFout, bewaarDetailformulier, haalDetailformulier } from "./api";
 import { Kader } from "./Kader";
-import { codesPerSectie, metGeldigeKeuzes, opslagSleutel, metVoorstellen, sectieZichtbaar, soortVan, naarDetails, sectiesOk, snelInvullen, uitDetails, velden as bereken, wijzig } from "./formulieren/engine";
+import { codesPerSectie, metGeldigeKeuzes, opslagSleutel, metVoorstellen, sectieZichtbaar, soortVan, naarDetails, sectiesOk, snelInvullen, uitDetails, velden as bereken, wijzigHandmatig } from "./formulieren/engine";
 import { isLeeg, vandaag } from "./formulieren/hulp";
 import { FORMULIEREN } from "./formulieren";
 import { KOP } from "./formulieren/types";
@@ -158,7 +158,7 @@ export function DetailFormulierInhoud({ config, data, popup }: { config: Formuli
       });
   };
   const zet = (c: string, w: Waarde) => {
-    setWaarden((oud) => wijzig(config, oud, c, w));
+    setWaarden((oud) => wijzigHandmatig(config, oud, c, w));
     setAangeraakt((a) => new Set(a).add(c));
     setVoorgesteld(({ [c]: _weg, ...rest }) => rest);
   };

@@ -187,7 +187,7 @@ export function naarDetails(formulier: GenFormulier, waarden: GenWaarden): Recor
   return uit;
 }
 
-/** Een wijziging, met opruiming van keuzes die niet meer bij het ouderveld horen (de rest blijft staan tot het opslaan). */
+/** Een wijziging, met opruiming van keuzes die niet meer bij het ouderveld horen (en wissen van velden die door de keuze verborgen raken). */
 export function wijzig(formulier: GenFormulier, waarden: GenWaarden, sleutel: string, w: GenWaarde): GenWaarden {
   const nieuw: GenWaarden = { ...waarden };
   if (isLeeg(w)) delete nieuw[sleutel];
@@ -201,6 +201,12 @@ export function wijzig(formulier: GenFormulier, waarden: GenWaarden, sleutel: st
       if (rest.length) nieuw[kind.sleutel] = rest;
       else delete nieuw[kind.sleutel];
     } else if (huidig !== undefined && !toegelaten.has(String(huidig))) delete nieuw[kind.sleutel];
+  }
+  // Een niet-actief (verborgen) veld heeft nooit een waarde: wissen, tot er niets meer verandert (een gewist veld kan een ander verbergen).
+  for (let ronde = 0; ronde < 10; ronde++) {
+    const weg = formulier.velden.filter((v) => nieuw[v.sleutel] !== undefined && !zichtbaar(v, nieuw));
+    if (weg.length === 0) break;
+    weg.forEach((v) => delete nieuw[v.sleutel]);
   }
   return nieuw;
 }
