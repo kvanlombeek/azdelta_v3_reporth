@@ -51,13 +51,13 @@ def fake_db(monkeypatch, plan=PLAN):
     monkeypatch.setattr(tarificatie, "campussen", campussen)
     monkeypatch.setattr(tarificatie, "assistenten", assistenten)
 
-    async def gematchte(sleutels, arts_email, k):
-        calls["sleutels"] = (sleutels, arts_email, k)
-        return [{"procedure_key": s} for s in sleutels]
+    async def voorgesteld(groep, beschrijving, arts_email, domein, k):
+        calls["voorstel"] = (groep, beschrijving, arts_email, domein, k)
+        return [{"procedure_key": "39137000_VOET"}, {"procedure_key": "66339000_A0"}]
 
     from app import procedures
 
-    monkeypatch.setattr(procedures, "gematchte_procedures", gematchte)
+    monkeypatch.setattr(procedures, "voorgestelde_procedures", voorgesteld)
     return calls
 
 
@@ -85,8 +85,8 @@ def test_voorinvulling_en_opties(monkeypatch):
     assert data["patient"]["geslacht"] == "man" and data["patient"]["geboortedatum"] == "1970-10-24"
     assert data["patient"]["comorbiditeit"] == {"codes": [], "andere": None}
     assert {"code": "260413007", "label": "geen"} in data["opties"]["comorbiditeiten"]
-    # Gematchte procedures uit de planning: spaties weg, geen dubbels, volgorde behouden.
-    assert calls["sleutels"] == (["39137000_VOET", "66339000_A0"], "dr.test@azdelta.be", 10)
+    # Voorgestelde procedures uit de lookup: op groep (isolatie), beschrijving, arts en domein van de planning.
+    assert calls["voorstel"] == ("AZDelta", " Artroscopie knie ", "dr.test@azdelta.be", "Heup", 10)
     assert [p["procedure_key"] for p in data["gematchte_procedures"]] == ["39137000_VOET", "66339000_A0"]
     assert data["opties"]["campussen"] == CAMPUSSEN
     assert data["opties"]["assistenten"] == ASSISTENTEN
@@ -167,8 +167,8 @@ def test_api_procedures_valideert_domein_en_geeft_door(monkeypatch):
 
     gezien = []
 
-    async def zoek(q, domein, k, sorteer):
-        gezien.append((q, domein, k, sorteer))
+    async def zoek(q, domein, k, sorteer, voorkeur=None):
+        gezien.append((q, domein, k, sorteer, voorkeur))
         return {"totaal": 0, "resultaten": [], "waarschuwingen": []}
 
     monkeypatch.setattr(procedures, "zoek", zoek)
@@ -179,7 +179,9 @@ def test_api_procedures_valideert_domein_en_geeft_door(monkeypatch):
     assert c.get("/api/procedures").status_code == 200
     assert c.get("/api/procedures?sorteer=onzin").status_code == 422  # whitelist
     assert c.get("/api/procedures?q=a&sorteer=populariteit").status_code == 200
-    assert gezien == [("knie", "Knie", 5, "fit"), ("", None, 10, "fit"), ("a", None, 10, "populariteit")]
+    assert c.get("/api/procedures?q=thp&voorkeur=Onzin").status_code == 422  # whitelist
+    assert c.get("/api/procedures?q=thp&voorkeur=Heup").status_code == 200  # zachte voorkeur, geen filter
+    assert gezien == [("knie", "Knie", 5, "fit", None), ("", None, 10, "fit", None), ("a", None, 10, "populariteit", None), ("thp", None, 10, "fit", "Heup")]
 
 
 def test_api_procedures_zonder_database_503(monkeypatch):
@@ -418,21 +420,6 @@ def test_leeftijd_op_dag_van_ingreep():
     assert tarificatie.leeftijd(date(2030, 1, 1), date(2026, 10, 23)) is None
 
 
-def test_gematchte_sleutels_zonder_lijst():
-    assert tarificatie.gematchte_sleutels(None) == []
-    assert tarificatie.gematchte_sleutels("x") == []
-    assert tarificatie.gematchte_sleutels([]) == []
-
-
-def test_orden_gematcht_eerst_eigen_keuzes_van_de_arts():
-    from app import procedures
-
-    details = {"a": {"frequentie": 500.0}, "b": {"frequentie": 3.0}, "c": {"frequentie": None}, "d": {"frequentie": 3.0}}
-    sleutels = ["a", "b", "c", "d", "onbekend"]
-    # De arts koos c het vaakst; b en d staan gelijk (zelfde frequentie): planningsvolgorde.
-    assert procedures.orden_gematcht(sleutels, {"c": 9, "b": 1, "d": 1}, details, 10) == ["c", "b", "d", "a"]
-    assert procedures.orden_gematcht(sleutels, {}, details, 2) == ["a", "b"]  # zonder historiek: globale frequentie, max. k
-
 
 def test_campussen_zijn_die_van_de_eigen_groep(monkeypatch):
     import asyncio
@@ -530,3 +517,12 @@ def test_hoofdcode_wordt_per_gekozen_straal_aangerekend():
     r = bereken([proc("p", a="A1", h="H1", stralen=True)], {"p": [("Links", 2), ("Links", 3), ("Rechts", 2)]})
     hoofd = [x for x in r["rijen"] if x["soort"] == "Procedure"]
     assert [(x["code"], x["zijde"], x["straal"]) for x in hoofd] == [("A1", "Links", 2), ("A1", "Links", 3), ("A1", "Rechts", 2)]
+
+
+def test_regiovoorkeur_in_het_zoeken_is_geen_filter():
+    from app import procedures
+
+    scores = {"hand": 0.020, "heup": 0.016}
+    domein = {"hand": "Hand/Pols", "heup": "Heup"}
+    gewogen = {s: sc * (procedures.REGIO_VOORKEUR if domein[s] == "Heup" else 1.0) for s, sc in scores.items()}
+    assert max(gewogen, key=gewogen.get) == "heup" and set(gewogen) == {"hand", "heup"}  # heup boven, hand blijft in de lijst

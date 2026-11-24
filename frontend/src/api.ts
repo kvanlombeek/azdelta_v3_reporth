@@ -65,8 +65,8 @@ export const haalDemoPatienten = () => haal<{ patienten: DemoPatient[] }>("/api/
 export const startDemoPatient = (nr: number) =>
   haal<{ patient_id: string; planning_hash: string }>(`/api/demo/start/${nr}`, undefined, {}, "POST");
 
-export const haalProcedures = (q: string, domein: string, sorteer: string, signal: AbortSignal) =>
-  haal<ProcedureAntwoord>(`/api/procedures?${new URLSearchParams({ q, domein, sorteer, k: "10" })}`, signal);
+export const haalProcedures = (q: string, domein: string, voorkeur: string, sorteer: string, signal: AbortSignal) =>
+  haal<ProcedureAntwoord>(`/api/procedures?${new URLSearchParams({ q, domein, voorkeur, sorteer, k: "10" })}`, signal);
 
 export const zoekRiziv = (q: string, verblijf: string, signal: AbortSignal) =>
   haal<{ resultaten: RizivResultaat[] }>(`/api/nomenclatuur/zoeken?${new URLSearchParams({ q, verblijf })}`, signal);

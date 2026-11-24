@@ -41,7 +41,6 @@ export function Procedures({ startzoek, gematcht, regio, verblijf, lateraliteit,
 }) {
   // De omschrijving uit de planning is het startpunt; de arts kan ze aanpassen of wissen.
   const [q, setQ] = useState(startzoek ?? "");
-  const [enkelRegio, setEnkelRegio] = useState(true);
   const [antwoord, setAntwoord] = useState<ProcedureAntwoord | null>(null);
   const [fout, setFout] = useState<string | null>(null);
   const [sorteer, setSorteer] = useState<"fit" | "populariteit">("fit");
@@ -66,9 +65,10 @@ export function Procedures({ startzoek, gematcht, regio, verblijf, lateraliteit,
   ));
   const zijdeTekst = (g: Gekozen) => (g.zijde === "Links" || g.zijde === "Rechts" ? ` (${g.zijde.toLowerCase()})` : "");
 
-  const domein = enkelRegio ? regio : "";
+  // Geen regiofilter bij zoeken (de voorstellen en de ranking beslissen); enkel de lijst "populairste" zonder zoekvraag volgt de regio.
+  const domein = q.trim() ? "" : regio;
 
-  // Zolang de zoektekst nog die van de planning is, staan de vooraf gematchte procedures bovenaan,
+  // Zolang de zoektekst nog die van de planning is, staan de voorgestelde procedures (uit het verleden) bovenaan,
   // gevolgd door de zoekresultaten. Typt de arts iets anders, dan telt enkel nog het zoeken.
   const metPlanning = gematcht.length > 0 && q === (startzoek ?? "");
   const lijst = antwoord
@@ -82,7 +82,7 @@ export function Procedures({ startzoek, gematcht, regio, verblijf, lateraliteit,
     // Wachten tot de arts stopt met typen; een lege zoekvraag toont meteen de populairste.
     const timer = setTimeout(() => {
       setFout(null);
-      haalProcedures(q.trim(), domein, sorteer, controller.signal)
+      haalProcedures(q.trim(), domein, regio, sorteer, controller.signal)
         .then(setAntwoord)
         .catch((e: unknown) => {
           if (e instanceof DOMException && e.name === "AbortError") return;
@@ -93,7 +93,7 @@ export function Procedures({ startzoek, gematcht, regio, verblijf, lateraliteit,
       clearTimeout(timer);
       controller.abort();
     };
-  }, [q, domein, sorteer]);
+  }, [q, domein, regio, sorteer]);
 
   const isGekozen = (p: Procedure) => gekozen.some((g) => g.procedure.procedure_key === p.procedure_key);
   const voegToe = (p: Procedure) => !isGekozen(p) && setGekozen([...gekozen, ...nieuweKeuzes(p, lateraliteit)]);
@@ -149,12 +149,6 @@ export function Procedures({ startzoek, gematcht, regio, verblijf, lateraliteit,
           ) : (
             <p className="mt-1 text-xs text-muted">Zoek op omschrijving of RIZIV-code. Geen patiëntgegevens invoeren.</p>
           )}
-          {regio && (
-            <label className="mt-2 flex cursor-pointer items-center gap-2 text-sm">
-              <input type="checkbox" checked={enkelRegio} onChange={(e) => setEnkelRegio(e.target.checked)} className={`h-4 w-4 accent-[var(--color-primary)] ${FOCUS}`} />
-              Enkel {regio}
-            </label>
-          )}
         </div>
 
         <div aria-live="polite">
@@ -203,7 +197,7 @@ export function Procedures({ startzoek, gematcht, regio, verblijf, lateraliteit,
                         </span>
                         <span className="min-w-0 flex-1">
                           {p.procedure_name}
-                          {!enkelRegio && p.domein && <span className="ml-2 text-xs text-muted">{p.domein}</span>}
+                          {!domein && p.domein && <span className="ml-2 text-xs text-muted">{p.domein}</span>}
                           <Rizivregel p={p} verblijf={verblijf} />
                         </span>
                       </button>

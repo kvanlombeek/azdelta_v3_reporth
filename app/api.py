@@ -214,8 +214,8 @@ async def nieuwe_tarificatie(patient_id: str, planning_hash: str, request: Reque
             eigen_assistent = await tarificatie.eigen_assistent(groep.huidig.get(), ik, datum)
         comorbiditeiten = await patienten.comorbiditeit_opties()
         voorstel = demo.comorbiditeit_voorstel(plan["patient_id"]) if settings.demo_mode else await patienten.laatste_comorbiditeit(plan["patient_id"])
-        gematcht = await procedures.gematchte_procedures(
-            tarificatie.gematchte_sleutels(plan["procedure_keys"]), plan["arts_email"] or "", procedures.RESULTATEN
+        gematcht = await procedures.voorgestelde_procedures(
+            groep.huidig.get(), plan["beschrijving"], plan["arts_email"], plan["domein"], procedures.RESULTATEN
         )
     except HTTPException:
         raise
@@ -227,7 +227,7 @@ async def nieuwe_tarificatie(patient_id: str, planning_hash: str, request: Reque
         "patient_id": plan["patient_id"],
         "patient": patienten.gegevens({**plan, **voorstel}),
         "planning_hash": plan["planning_hash"],
-        "gematchte_procedures": gematcht,  # uit de planning; de zoekfunctie zelf blijft enkel op tekst werken
+        "gematchte_procedures": gematcht,  # uit de lookup planning_voorstellen (verleden); de zoekfunctie zelf blijft enkel op tekst werken
         "voorinvulling": {**tarificatie.voorinvulling(plan, {c["campus_code"] for c in campussen}), "assistent": eigen_assistent},
         "opties": {
             "campussen": campussen,
@@ -256,16 +256,16 @@ async def catalogus_procedures():
 
 
 @router.get("/procedures")
-async def zoek_procedures(request: Request, q: str = Query("", max_length=200), domein: str = "", k: int = Query(procedures.RESULTATEN, ge=1, le=50), sorteer: str = "fit"):
+async def zoek_procedures(request: Request, q: str = Query("", max_length=200), domein: str = "", voorkeur: str = "", k: int = Query(procedures.RESULTATEN, ge=1, le=50), sorteer: str = "fit"):
     """Procedures zoeken (tekst of RIZIV-code). Zonder zoekvraag: de populairste, eventueel per lichaamsregio."""
-    if domein and domein not in tarificatie.LICHAAMSREGIOS:
+    if (domein and domein not in tarificatie.LICHAAMSREGIOS) or (voorkeur and voorkeur not in tarificatie.LICHAAMSREGIOS):
         raise HTTPException(422, "Onbekende lichaamsregio.")
     if sorteer not in procedures.SORTEREN:
         raise HTTPException(422, "Onbekende sortering.")
     if q.strip():
         demo.verbruik(request, "zoek")  # de zoektekst gaat naar Gemini (embedding)
     try:
-        return await procedures.zoek(q, domein or None, k, sorteer)
+        return await procedures.zoek(q, domein or None, k, sorteer, voorkeur or None)
     except Exception as exc:
         log.warning("procedures niet geladen fout=%s", fout_tekst(exc))
         return JSONResponse({"detail": "De database is even niet bereikbaar."}, status_code=503)

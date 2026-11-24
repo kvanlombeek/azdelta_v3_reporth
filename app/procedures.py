@@ -9,7 +9,7 @@ import re
 
 from psycopg.rows import dict_row
 
-from app import db
+from app import db, planning_voorstellen
 from app.formulier_override import formulier_voor
 from app.sciensano import is_sciensano, is_verplicht
 from app.cache import gecached
@@ -22,6 +22,8 @@ CANDIDATES = 50
 CODE_RE = re.compile(r"^[0-9.\-]{4,}$")
 # Populariteit telt licht mee: score x (1 + gewicht x populariteit/5), dus max. +15%.
 POPULARITY_WEIGHT = 0.15
+# Zoeken met tekst: procedures van de regio van de planning tellen zwaarder (nooit een filter: andere regio's blijven vindbaar).
+REGIO_VOORKEUR = 1.5
 # Populariteit 0-5 op een log-schaal (~factor 3 per stap): 1-2, 3-9, 10-29, 30-99, >=100.
 POPULARITY_STEPS = [1, 3, 10, 30, 100]
 
@@ -103,7 +105,7 @@ _embeddings: dict[str, str] = {}  # eenvoudige cache (max. 512 zoekvragen)
 _gemini = None
 
 
-# Aantal resultaten in de lijst; de gematchte procedures uit de planning nemen de eerste plaatsen.
+# Aantal resultaten in de lijst; de voorgestelde procedures bij de planning nemen de eerste plaatsen.
 RESULTATEN = 10
 
 SORTEREN = ("fit", "populariteit")
@@ -207,22 +209,6 @@ async def _details(cur, sleutels: list[str]) -> dict[str, dict]:
     return {r["procedure_key"]: r for r in await cur.fetchall()}
 
 
-SQL_AANTAL_ARTS = """
-    SELECT i.procedure_key, count(DISTINCT i.ingreep_id) AS aantal
-    FROM procedures_production.procedures_ingrepen_autoid i
-    JOIN procedures_production.ingrepen g ON g.ingreep_id = i.ingreep_id
-    WHERE lower(g.arts_email) = %(arts)s AND i.procedure_key = ANY(%(keys)s)
-    GROUP BY i.procedure_key
-"""
-
-
-def orden_gematcht(sleutels: list[str], aantal_arts: dict[str, int], details: dict[str, dict], k: int) -> list[str]:
-    """Meest gekozen door deze arts eerst, dan de globale frequentie, dan de volgorde uit de planning. Hoogstens k."""
-    bestaand = [s for s in sleutels if s in details]
-    rang = sorted(bestaand, key=lambda s: (-aantal_arts.get(s, 0), -(details[s]["frequentie"] or 0), bestaand.index(s)))
-    return rang[:k]
-
-
 async def bij_sleutels(sleutels: list[str]) -> dict[str, dict]:
     """{procedure_key: procedure in de vorm van zoek()} voor de sleutels die (nog) bestaan."""
     if not sleutels:
@@ -233,20 +219,21 @@ async def bij_sleutels(sleutels: list[str]) -> dict[str, dict]:
     return {s: resultaat(s, d, []) for s, d in details.items()}
 
 
-async def gematchte_procedures(sleutels: list[str], arts_email: str, k: int) -> list[dict]:
-    """De in de planning vooraf gematchte procedures, in dezelfde vorm als zoek(), geordend voor deze arts.
-    Onbekende of draft-procedures worden overgeslagen."""
-    if not sleutels:
+async def voorgestelde_procedures(groep: str, beschrijving: str | None, arts_email: str | None, domein: str | None, k: int) -> list[dict]:
+    """De voorgestelde procedures bij een planning, in dezelfde vorm als zoek(): uit de lookup `planning_voorstellen`
+    (berekend uit het verleden, zie `planning_voorstellen.py`). Het domein van de planning geeft enkel een lichte voorkeur,
+    nooit een filter. Onbekende of draft-procedures vallen weg; zonder lookup of match is de lijst leeg."""
+    scores = await planning_voorstellen.voorstellen(groep, beschrijving, arts_email)
+    if not scores:
         return []
     async with db.pool.connection(timeout=5) as conn:
         cur = conn.cursor(row_factory=dict_row)
-        details = await _details(cur, sleutels)
-        await cur.execute(SQL_AANTAL_ARTS, {"arts": arts_email.lower(), "keys": sleutels})
-        aantal = {r["procedure_key"]: r["aantal"] for r in await cur.fetchall()}
-    return [resultaat(s, details[s], []) for s in orden_gematcht(sleutels, aantal, details, k)]
+        details = await _details(cur, [key for key, _ in scores])
+    rang = planning_voorstellen.met_domeinvoorkeur([(key, s) for key, s in scores if key in details], domein, {key: d["domein"] for key, d in details.items()})
+    return [resultaat(key, details[key], []) for key, _ in rang[:k]]
 
 
-async def zoek(q: str, domein: str | None, k: int, sorteer: str = "fit") -> dict:
+async def zoek(q: str, domein: str | None, k: int, sorteer: str = "fit", voorkeur: str | None = None) -> dict:
     """Zoekt procedures. Lege zoekvraag: de populairste (van het domein)."""
     q = q.strip()
     waarschuwingen: list[str] = []
@@ -286,7 +273,7 @@ async def zoek(q: str, domein: str | None, k: int, sorteer: str = "fit") -> dict
             trigram = await _sleutels(cur, SQL_TRGM, {**params, "q": q})
             scores = fuseer([vector, trigram])
             details = await _details(cur, list(scores))
-            scores = {s: boost(sc, details[s]["frequentie"]) for s, sc in scores.items()}
+            scores = {s: boost(sc, details[s]["frequentie"]) * (REGIO_VOORKEUR if voorkeur and details[s]["domein"] == voorkeur else 1.0) for s, sc in scores.items()}
             gerangschikt = [(s, []) for s in sorted(scores, key=lambda s: -scores[s])]
 
     return {

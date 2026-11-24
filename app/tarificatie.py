@@ -4,7 +4,6 @@ Leest de geplande ingreep (patient.geplande_procedure) en de keuzelijsten voor h
 controleformulier. Enkel lezen; het opslaan in procedures_production.ingrepen volgt later.
 """
 
-import re
 from datetime import date, timedelta
 
 from psycopg.rows import dict_row
@@ -40,7 +39,6 @@ SELECT
     p.geplande_procedure->>'domein' AS domein,
     p.geplande_procedure->>'beschrijving' AS beschrijving,
     p.geplande_procedure->>'lateraliteit' AS lateraliteit,
-    p.geplande_procedure->'geplande_procedure_keys' AS procedure_keys,
     p.geslacht,
     p.date_of_birth::date AS geboortedatum,
     p.gewicht, p.lengte, p.bmi, p.asa_klasse
@@ -113,17 +111,6 @@ async def eigen_assistent(ortho_group: str, email: str, datum: date) -> str | No
 
 def vroegste_datum(vandaag: date) -> date:
     return vandaag - timedelta(days=MAX_DAGEN_TERUG)
-
-
-def gematchte_sleutels(waarde) -> list[str]:
-    """De vooraf gematchte procedure_keys uit de planning (JSON-lijst): zonder spaties of dubbels, in volgorde.
-
-    Sommige sleutels in de planning hebben een spatie midden in (bv. '39137000 _VOET'); die wordt weggehaald.
-    """
-    if not isinstance(waarde, list):
-        return []
-    schoon = (re.sub(r"\s+", "", s) for s in waarde if isinstance(s, str))
-    return list(dict.fromkeys(s for s in schoon if s))
 
 
 def leeftijd(geboortedatum: date | None, op: date) -> int | None:
