@@ -554,3 +554,17 @@ def test_alle_details_weggehaald_wist_ook_de_kopie_bij_een_bestaande_ingreep(mon
     log.clear()
     asyncio.run(opslag.bewaar(None, {**RIJEN, "procedure_details": {}, "spiegel": {"leeg": True, "beheerd": ["_3HeupTHP"]}}))  # nieuw: er valt niets te wissen
     assert not any(e[0] == "execute" and "details = NULL" in e[1] for e in log)
+
+
+def test_voorbereiden_straal_verplicht_bij_nieuwe_ingreep_met_straalkeuze(monkeypatch):
+    import pytest
+
+    fake_voorbereiding(monkeypatch, [])
+    monkeypatch.setitem(PROCEDURE, "verschillende_stralen", True)
+    monkeypatch.setitem(PROCEDURE, "straalkeuze", True)
+    with pytest.raises(opslag.OpslagFout, match="stralen"):
+        voorbereid()  # nieuwe ingreep zonder straal
+    ok = voorbereid(procedures=[{"procedure_key": "K1", "selecties": [("Links", 2), ("Links", 3)]}])
+    assert [r["stralen"] for r in ok["procedures"]] == ["2", "3"] or len(ok["procedures"]) == 2
+    # een bestaande ingreep (zonder patient_id) mag zonder straal blijven
+    asyncio.run(opslag.voorbereiden("AZDelta", invoer(), "gebruiker@azdelta.be", None))

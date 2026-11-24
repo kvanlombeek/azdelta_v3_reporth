@@ -43,7 +43,7 @@ def test_sciensano_formulier_is_verplicht_bij_een_nieuwe_ingreep(monkeypatch):
     gezien = fake_api(monkeypatch)
     met_formulier(monkeypatch)
     r = login(monkeypatch).post(URL, json={**NIEUW, "procedure_details": []})
-    assert r.status_code == 422 and "Sciensano" in r.json()["detail"] and "bewaar" not in gezien
+    assert r.status_code == 422 and "Vul het detailformulier in" in r.json()["detail"] and "bewaar" not in gezien
     r = login(monkeypatch).post(URL, json={**NIEUW, "procedure_details": [{**RIJ, "details": None}]})  # enkel een notitie is niet genoeg
     assert r.status_code == 422
 

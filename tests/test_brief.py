@@ -259,7 +259,7 @@ def test_prompt_volgorde_en_lege_blokken_weggelaten():
     tags = [t for t in ("patient_informatie", "ingreep_informatie", "peroperatieve_details", "knie_tkp_details", "stijlbrief") if f"<{t}>" in prompt]
     assert tags == ["patient_informatie", "ingreep_informatie", "peroperatieve_details", "knie_tkp_details", "stijlbrief"]
     assert prompt.index("<patient_informatie>") < prompt.index("<ingreep_informatie>") < prompt.index("<stijlbrief>")
-    assert "postoperatieve_instructies" not in prompt and "voorbeeldbrieven" not in prompt  # leeg
+    assert "<postoperatieve_instructies>" not in prompt and "<voorbeeldbrieven>" not in prompt  # leeg (de instructies noemen de tags wel)
     assert "Implantaat bij knieprothese: unicondylaire knieprothese" in prompt and "466873001" not in prompt  # geen codes naar het model
     assert "Type anesthesie: Locoregionaal" in prompt and "27372005" not in prompt
     assert "1. TKP | Links" in prompt and "dr.test@azdelta.be" not in prompt  # e-mailadres van de arts gaat niet mee

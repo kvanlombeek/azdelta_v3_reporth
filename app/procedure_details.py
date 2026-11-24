@@ -1,7 +1,7 @@
 """Detailformulier en snelle notitie per procedure van een ingreep (per procedure en zijde).
 
 De popups "Details" en "Snelle notitie" in de tarificatie sturen per gekozen rij (procedure + zijde) hun details en notitie mee met het opslaan.
-Ze komen op de rij(en) van `procedures_ingrepen_autoid` (kolommen `detailformulier`, `details`, `notitie`; zie `migraties/procedures_ingrepen_details.sql`).
+Ze komen op de rij(en) van `procedures_ingrepen_autoid` (kolommen `detailformulier`, `details`, `notitie`).
 Tot de go-live blijft het formulier van de hoofdprocedure ook in `ingrepen.details` en `ingrepen.detailformulier` staan ("spiegel"), want Retool,
 de brief, de voorstellen (prefills) en de chat lezen die kolommen nog.
 
@@ -14,7 +14,7 @@ from typing import Any
 from app import detailformulier, generic_formulier, tarificatie
 from app.formulier_override import formulier_voor
 from app.opslag import OpslagFout, valideer_details
-from app.sciensano import is_sciensano
+from app.sciensano import is_verplicht
 
 MAX_NOTITIE = 2000
 
@@ -38,7 +38,7 @@ async def valideer(invoer: list[dict] | None, rijen: dict, nieuw: bool) -> None:
 
     invoer: [{procedure_key, zijde, formulier, details, notitie}], of None als de client ze niet meestuurde: dan blijft wat er stond ongemoeid
     (`rijen["procedure_details"]` blijft None en `opslag.bewaar` neemt de bestaande over). `nieuw`: een nieuwe ingreep, waar een formulier dat naar
-    Sciensano gaat altijd ingevuld moet zijn (bestaande ingrepen nooit).
+    Sciensano gaat of een ander verplicht formulier is altijd ingevuld moet zijn (bestaande ingrepen nooit).
     Zet ook `rijen["spiegel"]`: het formulier van de hoofdprocedure voor `ingrepen.details` (of `{"leeg": True, "beheerd": [...]}` als er geen meer is: dan wist `opslag.bewaar` enkel een kopie van een formulier uit `beheerd`).
     """
     rijen["procedure_details"] = None
@@ -72,11 +72,11 @@ async def valideer(invoer: list[dict] | None, rijen: dict, nieuw: bool) -> None:
 
     if nieuw:
         for key, p in gekozen.items():
-            if not is_sciensano(formulier_voor(key, p["detail_formulier"])):
+            if not is_verplicht(formulier_voor(key, p["detail_formulier"])):
                 continue
             for zijde in sorted(zijden.get(key, ())):
                 if not (per_rij.get((key, zijde)) or {}).get("details"):
-                    raise OpslagFout(f"Vul het detailformulier in van {p['procedure_name']} (verplicht bij een ingreep die naar Sciensano gaat).")
+                    raise OpslagFout(f"Vul het detailformulier in van {p['procedure_name']} (verplicht bij een nieuwe ingreep).")
 
     leeg = {"detailformulier": None, "details": None, "notitie": None}
     for r in rijen["procedures"]:

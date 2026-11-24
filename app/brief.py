@@ -112,7 +112,7 @@ def bouw_prompt(blokken: list[dict]) -> str:
 
 
 GEEN_EXTRA = {"mirror": None, "extras": [], "notities": []}
-GEDEELD_UITLEG = "Notities die de arts snel bij een procedure typte; verwerk ze waar relevant in de brief."
+GEDEELD_UITLEG = "Eigen opmerkingen van de operateur, per procedure. Neem elke notitie inhoudelijk op in de brief, bij de procedure waar ze bij staat; laat er geen weg. Ze wegen zwaarder dan de voorbeeldbrieven."
 
 
 def extra_rijen(procedures: list[dict], ingreep: dict) -> dict:

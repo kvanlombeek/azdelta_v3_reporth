@@ -156,9 +156,9 @@ export function TarificatieFormulier({ antwoord }: { antwoord: TarificatieAntwoo
   };
   const bewaar = (rijen: Rij[]): Promise<number> => {
     if (!catalogus) return Promise.reject(new Error("De procedurelijst is nog niet geladen. Probeer het zo opnieuw."));
-    // Sciensano: een nieuwe ingreep heeft het formulier van elke Sciensano-procedure ingevuld nodig (de server controleert dit ook).
-    const ontbrekend = opgeslagen ? undefined : gekozen.find((g) => catalogus.procedures.find((p) => p.procedure_key === g.procedure.procedure_key)?.comorbiditeit_verplicht && !heeftDetails(inhoud[g.id], formulierVan(g)));
-    if (ontbrekend) return Promise.reject(new Error(`Vul eerst het detailformulier in van ${ontbrekend.procedure.procedure_name} (verplicht: het gaat naar Sciensano).`));
+    // Een nieuwe ingreep heeft het formulier van elke procedure met een verplicht formulier ingevuld nodig (Sciensano e.a.; de server controleert dit ook).
+    const ontbrekend = opgeslagen ? undefined : gekozen.find((g) => catalogus.procedures.find((p) => p.procedure_key === g.procedure.procedure_key)?.detail_verplicht && !heeftDetails(inhoud[g.id], formulierVan(g)));
+    if (ontbrekend) return Promise.reject(new Error(`Vul eerst het detailformulier in van ${ontbrekend.procedure.procedure_name} (verplicht).`));
     if (hulpOntbreekt) {
       naarHulp();
       return Promise.reject(new Error(`Duid een assistent of collega arts aan (verplicht bij een N-waarde hoger dan ${drempel}).`));

@@ -176,6 +176,10 @@ async def voorbereiden(ortho_group: str, v: dict, gebruiker_email: str, patient_
         raise OpslagFout("Onbekende procedure.")
     except tarificatie_codes.OngeldigeKeuze:
         raise OpslagFout("Ongeldige straalkeuze voor een procedure.")
+    if patient_id is not None:  # nieuwe ingreep: bij knipmesvinger en hamerteen/klauwteen moeten de stralen aangeduid zijn
+        for p in gekozen:
+            if p.get("straalkeuze") and any(straal is None for _, straal in keuzes[p["procedure_key"]]):
+                raise OpslagFout(f"Duid de stralen aan van {p['procedure_name']}.")
 
     # Omschrijving en N-waarde komen uit de database. Een code die daar ontbreekt of bij het andere verblijf staat
     # (fouten in de catalogus) wordt toch bewaard: de arts heeft ze gekozen, de tarificatie mag niet vastlopen.

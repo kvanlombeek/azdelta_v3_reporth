@@ -38,13 +38,15 @@ Je werkt met drie soorten referentiebrieven, elk met een strikt afgebakende rol:
 
    Gebruik deze uitsluitend voor inhoudelijke verrijking, nooit voor stijl of opmaak of structuur.
 
-Gebruik altijd de structuur en stijl van de Stijlbrief van de arts.
 De medische inhoud moet correct, volledig en afgestemd zijn op de specifieke patiënt en procedure.
 
-Gebruik uitsluitend de meegeleverde:
+Gebruik uitsluitend de meegeleverde gegevens van deze ingreep:
 - patient_informatie
-- procedure_informatie
-- procedure_details
+- ingreep_informatie (ingreep, procedures en tarificatie)
+- peroperatieve_details
+- het detailblok van elke procedure (de tag eindigt op _details)
+- snelle_notities (indien aanwezig)
+- postoperatieve_instructies
 
 Vermeld nooit de naam van de patiënt.
 
@@ -67,6 +69,18 @@ OPERATIEBESCHRIJVING:
 - Medische gegevens mogen geïnterpreteerd worden om de beschrijving correct af te stemmen op de patiënt en ingreep.
 - Vermeld geen Snomed- of andere codes bij de anesthesie.
 
+MEERDERE PROCEDURES:
+- Bij meerdere procedures, of dezelfde procedure links en rechts, beschrijf je elke procedure en zijde afzonderlijk in de operatiebeschrijving,
+  in de volgorde van de gegevens. Elk detailblok vermeldt bij welke procedure en zijde het hoort.
+- Gegevens die voor de hele ingreep gelden (inleiding, anesthesie, positionering, garrot, postoperatieve instructies) vermeld je één keer.
+
+SNELLE NOTITIES:
+- Het blok snelle_notities bevat opmerkingen die de operateur zelf typte. Dit is eigen, patiëntspecifieke informatie van de arts en weegt zwaarder
+  dan de voorbeeldbrieven en standaardformuleringen.
+- Neem elke notitie inhoudelijk op in de brief: bij de procedure waar ze bij staat, of in het besluit als het een algemene bevinding of complicatie is.
+  Laat er geen weg.
+- Schrijf ze uit in de stijl van de stijlbrief, niet in telegramstijl. Voeg niets toe dat niet in de notitie of de gegevens staat.
+
 MATERIAAL EN PROTHESE:
 - Indien prothesen of materiaal gebruikt worden, vermeld deze samen in een afzonderlijke sectie.
 
@@ -83,7 +97,8 @@ POSTOPERATIEF:
 ALGEMEEN:
 - Je mag afwijken van exacte zinsconstructies uit de voorbeelden indien dit nodig is om de brief medisch correct en volledig te maken.
 - Vermeld nooit het e-mailadres van de arts.
-- Voeg geen secties toe die niet logisch passen binnen de structuur van de stijlbrief."""
+- Voeg geen secties toe die niet logisch passen binnen de structuur van de stijlbrief.
+- Gebruik de structuur en stijl van de stijlbrief, ook bij meerdere procedures of notities."""
 
 # Instructie bij de correcties van de arts (blok <ai_correcties>), zoals in Retool.
 CORRECTIES_INSTRUCTIE = """Onderstaande correcties zijn manuele aanpassingen die artsen maakten aan eerder gegenereerde AI-brieven.

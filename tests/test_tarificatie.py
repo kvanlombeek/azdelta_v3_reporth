@@ -492,3 +492,19 @@ def test_keuzes_van_straal_is_optioneel_bij_procedures_met_stralen():
 
     with pytest.raises(tc.OngeldigeKeuze):
         tc.keuzes_van([zonder], [[("Links", 1)]])
+
+
+def test_straalkeuze_enkel_voor_knipmesvinger_en_hamerteen():
+    from app.procedures import straalkeuze
+
+    assert straalkeuze(True, "287696", "287700")  # knipmesvinger
+    assert straalkeuze(True, "277314", "277325")  # hamerteen, klauwteen
+    assert not straalkeuze(True, "275192", "275203")  # andere procedure met stralen
+    assert not straalkeuze(False, "287696", "287700")  # geen procedure met stralen
+    assert not straalkeuze(True, None, None)
+
+
+def test_hoofdcode_wordt_per_gekozen_straal_aangerekend():
+    r = bereken([proc("p", a="A1", h="H1", stralen=True)], {"p": [("Links", 2), ("Links", 3), ("Rechts", 2)]})
+    hoofd = [x for x in r["rijen"] if x["soort"] == "Procedure"]
+    assert [(x["code"], x["zijde"], x["straal"]) for x in hoofd] == [("A1", "Links", 2), ("A1", "Links", 3), ("A1", "Rechts", 2)]

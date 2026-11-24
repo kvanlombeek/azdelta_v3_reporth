@@ -279,3 +279,18 @@ def test_assistentregel_geldt_niet_in_de_demo(monkeypatch):
     n_waarde(monkeypatch, "N 300")
     monkeypatch.setattr(api, "ASSISTENT_BOVEN_N", None)
     assert login(monkeypatch).post("/api/tarificatie/opslaan", json=NIEUW).status_code == 200
+
+
+def test_detail_verplicht_voor_sciensano_en_extra_formulieren():
+    from app import procedures
+
+    rij = {
+        "procedure_key": "p", "procedure_name": "P", "domein": None, "nc_main_a": None, "nc_main_h": None, "nc_extra": [], "nc_gips": [],
+        "nc_beeldvorming": [], "infiltratie": False, "courant": True, "revisie": False, "verschillende_stralen": False, "detail_formulier": None,
+    }
+    for formulier, verplicht, comorb in [
+        ("_3KnieTKP", True, True), ("_3SchouderArtro", True, False), ("_3SchouderTSPR", True, False), ("_3SchouderTSP", True, False),
+        ("_3DuimCMC", True, False), ("_3PolsArtro", True, False), ("_3KnieArtro", True, False), ("_3HeupArtro", True, False), ("_3SchouderInstabiliteit", True, False), ("_3KnieTKPRSpacer", True, True), ("_3Rug", True, True), ("_3IngreepDetails", False, False), (None, False, False),
+    ]:
+        r = procedures.catalogusregel({**rij, "detail_formulier": formulier})
+        assert (r["detail_verplicht"], r["comorbiditeit_verplicht"]) == (verplicht, comorb), formulier

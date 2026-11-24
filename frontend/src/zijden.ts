@@ -9,7 +9,7 @@ export type Gekozen = {
   id: string; // uniek per rij (dezelfde procedure kan twee keer voorkomen)
   procedure: Procedure;
   zijde: Zijde | null; // null = nog niet gekozen
-  stralen: number[]; // niet meer te kiezen in de tarificatie (de arts vult ze in het detailformulier in); enkel nog bewaard voor bestaande ingrepen
+  stralen: number[]; // te kiezen enkel bij `procedure.straalkeuze` (knipmesvinger, hamerteen/klauwteen); bij andere procedures enkel bewaard voor bestaande ingrepen
 };
 
 // SNOMED-codes van de lateraliteit (zie app/tarificatie.py).
@@ -51,6 +51,7 @@ export function zijdeVan(g: Gekozen, kop: string): Zijde | null {
 /** Melding als de keuze nog onvolledig is, anders null. */
 export function foutmelding(g: Gekozen, kop: string): string | null {
   if (!zijdeVan(g, kop)) return "Kies links, rechts of n.v.t.";
+  if (g.procedure.straalkeuze && g.stralen.length === 0) return "Duid minstens één straal aan.";
   return null;
 }
 

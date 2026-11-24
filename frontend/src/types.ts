@@ -110,6 +110,7 @@ export type Procedure = {
   n_waarde_A: string | null; // N-waarde van de ambulante code
   n_waarde_H: string | null;
   verschillende_stralen: boolean; // de arts geeft aan op welke stralen (1-5) de procedure gebeurde
+  straalkeuze: boolean; // de tarificatie toont de straalkeuze (enkel knipmesvinger en hamerteen/klauwteen)
   code_match: string[];
   frequentie: number | null; // hoe vaak al uitgevoerd
 };
@@ -131,6 +132,8 @@ export type CatalogusProcedure = {
   detail_formulier: string | null;
   comorbiditeit_verplicht: boolean; // Sciensano-formulier: de comorbiditeit is altijd verplicht
   verschillende_stralen: boolean;
+  straalkeuze: boolean;
+  detail_verplicht: boolean; // het detailformulier moet bij een nieuwe ingreep ingevuld zijn (Sciensano en enkele andere)
 };
 export type RizivResultaat = {
   code: string; // de code van het verblijf van de ingreep

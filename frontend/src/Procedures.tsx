@@ -3,7 +3,7 @@ import { haalProcedures } from "./api";
 import type { Procedure, ProcedureAntwoord } from "./types";
 import { foutmelding, heeftDetails, heeftInhoud, nieuweKeuzes, type Gekozen, type Inhoud, type Zijde } from "./zijden";
 import { Uitklapknop } from "./velden";
-import { Zijdeselect } from "./Zijdekeuze";
+import { Straalkeuze, Zijdeselect } from "./Zijdekeuze";
 import { IcoonFormulier, IcoonNotitie, IcoonVolgende, KNOP_ACCENT, Vinkje } from "./Icoon";
 import { NotitiePopup } from "./NotitiePopup";
 import { useCatalogus } from "./catalogus";
@@ -36,7 +36,7 @@ export function Procedures({ startzoek, gematcht, regio, verblijf, lateraliteit,
   startzoek: string | null; gematcht: Procedure[]; regio: string; verblijf: string; lateraliteit: string; // lateraliteit: SNOMED-code uit de kop
   gekozen: Gekozen[]; setGekozen: (p: Gekozen[]) => void;
   inhoud: Inhoud; setInhoud: (i: Inhoud) => void; // details en snelle notitie per rij
-  nieuweIngreep: boolean; // een nieuwe ingreep: het formulier van een Sciensano-procedure is verplicht
+  nieuweIngreep: boolean; // een nieuwe ingreep: het formulier van een Sciensano-procedure (en enkele andere) is verplicht
   open: boolean; klaar: boolean; onVolgende: () => void; onToggle: () => void; // klaar: de arts ging al door naar de tarificatie
 }) {
   // De omschrijving uit de planning is het startpunt; de arts kan ze aanpassen of wissen.
@@ -55,8 +55,8 @@ export function Procedures({ startzoek, gematcht, regio, verblijf, lateraliteit,
     const f = catalogus?.procedures.find((p) => p.procedure_key === g.procedure.procedure_key)?.detail_formulier;
     return heeftFormulier(f) ? f : null;
   };
-  // Verplicht = het formulier gaat naar Sciensano (knie, heup, rug) en de ingreep is nieuw. Een bestaande ingreep mag zonder.
-  const verplichtFormulier = (g: Gekozen) => nieuweIngreep && !!catalogus?.procedures.find((p) => p.procedure_key === g.procedure.procedure_key)?.comorbiditeit_verplicht;
+  // Verplicht = Sciensano (knie, heup, rug) of een ander verplicht formulier (schouder, duim CMC, pols- en knie-artroscopie) en de ingreep is nieuw. Een bestaande ingreep mag zonder.
+  const verplichtFormulier = (g: Gekozen) => nieuweIngreep && !!catalogus?.procedures.find((p) => p.procedure_key === g.procedure.procedure_key)?.detail_verplicht;
   const ontbreekt = (g: Gekozen) => verplichtFormulier(g) && !heeftDetails(inhoud[g.id], formulierVan(g));
   // Voorstellen voor het formulier van een rij: de gedeelde velden (anesthesie, postoperatief, …) die bij de andere rijen al ingevuld zijn.
   // Enkel voor een generiek formulier: de verplichte (Sciensano-)formulieren krijgen nooit voorstellen uit een ander formulier en blijven zoals ze zijn.
@@ -226,6 +226,7 @@ export function Procedures({ startzoek, gematcht, regio, verblijf, lateraliteit,
               {gekozen.map((g) => (
                 <li key={g.id} className="flex items-center gap-3 px-3 py-2 text-sm">
                   <Zijdeselect g={g} kop={lateraliteit} bezet={bezetBij(g)} toonFout={toonFouten} onChange={wijzig} />
+                  <Straalkeuze g={g} toonFout={toonFouten} onChange={wijzig} />
                   <span className="min-w-0 flex-1">
                     {g.procedure.procedure_name}
                     <Rizivregel p={g.procedure} verblijf={verblijf} />
@@ -245,10 +246,10 @@ export function Procedures({ startzoek, gematcht, regio, verblijf, lateraliteit,
                         {heeftDetails(inhoud[g.id], formulierVan(g)) ? <Vinkje ok klein /> : <IcoonFormulier />}
                         {heeftDetails(inhoud[g.id], formulierVan(g)) ? "Detailformulier ingevuld" : "Detailformulier invullen"}
                         {verplichtFormulier(g) && !heeftDetails(inhoud[g.id], formulierVan(g)) && (
-                          <span className="text-base leading-none text-red-600" title="Verplicht formulier (Sciensano)" aria-label="verplicht">*</span>
+                          <span className="text-base leading-none text-red-600" title="Verplicht formulier" aria-label="verplicht">*</span>
                         )}
                       </button>
-                      {toonFouten && ontbreekt(g) && <span role="alert" className="text-xs text-red-600">Verplicht: dit formulier gaat naar Sciensano.</span>}
+                      {toonFouten && ontbreekt(g) && <span role="alert" className="text-xs text-red-600">Verplicht: vul dit formulier in.</span>}
                     </div>
                   )}
                   <button type="button" onClick={() => verwijderRij(g)} aria-label={`Verwijder ${g.procedure.procedure_name}`}
