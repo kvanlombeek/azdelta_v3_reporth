@@ -326,6 +326,9 @@ export type DagIngreep = {
   beschrijving: string | null;
   gerapporteerd: boolean;
   getarificeerd_door: string | null; // user_retool van de ingreep
+  heeft_details: boolean; // detailformulier ingevuld
+  heeft_brief: boolean; // brief bewaard
+  in_v3: boolean; // geregistreerd met de nieuwe versie (ingrepen.imported)
 };
 export type DagOverzicht = {
   datum: string;

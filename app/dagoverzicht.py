@@ -28,9 +28,24 @@ WHERE p.ortho_group = %(ortho_group)s
 
 # Zelfde "gerapporteerd"-regel als de weekplanning (ingreep tot 1 dag voor of na de geplande datum), maar met de gebruiker die ze opsloeg.
 INGREPEN_SQL = """
-SELECT patient_id, date_procedure, user_retool
+SELECT ingreep_id, patient_id, date_procedure, user_retool, imported
 FROM procedures_production.ingrepen
 WHERE patient_id = ANY(%(patient_ids)s)
+"""
+
+# Per gevonden ingreep: is er een detailformulier ingevuld (de spiegel in `ingrepen.details` of details op een procedurerij) en een bewaarde brief?
+# Gewone filters zonder functies op de brieftekst; "enkel witruimte" wordt in Python afgevangen (zie ingrepen.BRIEVEN_SQL).
+DETAILS_SQL = """
+SELECT ingreep_id FROM procedures_production.ingrepen
+WHERE ingreep_id = ANY(%(ids)s) AND details IS NOT NULL AND details::text <> '{}'
+UNION
+SELECT ingreep_id FROM procedures_production.procedures_ingrepen_autoid
+WHERE ingreep_id = ANY(%(ids)s) AND details IS NOT NULL AND details::text <> '{}'
+"""
+BRIEVEN_SQL = """
+SELECT ingreep_id, left(aibrief, 500) AS begin
+FROM procedures_production.aibrieven_ingrepen
+WHERE ingreep_id = ANY(%(ids)s) AND aibrief <> ''
 """
 
 ONBEKENDE_CAMPUS = "Campus onbekend"
@@ -47,10 +62,19 @@ async def ingrepen_van_dag(ortho_group: str, dag: date) -> list[dict]:
         if not rijen:
             return []
         await cur.execute(INGREPEN_SQL, {"patient_ids": sorted({r["patient_id"] for r in rijen})})
-        return koppel_ingrepen(rijen, await cur.fetchall())
+        ingrepen = await cur.fetchall()
+        # Enkel voor de ingrepen die bij een planning horen.
+        ids = sorted({i["ingreep_id"] for i in ingrepen if any(i["patient_id"] == r["patient_id"] for r in rijen)})
+        details, brieven = set(), set()
+        if ids:
+            await cur.execute(DETAILS_SQL, {"ids": ids})
+            details = {r["ingreep_id"] for r in await cur.fetchall()}
+            await cur.execute(BRIEVEN_SQL, {"ids": ids})
+            brieven = {r["ingreep_id"] for r in await cur.fetchall() if r["begin"].strip()}
+        return koppel_ingrepen(rijen, ingrepen, details, brieven)
 
 
-def koppel_ingrepen(rijen: list[dict], ingrepen: list[dict]) -> list[dict]:
+def koppel_ingrepen(rijen: list[dict], ingrepen: list[dict], met_details: set[int] = frozenset(), met_brief: set[int] = frozenset()) -> list[dict]:
     """Zet `gerapporteerd` en `getarificeerd_door` (user_retool) op elke planningsrij; bij meerdere ingrepen telt de dichtstbijzijnde."""
     per_patient: dict[str, list[dict]] = {}
     for i in ingrepen:
@@ -59,7 +83,10 @@ def koppel_ingrepen(rijen: list[dict], ingrepen: list[dict]) -> list[dict]:
     for r in rijen:
         dichtbij = [i for i in per_patient.get(r["patient_id"], []) if abs((i["date_procedure"] - r["datum"]).days) <= 1]
         eerste = min(dichtbij, key=lambda i: abs((i["date_procedure"] - r["datum"]).days)) if dichtbij else None
-        uit.append({**r, "gerapporteerd": bool(dichtbij), "getarificeerd_door": eerste["user_retool"] if eerste else None})
+        uit.append({**r, "gerapporteerd": bool(dichtbij), "getarificeerd_door": eerste["user_retool"] if eerste else None,
+                   "in_v3": bool(eerste and eerste.get("imported")),
+                   "heeft_details": bool(eerste and eerste["ingreep_id"] in met_details),
+                   "heeft_brief": bool(eerste and eerste["ingreep_id"] in met_brief)})
     return uit
 
 
@@ -72,6 +99,9 @@ def _ingreep_json(r: dict) -> dict:
         "beschrijving": r["beschrijving"],
         "gerapporteerd": bool(r["gerapporteerd"]),
         "getarificeerd_door": (r.get("getarificeerd_door") or None) if r["gerapporteerd"] else None,
+        "heeft_details": bool(r.get("heeft_details")),
+        "heeft_brief": bool(r.get("heeft_brief")),
+        "in_v3": bool(r["gerapporteerd"] and r.get("in_v3")),  # ingrepen.imported: nieuwe registraties in v3 (Retool laat het leeg)
     }
 
 

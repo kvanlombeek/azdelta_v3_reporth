@@ -80,10 +80,13 @@ def test_gebruiker_buiten_de_groep_403(monkeypatch):
 def test_koppel_ingrepen_neemt_user_retool_van_dichtstbijzijnde_ingreep():
     r = {"patient_id": "P1", "datum": date(2026, 11, 24)}
     ingrepen = [
-        {"patient_id": "P1", "date_procedure": date(2026, 11, 23), "user_retool": "oud@x.be"},
-        {"patient_id": "P1", "date_procedure": date(2026, 11, 24), "user_retool": "juist@x.be"},
-        {"patient_id": "P1", "date_procedure": date(2026, 11, 20), "user_retool": "ver@x.be"},
+        {"patient_id": "P1", "date_procedure": date(2026, 11, 23), "user_retool": "oud@x.be", "ingreep_id": 4},
+        {"patient_id": "P1", "date_procedure": date(2026, 11, 24), "user_retool": "juist@x.be", "imported": True, "ingreep_id": 5},
+        {"patient_id": "P1", "date_procedure": date(2026, 11, 20), "user_retool": "ver@x.be", "ingreep_id": 3},
     ]
-    uit = dagoverzicht.koppel_ingrepen([r, {"patient_id": "P2", "datum": date(2026, 11, 24)}], ingrepen)
+    uit = dagoverzicht.koppel_ingrepen([r, {"patient_id": "P2", "datum": date(2026, 11, 24)}], ingrepen, {5}, {4})
     assert (uit[0]["gerapporteerd"], uit[0]["getarificeerd_door"]) == (True, "juist@x.be")
+    assert uit[0]["in_v3"] is True and uit[1]["in_v3"] is False
     assert (uit[1]["gerapporteerd"], uit[1]["getarificeerd_door"]) == (False, None)
+    assert (uit[0]["heeft_details"], uit[0]["heeft_brief"]) == (True, False)  # van ingreep 5, niet van de verdere ingreep 4
+    assert (uit[1]["heeft_details"], uit[1]["heeft_brief"]) == (False, False)

@@ -15,16 +15,30 @@ const verschuif = (iso: string, dagen: number) => {
 };
 const lang = (iso: string) => `${DAGEN[new Date(`${iso}T12:00:00`).getDay()]} ${iso.split("-").reverse().join("/")}`;
 
+function Vink({ aan, label, titel }: { aan: boolean; label: string; titel: string }) {
+  return (
+    <span title={`${titel}: ${aan ? "ja" : "nee"}`} className={`rounded-full px-2 py-0.5 text-xs ${aan ? "bg-accent text-accent-ink" : "bg-surface text-muted line-through"}`}>
+      <span aria-hidden="true">{aan ? "✓ " : ""}</span>{label}<span className="sr-only">: {aan ? "ja" : "nee"}</span>
+    </span>
+  );
+}
+
 function Ingreep({ i }: { i: DagIngreep }) {
   return (
-    <li className="grid grid-cols-[3rem_1fr] gap-x-3 gap-y-0.5 px-4 py-2 text-sm sm:grid-cols-[3rem_7rem_9rem_1fr_auto_12rem] sm:items-baseline">
+    <li className="grid grid-cols-[3rem_1fr] gap-x-3 gap-y-0.5 px-4 py-2 text-sm sm:grid-cols-[3rem_7rem_9rem_1fr_1.5rem_3.5rem_5rem_4rem_12rem] sm:items-baseline">
       <span className="tabular-nums text-muted">{i.tijd}</span>
       <span className="font-medium text-primary">{i.domein ?? "–"}</span>
       <span className="text-muted">{i.lateraliteit ?? "–"}</span>
       <span className="col-span-2 min-w-0 text-primary sm:col-span-1">{i.beschrijving || "Geen omschrijving"}</span>
-      <span className={`col-span-2 justify-self-start rounded-full px-2 py-0.5 text-xs sm:col-span-1 ${i.gerapporteerd ? "bg-accent text-accent-ink" : "bg-surface text-muted"}`}>
-        {i.gerapporteerd ? "Getarificeerd" : "Open"}
+      <span className={`col-span-2 text-base font-bold sm:col-span-1 ${i.gerapporteerd ? "text-green-700" : "text-red-600"}`} title={i.gerapporteerd ? "Getarificeerd" : "Nog niet getarificeerd"}>
+        <span aria-hidden="true">{i.gerapporteerd ? "✓" : "✗"}</span>
+        <span className="sr-only">{i.gerapporteerd ? "Getarificeerd" : "Nog niet getarificeerd"}</span>
       </span>
+      <span className="col-span-2 text-muted sm:col-span-1" title="Geregistreerd met de nieuwe versie (v3) of met Retool">
+        {i.gerapporteerd ? (i.in_v3 ? "v3" : "Retool") : ""}
+      </span>
+      <span className="col-span-2 sm:col-span-1">{i.gerapporteerd && <Vink aan={i.heeft_details} label="Details" titel="Detailformulier ingevuld" />}</span>
+      <span className="col-span-2 sm:col-span-1">{i.gerapporteerd && <Vink aan={i.heeft_brief} label="Brief" titel="Brief bewaard" />}</span>
       <span className="col-span-2 truncate text-xs text-muted sm:col-span-1" title="Opgeslagen door (user_retool)">{i.getarificeerd_door ?? ""}</span>
     </li>
   );
