@@ -17,7 +17,7 @@ const lang = (iso: string) => `${DAGEN[new Date(`${iso}T12:00:00`).getDay()]} ${
 
 function Ingreep({ i }: { i: DagIngreep }) {
   return (
-    <li className="grid grid-cols-[3rem_1fr] gap-x-3 gap-y-0.5 px-4 py-2 text-sm sm:grid-cols-[3rem_7rem_9rem_1fr_auto] sm:items-baseline">
+    <li className="grid grid-cols-[3rem_1fr] gap-x-3 gap-y-0.5 px-4 py-2 text-sm sm:grid-cols-[3rem_7rem_9rem_1fr_auto_12rem] sm:items-baseline">
       <span className="tabular-nums text-muted">{i.tijd}</span>
       <span className="font-medium text-primary">{i.domein ?? "–"}</span>
       <span className="text-muted">{i.lateraliteit ?? "–"}</span>
@@ -25,6 +25,7 @@ function Ingreep({ i }: { i: DagIngreep }) {
       <span className={`col-span-2 justify-self-start rounded-full px-2 py-0.5 text-xs sm:col-span-1 ${i.gerapporteerd ? "bg-accent text-accent-ink" : "bg-surface text-muted"}`}>
         {i.gerapporteerd ? "Getarificeerd" : "Open"}
       </span>
+      <span className="col-span-2 truncate text-xs text-muted sm:col-span-1" title="Opgeslagen door (user_retool)">{i.getarificeerd_door ?? ""}</span>
     </li>
   );
 }

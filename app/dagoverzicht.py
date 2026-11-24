@@ -10,7 +10,7 @@ from itertools import groupby
 from psycopg.rows import dict_row
 
 from app import db
-from app.planning import PLANNING_KOLOMMEN, _met_gerapporteerd, tijd
+from app.planning import PLANNING_KOLOMMEN, tijd
 from app.tarificatie import LATERALITEIT
 
 # Zelfde datumfilter als de weekplanning (ISO-tekst, zodat idx_patient_date_procedure bruikbaar blijft).
@@ -26,6 +26,13 @@ WHERE p.ortho_group = %(ortho_group)s
   AND p.geplande_procedure->>'date_procedure' < %(tot)s
 """
 
+# Zelfde "gerapporteerd"-regel als de weekplanning (ingreep tot 1 dag voor of na de geplande datum), maar met de gebruiker die ze opsloeg.
+INGREPEN_SQL = """
+SELECT patient_id, date_procedure, user_retool
+FROM procedures_production.ingrepen
+WHERE patient_id = ANY(%(patient_ids)s)
+"""
+
 ONBEKENDE_CAMPUS = "Campus onbekend"
 ONBEKENDE_ZAAL = "Zaal onbekend"
 ONBEKENDE_ARTS = "Arts onbekend"
@@ -36,7 +43,24 @@ async def ingrepen_van_dag(ortho_group: str, dag: date) -> list[dict]:
     async with db.pool.connection(timeout=5) as conn:
         cur = conn.cursor(row_factory=dict_row)
         await cur.execute(DAG_SQL, params)
-        return await _met_gerapporteerd(cur, await cur.fetchall())
+        rijen = await cur.fetchall()
+        if not rijen:
+            return []
+        await cur.execute(INGREPEN_SQL, {"patient_ids": sorted({r["patient_id"] for r in rijen})})
+        return koppel_ingrepen(rijen, await cur.fetchall())
+
+
+def koppel_ingrepen(rijen: list[dict], ingrepen: list[dict]) -> list[dict]:
+    """Zet `gerapporteerd` en `getarificeerd_door` (user_retool) op elke planningsrij; bij meerdere ingrepen telt de dichtstbijzijnde."""
+    per_patient: dict[str, list[dict]] = {}
+    for i in ingrepen:
+        per_patient.setdefault(i["patient_id"], []).append(i)
+    uit = []
+    for r in rijen:
+        dichtbij = [i for i in per_patient.get(r["patient_id"], []) if abs((i["date_procedure"] - r["datum"]).days) <= 1]
+        eerste = min(dichtbij, key=lambda i: abs((i["date_procedure"] - r["datum"]).days)) if dichtbij else None
+        uit.append({**r, "gerapporteerd": bool(dichtbij), "getarificeerd_door": eerste["user_retool"] if eerste else None})
+    return uit
 
 
 def _ingreep_json(r: dict) -> dict:
@@ -47,6 +71,7 @@ def _ingreep_json(r: dict) -> dict:
         "lateraliteit": LATERALITEIT.get(r.get("lateraliteit") or "") or (r.get("lateraliteit") or None),
         "beschrijving": r["beschrijving"],
         "gerapporteerd": bool(r["gerapporteerd"]),
+        "getarificeerd_door": (r.get("getarificeerd_door") or None) if r["gerapporteerd"] else None,
     }
 
 

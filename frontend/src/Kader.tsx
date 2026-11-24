@@ -22,7 +22,7 @@ const MENU: (Link | { naam: string; icoon: ReactNode; kinderen: Link[] })[] = [
   { naam: "Zoek patiënt", pad: "/patienten", icoon: <IcoonZoeken /> },
   { naam: "Ingrepen", pad: "/ingrepen", icoon: <IcoonTabel /> },
   { naam: "Chat", pad: "/chat", icoon: <IcoonChat /> },
-  { naam: "Rapporten", icoon: <IcoonRapporten />, kinderen: [{ naam: "AI-brieven", pad: "/brieven-overzicht" }] },
+  { naam: "Rapporten", icoon: <IcoonRapporten />, kinderen: [{ naam: "Dagoverzicht", pad: "/dagoverzicht" }, { naam: "AI-brieven", pad: "/brieven-overzicht" }] },
 ];
 
 const isActief = (pad: string) => (pad === "/" ? window.location.pathname === "/" : window.location.pathname.startsWith(pad));

@@ -75,3 +75,15 @@ def test_standaard_vandaag_en_ongeldige_datum(monkeypatch):
 def test_gebruiker_buiten_de_groep_403(monkeypatch):
     fake(monkeypatch, [rij()], artsen=[{"naam": "x", "email": "iemand@elders.be"}])
     assert login(monkeypatch).get("/api/dagoverzicht").status_code == 403
+
+
+def test_koppel_ingrepen_neemt_user_retool_van_dichtstbijzijnde_ingreep():
+    r = {"patient_id": "P1", "datum": date(2026, 11, 24)}
+    ingrepen = [
+        {"patient_id": "P1", "date_procedure": date(2026, 11, 23), "user_retool": "oud@x.be"},
+        {"patient_id": "P1", "date_procedure": date(2026, 11, 24), "user_retool": "juist@x.be"},
+        {"patient_id": "P1", "date_procedure": date(2026, 11, 20), "user_retool": "ver@x.be"},
+    ]
+    uit = dagoverzicht.koppel_ingrepen([r, {"patient_id": "P2", "datum": date(2026, 11, 24)}], ingrepen)
+    assert (uit[0]["gerapporteerd"], uit[0]["getarificeerd_door"]) == (True, "juist@x.be")
+    assert (uit[1]["gerapporteerd"], uit[1]["getarificeerd_door"]) == (False, None)

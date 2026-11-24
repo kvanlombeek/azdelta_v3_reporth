@@ -325,6 +325,7 @@ export type DagIngreep = {
   lateraliteit: string | null;
   beschrijving: string | null;
   gerapporteerd: boolean;
+  getarificeerd_door: string | null; // user_retool van de ingreep
 };
 export type DagOverzicht = {
   datum: string;
