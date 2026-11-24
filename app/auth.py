@@ -169,13 +169,14 @@ async def verleng(request: Request):
 
 @router.get("/logout")
 async def logout(request: Request):
+    """Sessie wissen en terug naar Reporth (/afgemeld).
+
+    Bewust niet via het uitlogeindpunt van Microsoft: zonder id_token_hint/logout_hint (de sessie bewaart
+    geen tokens) toont Microsoft een accountkeuze en stuurt het niet betrouwbaar terug. De Microsoft-sessie
+    blijft dus bestaan; sign-in frequency/Conditional Access in Entra is de plek om dat te beperken.
+    """
     request.session.clear()
-    if settings.demo_mode:
-        return _naar_frontend()  # "afmelden" = opnieuw beginnen met een lege sessie
-    query = urlencode({"post_logout_redirect_uri": settings.post_logout_uri})
-    return RedirectResponse(
-        f"https://login.microsoftonline.com/{settings.authority}/oauth2/v2.0/logout?{query}", status_code=303
-    )
+    return _naar_frontend() if settings.demo_mode else _naar_frontend("/afgemeld")  # demo: opnieuw beginnen
 
 
 @router.get("/logged-out")

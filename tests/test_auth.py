@@ -140,14 +140,12 @@ def test_guest_login_uses_reporth_tenant(client, monkeypatch):
     assert client.get("/auth/me").json()["tid"] == "de5dcc4b-b4d4-4eca-8851-2cb8bdd62c7b"
 
 
-def test_logout_clears_session_and_redirects_to_microsoft(client, monkeypatch):
+def test_logout_wist_de_sessie_en_gaat_naar_afgemeld(client, monkeypatch):
     fake_token(monkeypatch, user())
     client.get("/auth/callback?code=x&state=y")
     r = client.get("/auth/logout")
     assert r.status_code == 303
-    assert r.headers["location"].startswith(
-        "https://login.microsoftonline.com/organizations/oauth2/v2.0/logout?post_logout_redirect_uri=http%3A%2F%2Ftestserver%2Fauth%2Flogged-out"
-    )
+    assert r.headers["location"] == "/afgemeld"
     assert client.get("/api/planning").status_code == 401
 
 

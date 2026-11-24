@@ -72,7 +72,7 @@ Taal: code, commentaar, UI, logs en docs in het **Nederlands**, ook domein-ident
 
 Navigatie: `MENU` in `frontend/src/Kader.tsx` (losse links en uitklapmenu's, bv. Tabellen > AI-brieven).
 
-Frontend-routes: `/`, `/aanmelden`, `/afgemeld`, `/fout`, `/ingrepen`, `/patienten`, `/tarificatie/nieuw/...`, `/tarificatie/ingreep/{id}`, `/detailformulier/{formulier}/{id}`, `/brief/{id}`, `/brieven-overzicht`, `/chat`, `/chat-logboek` (admin). Auth-endpoints: `/auth/login`, `/auth/callback`, `/auth/me`, `/auth/logout`, `/auth/logged-out`, `/auth/dev` (enkel lokaal).
+Frontend-routes: `/`, `/aanmelden`, `/afgemeld`, `/fout`, `/ingrepen`, `/patienten`, `/tarificatie/nieuw/...`, `/tarificatie/ingreep/{id}`, `/detailformulier/{formulier}/{id}`, `/brief/{id}`, `/brieven-overzicht`, `/chat`, `/chat-logboek` (admin). Auth-endpoints: `/auth/login`, `/auth/callback`, `/auth/me`, `/auth/logout` (wist de sessie en gaat naar `/afgemeld`, bewust niet via Microsoft), `/auth/verleng`, `/auth/logged-out`, `/auth/dev` (enkel lokaal).
 
 ## Frontend
 
