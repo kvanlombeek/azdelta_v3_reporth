@@ -82,8 +82,22 @@ DELETE_PROCEDURES_SQL = "DELETE FROM procedures_production.procedures_ingrepen_a
 DELETE_TARIEF_SQL = "DELETE FROM procedures_production.tarificaties_ingrepen_autoid WHERE ingreep_id = %(ingreep_id)s"
 INSERT_PROCEDURE_SQL = """
 INSERT INTO procedures_production.procedures_ingrepen_autoid
-    (ingreep_id, procedure_key, procedure_name, nomenclatuur, stralen, n_waarde, lateraliteit)
-VALUES (%(ingreep_id)s, %(procedure_key)s, %(procedure_name)s, %(nomenclatuur)s, %(stralen)s, %(n_waarde)s, %(lateraliteit)s)
+    (ingreep_id, procedure_key, procedure_name, nomenclatuur, stralen, n_waarde, lateraliteit, detailformulier, details, notitie)
+VALUES (%(ingreep_id)s, %(procedure_key)s, %(procedure_name)s, %(nomenclatuur)s, %(stralen)s, %(n_waarde)s, %(lateraliteit)s,
+        %(detailformulier)s, %(details)s, %(notitie)s)
+"""
+# Details en notitie van de bestaande rijen, om over te nemen als de client ze niet meestuurt (zie `procedure_details`).
+BESTAANDE_DETAILS_SQL = """
+SELECT procedure_key, lateraliteit, detailformulier, details, notitie
+FROM procedures_production.procedures_ingrepen_autoid
+WHERE ingreep_id = %(ingreep_id)s AND (details IS NOT NULL OR notitie IS NOT NULL)
+ORDER BY procedure_id
+"""
+# De spiegel: het formulier van de hoofdprocedure blijft tot de go-live ook in `ingrepen` staan (Retool, brief, prefills, chat).
+# Alleen als het formulier er een is dat v3 beheert: de details van een Retool-ingreep (`Algemeen`, formulieren die v3 niet kent) blijven altijd staan.
+WIS_DETAILS_SQL = """
+UPDATE procedures_production.ingrepen SET details = NULL, detailformulier = NULL
+WHERE ingreep_id = %(ingreep_id)s AND detailformulier = ANY(%(beheerd)s)
 """
 INSERT_TARIEF_SQL = """
 INSERT INTO procedures_production.tarificaties_ingrepen_autoid
@@ -162,6 +176,10 @@ async def voorbereiden(ortho_group: str, v: dict, gebruiker_email: str, patient_
         raise OpslagFout("Onbekende procedure.")
     except tarificatie_codes.OngeldigeKeuze:
         raise OpslagFout("Ongeldige straalkeuze voor een procedure.")
+    if patient_id is not None:  # nieuwe ingreep: bij knipmesvinger en hamerteen/klauwteen moeten de stralen aangeduid zijn
+        for p in gekozen:
+            if p.get("straalkeuze") and any(straal is None for _, straal in keuzes[p["procedure_key"]]):
+                raise OpslagFout(f"Duid de stralen aan van {p['procedure_name']}.")
 
     # Omschrijving en N-waarde komen uit de database. Een code die daar ontbreekt of bij het andere verblijf staat
     # (fouten in de catalogus) wordt toch bewaard: de arts heeft ze gekozen, de tarificatie mag niet vastlopen.
@@ -201,7 +219,10 @@ async def voorbereiden(ortho_group: str, v: dict, gebruiker_email: str, patient_
     }
     sciensano = any(is_sciensano(formulier_voor(p["procedure_key"], p["detail_formulier"])) for p in gekozen)
     hoogste_n = max((tarificatie_codes.n_getal(r["n_waarde"]) for r in procedure_rijen), default=0)
-    return {"ingreep": ingreep, "procedures": procedure_rijen, "tarief": tarief, "sciensano": sciensano, "hoogste_n": hoogste_n, "hulp": v["hulp"]}
+    return {
+        "ingreep": ingreep, "procedures": procedure_rijen, "tarief": tarief, "sciensano": sciensano, "hoogste_n": hoogste_n, "hulp": v["hulp"],
+        "gekozen": gekozen,  # voor `procedure_details.valideer`
+    }
 
 
 def samenvoegen(bestaand: tuple, ingreep: dict) -> dict:
@@ -243,12 +264,39 @@ async def bewaar(ingreep_id: int | None, rijen: dict) -> int:
             if rij is None:
                 raise IngreepOnbekend
             nieuw_id = rij[0]
+            procedures = rijen["procedures"]
             if ingreep_id is not None:
+                if rijen.get("procedure_details") is None:  # de client stuurde geen details mee: wat er stond blijft staan
+                    await cur.execute(BESTAANDE_DETAILS_SQL, {"ingreep_id": nieuw_id})
+                    procedures = _bestaande_overnemen(procedures, await cur.fetchall())
                 await cur.execute(DELETE_PROCEDURES_SQL, {"ingreep_id": nieuw_id})
                 await cur.execute(DELETE_TARIEF_SQL, {"ingreep_id": nieuw_id})
-            await cur.executemany(INSERT_PROCEDURE_SQL, [{**r, "ingreep_id": nieuw_id} for r in rijen["procedures"]])
+            await cur.executemany(INSERT_PROCEDURE_SQL, [_procedurerij(r, nieuw_id) for r in procedures])
             await cur.executemany(INSERT_TARIEF_SQL, [{**r, "ingreep_id": nieuw_id} for r in rijen["tarief"]])
+            spiegel = rijen.get("spiegel")
+            if spiegel and spiegel.get("details"):
+                await cur.execute(UPDATE_DETAILS_SQL, {"ingreep_id": nieuw_id, "formulier": spiegel["formulier"], "details": Jsonb(spiegel["details"])})
+            elif spiegel and ingreep_id is not None:  # alle details zijn weggehaald: ook de kopie bij de ingreep
+                await cur.execute(WIS_DETAILS_SQL, {"ingreep_id": nieuw_id, "beheerd": spiegel.get("beheerd", [])})
     return nieuw_id
+
+
+def _procedurerij(r: dict, ingreep_id: int) -> dict:
+    """De parameters van één procedurerij; de kolommen voor details en notitie zijn leeg als er niets is."""
+    return {**r, "ingreep_id": ingreep_id, "detailformulier": r.get("detailformulier"), "notitie": r.get("notitie"),
+            "details": Jsonb(r["details"]) if r.get("details") else None}
+
+
+def _bestaande_overnemen(procedures: list[dict], bestaand: list[tuple]) -> list[dict]:
+    """De nieuwe procedurerijen met de details en notitie die er per (procedure, lateraliteit) al stonden (de eerste rij met een waarde wint)."""
+    per: dict[tuple, dict] = {}
+    for key, lateraliteit, formulier, details, notitie in bestaand:
+        e = per.setdefault((key, lateraliteit), {"detailformulier": None, "details": None, "notitie": None})
+        if e["details"] is None and details:
+            e["detailformulier"], e["details"] = formulier, details
+        if e["notitie"] is None and notitie:
+            e["notitie"] = notitie
+    return [{**r, **per.get((r["procedure_key"], r.get("lateraliteit")), {})} for r in procedures]
 
 
 _SLEUTEL = re.compile(r"^[A-Za-z0-9_]{1,120}$")

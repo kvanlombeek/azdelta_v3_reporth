@@ -5,6 +5,14 @@ export const IcoonOpslaan = () => (
   <svg {...basis}><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z" /><path d="M17 21v-8H7v8M7 3v5h8" /></svg>
 );
 
+export const IcoonFormulier = () => (
+  <svg {...basis}><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" /><path d="M14 3v5h5M9 13h6M9 17h6" /></svg>
+);
+
+export const IcoonNotitie = () => (
+  <svg {...basis}><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z" /></svg>
+);
+
 export const IcoonVolgende = () => (
   <svg {...basis}><path d="M5 12h14M13 6l6 6-6 6" /></svg>
 );

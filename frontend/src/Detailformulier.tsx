@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { ApiFout, bewaarDetailformulier, haalDetailformulier } from "./api";
 import { Kader } from "./Kader";
-import { codesPerSectie, metGeldigeKeuzes, metVoorstellen, sectieZichtbaar, soortVan, naarDetails, sectiesOk, snelInvullen, uitDetails, velden as bereken, wijzig } from "./formulieren/engine";
+import { codesPerSectie, metGeldigeKeuzes, opslagSleutel, metVoorstellen, sectieZichtbaar, soortVan, naarDetails, sectiesOk, snelInvullen, uitDetails, velden as bereken, wijzig } from "./formulieren/engine";
 import { isLeeg, vandaag } from "./formulieren/hulp";
 import { FORMULIEREN } from "./formulieren";
 import { KOP } from "./formulieren/types";
@@ -86,7 +86,13 @@ function PrefillKeuze({ aantal, kies }: { aantal: number; kies: (gebruik: boolea
   );
 }
 
-function DetailFormulierInhoud({ config, data }: { config: FormulierConfig; data: Antwoord }) {
+// In de popup van de tarificatie (nog geen ingreep): "Klaar" geeft de ingevulde details terug in plaats van ze te bewaren.
+export type PopupProps = {
+  onKlaar: (details: Record<string, string | string[]>) => void;
+  gedeeld?: Record<string, string | string[]>; // voorstellen uit het formulier van een andere procedure van dezelfde ingreep (zie formulieren/gedeeld.ts)
+};
+
+export function DetailFormulierInhoud({ config, data, popup }: { config: FormulierConfig; data: Antwoord; popup?: PopupProps }) {
   const { secties } = config;
   const sectieCodes = useMemo(() => codesPerSectie(config), [config]);
   const bron = (c: string) => config.optiesVan?.[c] ?? c;
@@ -102,7 +108,9 @@ function DetailFormulierInhoud({ config, data }: { config: FormulierConfig; data
   const [start] = useState(() => {
     const bewaard = uitDetails(config, data.details);
     if (Object.keys(bewaard).length > 0) return { waarden: metGeldigeKeuzes(bewaard, opties), voorgesteld: {} as Record<string, "arts" | "groep"> };
-    const nieuw = metVoorstellen(config, data.prefills ?? {}, config.beginwaarden?.(data), opties);
+    // Wat de arts bij een andere procedure van deze ingreep al invulde (anesthesie, postoperatief, …) gaat voor de voorstellen uit eerdere ingrepen.
+    const gedeeld = Object.fromEntries(Object.entries(popup?.gedeeld ?? {}).map(([code, waarde]) => [opslagSleutel(config, code), { waarde, bron: "arts" as const }]));
+    const nieuw = metVoorstellen(config, { ...(data.prefills ?? {}), ...gedeeld }, config.beginwaarden?.(data), opties);
     if (sectieCodes.flat().includes("DT_DISCHARGE") && isLeeg(nieuw.waarden.DT_DISCHARGE)) nieuw.waarden = { ...nieuw.waarden, DT_DISCHARGE: vandaag() };
     return nieuw;
   });
@@ -139,6 +147,7 @@ function DetailFormulierInhoud({ config, data }: { config: FormulierConfig; data
   };
   const kanOpslaan = ok.slice(0, verplicht).every(Boolean);
   const bewaar = () => {
+    if (popup) return popup.onKlaar(naarDetails(config, waarden, status));
     setBezig(true);
     setOpslagFout(null);
     bewaarDetailformulier(config.naam, data.ingreep.ingreep_id, naarDetails(config, waarden, status))
@@ -162,6 +171,8 @@ function DetailFormulierInhoud({ config, data }: { config: FormulierConfig; data
 
   return (
     <div>
+      {!popup && (
+        <>
       <a href="/ingrepen" className={`text-sm font-medium text-primary hover:underline ${FOCUS}`}>‹ Terug naar ingrepen</a>
       <h1 className="mt-2 text-2xl font-semibold tracking-tight text-primary">{config.titel}</h1>
       <p className="mt-1 text-sm text-muted">
@@ -172,6 +183,9 @@ function DetailFormulierInhoud({ config, data }: { config: FormulierConfig; data
         <span className="text-muted">Getarificeerde procedures: </span>
         {data.procedures.map((p) => `${p.procedure_key} ${p.naam ?? ""}`.trim()).join(", ") || "–"}
       </p>
+
+        </>
+      )}
 
       <nav aria-label="Secties" className="sticky top-0 z-10 -mx-1 mt-4 flex gap-1 overflow-x-auto border-b border-line bg-white/95 px-1 py-2 backdrop-blur">
         {secties.map((sectie, i) => sectieZichtbaar(config, i, waarden) && (
@@ -246,7 +260,7 @@ function DetailFormulierInhoud({ config, data }: { config: FormulierConfig; data
       <div className="mt-6 flex items-center gap-3">
         <button type="button" disabled={!kanOpslaan || bezig} onClick={bewaar}
           className={KNOP_ACCENT}>
-          <IcoonOpslaan />{bezig ? "Opslaan…" : "Opslaan"}
+          <IcoonOpslaan />{popup ? "Klaar" : bezig ? "Opslaan…" : "Opslaan"}
         </button>
         {!kanOpslaan && <span className="text-xs text-muted">De secties met een vinkje moeten in orde zijn om op te slaan.</span>}
         {opslagFout && <span role="alert" className="text-sm text-red-700">{opslagFout}</span>}

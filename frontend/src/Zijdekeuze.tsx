@@ -1,61 +1,43 @@
-import { foutmelding, gekozenZijden, kopZijden, STRALEN, zijdeRijen, type Gekozen, type Zijde } from "./zijden";
+import { STRALEN, isNietVanToepassing, type Gekozen, type Zijde } from "./zijden";
 
-const FOCUS = "peer-focus-visible:ring-2 peer-focus-visible:ring-primary/40";
+// Afgekort, zodat de keuzelijst smal blijft; de volledige naam staat in de tooltip en voor schermlezers.
+const ZIJDEN: [Zijde, string, string][] = [["Links", "L", "Links"], ["Rechts", "R", "Rechts"], ["Geen", "n.v.t.", "Niet van toepassing"]];
 
-// Eén aanvinkbaar vakje; zijden en stralen hebben dezelfde vorm.
-function Vakje({ label, aan, fout, onChange, aria }: { label: string; aan: boolean; fout?: boolean; onChange: () => void; aria?: string }) {
+// Kleine keuzelijst links van de procedurenaam: Links, Rechts of n.v.t. `bezet`: de zijden die een andere rij van dezelfde procedure al heeft.
+// Bij "niet van toepassing" bovenaan is er niets te kiezen.
+export function Zijdeselect({ g, kop, bezet, toonFout, onChange }: {
+  g: Gekozen; kop: string; bezet: Zijde[]; toonFout: boolean; onChange: (g: Gekozen) => void;
+}) {
+  if (isNietVanToepassing(kop)) return null;
+  const fout = toonFout && !g.zijde;
   return (
-    <label className="cursor-pointer">
-      <input type="checkbox" checked={aan} onChange={onChange} aria-label={aria} className="peer sr-only" />
-      <span className={`flex h-7 min-w-7 items-center justify-center rounded-md px-2 text-sm ring-1 ${fout ? "text-red-600 ring-red-400" : "ring-line"} peer-checked:bg-surface peer-checked:font-semibold peer-checked:text-primary peer-checked:ring-2 peer-checked:ring-primary ${FOCUS}`}>
-        {label}
-      </span>
-    </label>
+    <select
+      value={g.zijde ?? ""} onChange={(e) => onChange({ ...g, zijde: (e.target.value || null) as Zijde | null })}
+      aria-label={`Zijde van ${g.procedure.procedure_name}`} aria-invalid={fout} title={ZIJDEN.find(([z]) => z === g.zijde)?.[2] ?? "Kies links (L), rechts (R) of niet van toepassing"}
+      className={`w-[4.75rem] flex-none rounded-md border bg-white px-2 py-1.5 text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 ${fout ? "border-red-500 text-red-600" : "border-line"}`}
+    >
+      <option value="" disabled>Zijde</option>
+      {ZIJDEN.map(([z, label, volledig]) => <option key={z} value={z} title={volledig} disabled={bezet.includes(z)}>{label}</option>)}
+    </select>
   );
 }
 
-// Zijde (en straal) van één gekozen procedure. De lateraliteit bovenaan is de voorinvulling.
-export function Zijdekeuze({ g, kop, toonFout, onChange }: {
-  g: Gekozen; kop: string; toonFout: boolean; onChange: (g: Gekozen) => void;
-}) {
-  const melding = toonFout ? foutmelding(g, kop) : null;
-
-  if (!g.procedure.verschillende_stralen) {
-    if (zijdeRijen(kop)[0] === "Geen") return null;
-    const nu = gekozenZijden(g, kop);
-    const wissel = (z: Zijde) =>
-      onChange({ ...g, zijden: (["Links", "Rechts"] as Zijde[]).filter((x) => (x === z ? !nu.includes(z) : nu.includes(x))) });
-    return (
-      <div className="flex flex-none flex-col items-end gap-1" role="group" aria-label={`Zijde van ${g.procedure.procedure_name}`}>
-        <div className="flex gap-1.5">
-          {(["Links", "Rechts"] as Zijde[]).map((z) => (
-            <Vakje key={z} label={z} aan={nu.includes(z)} fout={!!melding} onChange={() => wissel(z)} />
-          ))}
-        </div>
-        {melding && <span role="alert" className="text-xs text-red-600">{melding}</span>}
-      </div>
-    );
-  }
-
-  const wisselStraal = (z: Zijde, n: number) => {
-    const huidig = g.stralen[z];
-    const nieuw = huidig.includes(n) ? huidig.filter((x) => x !== n) : [...huidig, n].sort();
-    onChange({ ...g, stralen: { ...g.stralen, [z]: nieuw } });
-  };
-  const verwacht = kopZijden(kop);
-  const vakjes = (z: Zijde) =>
-    STRALEN.map((n) => <Vakje key={n} label={String(n)} aan={g.stralen[z].includes(n)} onChange={() => wisselStraal(z, n)} aria={`Straal ${n}`} />);
-  const rij = (z: Zijde, label: string) => (
-    <div role="group" aria-label={label} className="flex items-center gap-2">
-      <span className={`w-12 text-right text-xs ${verwacht.includes(z) && g.stralen[z].length === 0 ? "font-semibold text-primary" : "font-medium text-muted"}`}>{label}</span>
-      <div className="flex gap-1.5">{vakjes(z)}</div>
-    </div>
-  );
-  // Rechts uitgelijnd, op dezelfde plaats als de vinkjes Links/Rechts bij procedures zonder stralen.
+// Straalkeuze naast de zijde, enkel bij procedures waar de tarificatie per straal rekent (knipmesvinger, hamerteen/klauwteen):
+// elke gekozen straal geeft de hoofdcode één keer. Zonder straal rekent de hoofdcode één keer per zijde.
+export function Straalkeuze({ g, toonFout, onChange }: { g: Gekozen; toonFout: boolean; onChange: (g: Gekozen) => void }) {
+  if (!g.procedure.straalkeuze) return null;
+  const wissel = (n: number) => onChange({ ...g, stralen: g.stralen.includes(n) ? g.stralen.filter((s) => s !== n) : [...g.stralen, n].sort() });
+  const fout = toonFout && g.stralen.length === 0;
   return (
-    <div className="flex flex-none flex-col items-end gap-1.5">
-      {zijdeRijen(kop)[0] === "Geen" ? rij("Geen", "Straal") : (<>{rij("Links", "Links")}{rij("Rechts", "Rechts")}</>)}
-      {melding && <p role="alert" className="text-xs text-red-600">{melding}</p>}
+    <div role="group" aria-invalid={fout} aria-label={`Stralen van ${g.procedure.procedure_name}`} className="flex flex-none items-center gap-1" title="Op welke stralen (vinger of teen) gebeurde de ingreep? Elke straal wordt apart aangerekend.">
+      <span className={`text-xs ${fout ? "text-red-600" : "text-muted"}`}>Straal<span className="text-red-600" aria-label="verplicht"> *</span></span>
+      {STRALEN.map((n) => {
+        const aan = g.stralen.includes(n);
+        return (
+          <button key={n} type="button" aria-pressed={aan} onClick={() => wissel(n)}
+            className={`h-7 w-7 rounded-md text-xs font-medium ring-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 ${aan ? "bg-primary text-white ring-primary" : fout ? "bg-white text-red-600 ring-red-500" : "bg-white text-muted ring-line hover:bg-surface hover:text-primary"}`}>{n}</button>
+        );
+      })}
     </div>
   );
 }

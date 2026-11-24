@@ -8,7 +8,8 @@ import { Procedures } from "./Procedures";
 import { Tarificatie } from "./Tarificatie";
 import { DATUM_INPUT, INPUT, SELECT, Keuzerondjes, Uitklapknop, Veld } from "./velden";
 import type { Markers, Rij, TarificatieAntwoord } from "./types";
-import { foutmelding, nieuweKeuze, selecties, type Gekozen, type Zijde } from "./zijden";
+import { foutmelding, gekozenUitSelecties, heeftDetails, inhoudUitOpslag, procedureDetails, procedureSelecties, type Gekozen, type Inhoud } from "./zijden";
+import { heeftFormulier } from "./formulieren";
 import { IcoonVolgende, KNOP_ACCENT } from "./Icoon";
 
 const GEHOSPITALISEERD = "Gehospitaliseerd";
@@ -45,14 +46,6 @@ export function valideer(w: Waarden): Fouten {
 
 // Beginwaarden komen uit de planning (of straks een bestaande ingreep, of blanco): het formulier
 // kijkt enkel naar `voorinvulling` en weet niet waar die vandaan komt.
-// De opgeslagen (zijde, straal)-rijen terug naar de keuze zoals de arts ze maakte.
-function gekozenUitOpslag({ procedure, selecties }: NonNullable<TarificatieAntwoord["opgeslagen"]>["procedures"][number]): Gekozen {
-  const g = nieuweKeuze(procedure);
-  g.zijden = [...new Set(selecties.map((s) => s.zijde))] as Zijde[];
-  for (const s of selecties) if (s.straal) g.stralen[s.zijde].push(s.straal);
-  return g;
-}
-
 export function TarificatieFormulier({ antwoord }: { antwoord: TarificatieAntwoord }) {
   const { voorinvulling: v, opties, opgeslagen } = antwoord;
   // Een bestaande ingreep opent met alles ingevuld en ingeklapt, de tarificatie zoals opgeslagen.
@@ -79,7 +72,9 @@ export function TarificatieFormulier({ antwoord }: { antwoord: TarificatieAntwoo
   const [kaart2, setKaart2] = useState(!!opgeslagen); // verschijnt na "Volgende" en blijft daarna staan
   const [kaart2Open, setKaart2Open] = useState(false);
   const [kaart3, setKaart3] = useState(!!opgeslagen);
-  const [gekozen, setGekozen] = useState<Gekozen[]>(() => (opgeslagen?.procedures ?? []).map(gekozenUitOpslag));
+  const [gekozen, setGekozen] = useState<Gekozen[]>(() => (opgeslagen?.procedures ?? []).flatMap((p) => gekozenUitSelecties(p.procedure, p.selecties)));
+  // Details en snelle notitie per rij (popups in de procedurekaart); ze gaan mee met het opslaan.
+  const [inhoud, setInhoud] = useState<Inhoud>(() => inhoudUitOpslag(gekozen, opgeslagen?.procedure_details));
   // Kwalitatieve markers. Een bestaande ingreep toont wat er staat; zonder enige marker telt dat als "Geen van bovenstaande".
   const [markers, setMarkers] = useState<Markers>(opgeslagen?.markers ?? GEEN_MARKERS);
   const [geenMarkers, setGeenMarkers] = useState(!!opgeslagen && !(markers.revisie || markers.infectie || markers.amyloidose || markers.markering));
@@ -155,7 +150,15 @@ export function TarificatieFormulier({ antwoord }: { antwoord: TarificatieAntwoo
   };
 
   // Slaat de ingreep op (nieuw of bijgewerkt) en geeft het ingreep_id terug; fouten gaan naar de tarificatiekaart.
+  const formulierVan = (g: Gekozen) => {
+    const f = catalogus?.procedures.find((p) => p.procedure_key === g.procedure.procedure_key)?.detail_formulier;
+    return heeftFormulier(f) ? f : null;
+  };
   const bewaar = (rijen: Rij[]): Promise<number> => {
+    if (!catalogus) return Promise.reject(new Error("De procedurelijst is nog niet geladen. Probeer het zo opnieuw."));
+    // Een nieuwe ingreep heeft het formulier van elke procedure met een verplicht formulier ingevuld nodig (Sciensano e.a.; de server controleert dit ook).
+    const ontbrekend = opgeslagen ? undefined : gekozen.find((g) => catalogus.procedures.find((p) => p.procedure_key === g.procedure.procedure_key)?.detail_verplicht && !heeftDetails(inhoud[g.id], formulierVan(g)));
+    if (ontbrekend) return Promise.reject(new Error(`Vul eerst het detailformulier in van ${ontbrekend.procedure.procedure_name} (verplicht).`));
     if (hulpOntbreekt) {
       naarHulp();
       return Promise.reject(new Error(`Duid een assistent of collega arts aan (verplicht bij een N-waarde hoger dan ${drempel}).`));
@@ -174,10 +177,11 @@ export function TarificatieFormulier({ antwoord }: { antwoord: TarificatieAntwoo
     const verzoek = {
       datum: w.datum, campus_code: w.campus_code, opname_id: w.opname_id, ambulant_gehospitaliseerd: w.ambulant_gehospitaliseerd,
       arts_email: w.arts_email, hulp: w.hulp || "geen", hulp_id: w.hulp === "assistent" || w.hulp === "collega" ? w.hulp_id : null, regio: w.regio, lateraliteit: w.lateraliteit,
-      procedures: gekozen.map((g) => ({ procedure_key: g.procedure.procedure_key, selecties: selecties(g, w.lateraliteit) })),
+      procedures: procedureSelecties(gekozen, w.lateraliteit),
       rijen: rijen.map((r) => ({ code: r.code, zijde: r.zijde, straal: r.straal })),
       ...(comorb.codes.length > 0 && { comorbiditeit: comorb }),
       markers,
+      procedure_details: procedureDetails(gekozen, inhoud, w.lateraliteit, formulierVan),
     };
     const opslag = opgeslagen
       ? bewaarBestaandeTarificatie(verzoek, opgeslagen.ingreep_id)
@@ -311,7 +315,7 @@ export function TarificatieFormulier({ antwoord }: { antwoord: TarificatieAntwoo
       {kaart2 && (
         <Procedures
           startzoek={v.beschrijving} gematcht={antwoord.gematchte_procedures} regio={w.regio} verblijf={w.ambulant_gehospitaliseerd} lateraliteit={w.lateraliteit}
-          gekozen={gekozen} setGekozen={setGekozen}
+          gekozen={gekozen} setGekozen={setGekozen} inhoud={inhoud} setInhoud={setInhoud} nieuweIngreep={!opgeslagen}
           open={kaart2Open} klaar={kaart3} onToggle={() => setKaart2Open(!kaart2Open)}
           onVolgende={() => { setKaart2Open(false); setKaart3(true); }}
         />

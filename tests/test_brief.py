@@ -259,7 +259,7 @@ def test_prompt_volgorde_en_lege_blokken_weggelaten():
     tags = [t for t in ("patient_informatie", "ingreep_informatie", "peroperatieve_details", "knie_tkp_details", "stijlbrief") if f"<{t}>" in prompt]
     assert tags == ["patient_informatie", "ingreep_informatie", "peroperatieve_details", "knie_tkp_details", "stijlbrief"]
     assert prompt.index("<patient_informatie>") < prompt.index("<ingreep_informatie>") < prompt.index("<stijlbrief>")
-    assert "postoperatieve_instructies" not in prompt and "voorbeeldbrieven" not in prompt  # leeg
+    assert "<postoperatieve_instructies>" not in prompt and "<voorbeeldbrieven>" not in prompt  # leeg (de instructies noemen de tags wel)
     assert "Implantaat bij knieprothese: unicondylaire knieprothese" in prompt and "466873001" not in prompt  # geen codes naar het model
     assert "Type anesthesie: Locoregionaal" in prompt and "27372005" not in prompt
     assert "1. TKP | Links" in prompt and "dr.test@azdelta.be" not in prompt  # e-mailadres van de arts gaat niet mee
@@ -668,3 +668,86 @@ def test_markers_gaan_enkel_naar_de_brief_als_ze_aan_staan():
         "revisie": "ja", "infectie": "ja", "infectie_informatie": "Trauma", "infectie_extra_tekst": "MRSA",
         "amyloidose_biopsie": "ja", "markering": "ja", "markering_tekst": "Let op",
     }
+
+
+# --- Meerdere formulieren en notities per rij (procedure + zijde) ---
+
+THP_VELDEN = {"CD_THP_FEMO_NAME": {"label": "Femurcomponent", "opties": [{"label": "Femur X", "waarde": "x1"}]}}
+LINKS, RECHTS = "7771000", "24028007"
+
+
+def rij_van(key, naam, lateraliteit, formulier=None, details=None, notitie=None):
+    return {"procedure_key": key, "procedure_name": naam, "description_snomed": None, "snomed_code_main": None, "lateraliteit": lateraliteit,
+            "stralen": None, "detailformulier": formulier, "details": details, "notitie": notitie}
+
+
+def thp_ingreep(**extra):
+    return sample_ingreep(
+        detailformulier="_3HeupTHP", domein="Heup", procedure_key="H1",
+        details={"_3HeupTHP_CD_THP_FEMO_NAME": "x1", "_3HeupTHP_CA_POSTOP_WB": ["wb_full"]}, **extra,
+    )
+
+
+def test_extra_rijen_zonder_extra_formulieren_of_notities_is_leeg():
+    ingreep = thp_ingreep()
+    procedures = [rij_van("H1", "THP", LINKS, "_3HeupTHP", ingreep["details"])]
+    extra = brief.extra_rijen(procedures, ingreep)
+    assert extra["extras"] == [] and extra["notities"] == [] and extra["mirror"] == {"naam": "THP", "zijde": "links"}  # het enige formulier is de spiegel
+
+
+def test_bilaterale_heup_geeft_een_extra_blok_met_procedure_en_zijde():
+    ingreep = thp_ingreep()
+    rechts = {"_3HeupTHP_CD_THP_FEMO_NAME": "x1", "_3HeupTHP_CA_ANESTESIE": ["27372005"]}
+    procedures = [rij_van("H1", "THP", LINKS, "_3HeupTHP", ingreep["details"]), rij_van("H1", "THP", RECHTS, "_3HeupTHP", rechts)]
+    extra = brief.extra_rijen(procedures, ingreep)
+    assert [(e["naam"], e["zijde"]) for e in extra["extras"]] == [("THP", "rechts")]
+    extra = {**extra, "extras": [{**e, "opties": {"velden": THP_VELDEN, "cementen": CEMENTEN}} for e in extra["extras"]]}
+    blokken = brief.bouw_blokken(ingreep, None, procedures, [], ALGEMEEN, {"velden": THP_VELDEN, "cementen": CEMENTEN}, {"tekst": "s", "bron": "standaard"}, [], [], [], extra)
+    prompt = brief.bouw_prompt(blokken)
+    assert "Procedure: THP (links)\nFemurcomponent: Femur X" in prompt and "Procedure: THP (rechts)\nFemurcomponent: Femur X" in prompt
+    assert prompt.count("<heup_thp_details>") == 2
+    # de anesthesie van de rechterkant en het postoperatieve van de linkerkant staan één keer bij de gedeelde blokken
+    assert "Type anesthesie: Locoregionaal" in prompt and prompt.count("Type anesthesie") == 1
+    assert prompt.count("Belasting: Volledig belasten") == 1
+
+
+def test_gedeelde_velden_gaan_een_keer_mee_en_de_eerste_wint():
+    eerste = {"_3HeupTHP_CA_ANESTESIE": ["27372005"]}
+    tweede = {"_3KnieTKP_CA_ANESTESIE": ["26147006"], "_3KnieTKP_CA_POSTOP_WB": ["wb_full"], "_3KnieTKP_CA_INCISIE": ["x"]}
+    uit = p.gedeelde_details(eerste, [tweede])
+    assert uit["_3HeupTHP_CA_ANESTESIE"] == ["27372005"] and "_3KnieTKP_CA_ANESTESIE" not in uit
+    assert uit["_3KnieTKP_CA_POSTOP_WB"] == ["wb_full"]
+    assert "_3KnieTKP_CA_INCISIE" not in uit  # per procedure: blijft bij het eigen formulier
+    assert p.eigen_algemene_details(tweede) == {"_3KnieTKP_CA_INCISIE": ["x"]}
+
+
+def test_een_extra_procedure_houdt_haar_eigen_incisie():
+    ingreep = thp_ingreep()
+    extra_details = {"_3HeupTHP_CD_THP_FEMO_NAME": "x1", "_3HeupTHP_CA_INCISIE": ["inc1"]}
+    algemeen = {**ALGEMEEN, **p.algemene_velden([{"fieldname": "CA_INCISIE", "fieldlabel": "Incisie", "optionvalue": "inc1", "optionlabel": "Posterieur"}])}
+    procedures = [rij_van("H1", "THP", LINKS, "_3HeupTHP", ingreep["details"]), rij_van("H1", "THP", RECHTS, "_3HeupTHP", extra_details)]
+    extra = brief.extra_rijen(procedures, ingreep)
+    extra = {**extra, "extras": [{**e, "opties": {"velden": THP_VELDEN, "cementen": CEMENTEN}} for e in extra["extras"]]}
+    prompt = brief.bouw_prompt(brief.bouw_blokken(ingreep, None, procedures, [], algemeen, {"velden": THP_VELDEN, "cementen": CEMENTEN}, {"tekst": "s", "bron": "standaard"}, [], [], [], extra))
+    assert "Procedure: THP (rechts)\nFemurcomponent: Femur X\nIncisie: Posterieur" in prompt
+    assert "<peroperatieve_details>" not in prompt or "Incisie" not in prompt.split("<peroperatieve_details>")[1].split("</peroperatieve_details>")[0]
+
+
+def test_snelle_notities_komen_in_een_eigen_blok():
+    ingreep = thp_ingreep()
+    procedures = [rij_van("H1", "THP", LINKS, "_3HeupTHP", ingreep["details"], notitie="moeilijke exposure"), rij_van("C1", "CTS", RECHTS, None, None, "standaard")]
+    extra = brief.extra_rijen(procedures, ingreep)
+    assert extra["notities"] == [{"naam": "THP", "zijde": "links", "tekst": "moeilijke exposure"}, {"naam": "CTS", "zijde": "rechts", "tekst": "standaard"}]
+    blokken = brief.bouw_blokken(ingreep, None, procedures, [], ALGEMEEN, {"velden": THP_VELDEN, "cementen": CEMENTEN}, {"tekst": "s", "bron": "standaard"}, [], [], [], extra)
+    tekst = next(b["tekst"] for b in blokken if b["sleutel"] == "notities")
+    assert "THP (links): moeilijke exposure" in tekst and "CTS (rechts): standaard" in tekst
+    assert "<snelle_notities>" in brief.bouw_prompt(blokken)
+
+
+def test_zonder_extra_blijft_de_prompt_zoals_voorheen():
+    ingreep = thp_ingreep()
+    oud = brief.bouw_blokken(ingreep, None, [], [], ALGEMEEN, {"velden": THP_VELDEN, "cementen": CEMENTEN}, {"tekst": "s", "bron": "standaard"}, [], [], [])
+    procedures = [rij_van("H1", "THP", LINKS, "_3HeupTHP", ingreep["details"])]
+    nieuw = brief.bouw_blokken(ingreep, None, [], [], ALGEMEEN, {"velden": THP_VELDEN, "cementen": CEMENTEN}, {"tekst": "s", "bron": "standaard"}, [], [], [], brief.extra_rijen(procedures, ingreep))
+    assert brief.bouw_prompt(oud) == brief.bouw_prompt(nieuw)
+    assert "Procedure:" not in brief.bouw_prompt(nieuw).split("<heup_thp_details>")[1].split("</heup_thp_details>")[0]

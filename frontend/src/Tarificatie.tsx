@@ -1,9 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { berekenTarificatie } from "./api";
 import { useCatalogus } from "./catalogus";
-import { formulierPad, heeftFormulier } from "./formulieren";
 import type { Opgeslagen, RizivResultaat, Rij, Voorstel } from "./types";
-import { selecties, type Gekozen } from "./zijden";
+import { procedureSelecties, type Gekozen } from "./zijden";
 import { IcoonOpslaan, KNOP_ACCENT } from "./Icoon";
 import { RizivZoeken } from "./RizivZoeken";
 import { Uitklapknop } from "./velden";
@@ -34,7 +33,7 @@ export function Tarificatie({ gekozen, verblijf, regio, kop, opgeslagen, onOpsla
   // De server rekent het voorstel uit; hier blijven enkel de afwijkingen van de arts (uit/aan) bewaard.
   const verzoek = useMemo(() => JSON.stringify({
     ambulant_gehospitaliseerd: verblijf,
-    procedures: gekozen.map((g) => ({ procedure_key: g.procedure.procedure_key, selecties: selecties(g, kop) })),
+    procedures: procedureSelecties(gekozen, kop),
   }), [gekozen, verblijf, kop]);
 
   const beginVerzoek = useRef(verzoek);
@@ -100,17 +99,12 @@ export function Tarificatie({ gekozen, verblijf, regio, kop, opgeslagen, onOpsla
     setTimeout(() => setNieuweCode((c) => (c === r.code ? null : c)), 3000);
   };
 
-  // Na het opslaan: naar het detailformulier (als v3 het heeft), zonder detailformulier rechtstreeks naar de brief.
-  // Een procedure met een nog niet gebouwd detailformulier gaat naar de historiek: een brief zou die gegevens missen.
+  // Na het opslaan direct naar de AI-brief: de detailformulieren zijn al in de popups bij de procedures ingevuld.
   const bewaar = () => {
     setBezig(true);
     setOpslagFout(null);
     onOpslaan(rijen)
-      .then((id) => {
-        const formulieren = gekozen.map((g) => catalogus.procedures.find((p) => p.procedure_key === g.procedure.procedure_key)?.detail_formulier).filter(Boolean);
-        const gebouwd = formulieren.find(heeftFormulier);
-        window.location.assign(gebouwd ? formulierPad(gebouwd, id) : formulieren.length ? "/ingrepen" : `/brief/${id}`);
-      })
+      .then((id) => window.location.assign(`/brief/${id}`))
       .catch((e: unknown) => {
         console.warn(e);
         setOpslagFout(e instanceof Error ? e.message : "Opslaan is mislukt.");

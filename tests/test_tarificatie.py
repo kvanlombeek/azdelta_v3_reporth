@@ -371,12 +371,18 @@ def test_berekenen_valideert_invoer(monkeypatch):
     assert c.post(BEREKEN, json=verzoek(procedures=[{"procedure_key": "onbekend", "selecties": [{"zijde": "Links"}]}])).status_code == 422
 
 
-def test_berekenen_stralenprocedure_vraagt_straal(monkeypatch):
+def test_berekenen_stralenprocedure_straal_is_optioneel(monkeypatch):
     fake_laad(monkeypatch, stralen=True)
     c = login(monkeypatch)
-    assert c.post(BEREKEN, json=verzoek()).status_code == 422  # straal ontbreekt
+    assert c.post(BEREKEN, json=verzoek()).status_code == 200  # zonder straal: één keer per zijde (de straal staat in het detailformulier)
     ok = verzoek(procedures=[{"procedure_key": "p", "selecties": [{"zijde": "Links", "straal": 3}]}])
     assert c.post(BEREKEN, json=ok).status_code == 200
+
+
+def test_berekenen_straal_bij_procedure_zonder_stralen_422(monkeypatch):
+    fake_laad(monkeypatch)
+    bad = verzoek(procedures=[{"procedure_key": "p", "selecties": [{"zijde": "Links", "straal": 3}]}])
+    assert login(monkeypatch).post(BEREKEN, json=bad).status_code == 422
 
 
 def test_berekenen_zonder_database_503(monkeypatch):
@@ -471,3 +477,34 @@ def test_eigen_assistent_query(monkeypatch):
     import asyncio
 
     assert asyncio.run(tarificatie.eigen_assistent("AZDelta", "A@B.be", d(2026, 10, 23))) == "7"
+
+
+def test_keuzes_van_straal_is_optioneel_bij_procedures_met_stralen():
+    from app import tarificatie_codes as tc
+
+    met = {"procedure_key": "V1", "verschillende_stralen": True}
+    zonder = {"procedure_key": "K1", "verschillende_stralen": False}
+    # zonder straal: één keer per zijde; met straal blijft het zoals voorheen
+    assert tc.keuzes_van([met], [[("Links", None)]]) == {"V1": [("Links", None)]}
+    assert tc.keuzes_van([met], [[("Links", 2)]]) == {"V1": [("Links", 2)]}
+    # een straal bij een procedure zonder stralen blijft ongeldig
+    import pytest
+
+    with pytest.raises(tc.OngeldigeKeuze):
+        tc.keuzes_van([zonder], [[("Links", 1)]])
+
+
+def test_straalkeuze_enkel_voor_knipmesvinger_en_hamerteen():
+    from app.procedures import straalkeuze
+
+    assert straalkeuze(True, "287696", "287700")  # knipmesvinger
+    assert straalkeuze(True, "277314", "277325")  # hamerteen, klauwteen
+    assert not straalkeuze(True, "275192", "275203")  # andere procedure met stralen
+    assert not straalkeuze(False, "287696", "287700")  # geen procedure met stralen
+    assert not straalkeuze(True, None, None)
+
+
+def test_hoofdcode_wordt_per_gekozen_straal_aangerekend():
+    r = bereken([proc("p", a="A1", h="H1", stralen=True)], {"p": [("Links", 2), ("Links", 3), ("Rechts", 2)]})
+    hoofd = [x for x in r["rijen"] if x["soort"] == "Procedure"]
+    assert [(x["code"], x["zijde"], x["straal"]) for x in hoofd] == [("A1", "Links", 2), ("A1", "Links", 3), ("A1", "Rechts", 2)]

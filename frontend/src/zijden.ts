@@ -1,14 +1,15 @@
-import type { Procedure, Selectie } from "./types";
+import type { Procedure, ProcedureDetails, Selectie } from "./types";
 
-// Zijde en straal per gekozen procedure. Wat de arts aanvinkt zijn precies de rijen die later bewaard worden:
-// één rij per (zijde, straal). "Geen": lateraliteit niet van toepassing.
+// Eén gekozen rij = één procedure aan één zijde. Een bilaterale ingreep is dus dezelfde procedure twee keer onder elkaar:
+// één keer links en één keer rechts, elk met een eigen detailformulier. "Geen": lateraliteit niet van toepassing.
 export type Zijde = "Links" | "Rechts" | "Geen";
 export const STRALEN = [1, 2, 3, 4, 5];
 
 export type Gekozen = {
+  id: string; // uniek per rij (dezelfde procedure kan twee keer voorkomen)
   procedure: Procedure;
-  zijden: Zijde[] | null; // null = volgt de lateraliteit bovenaan, tot de arts zelf iets wijzigt
-  stralen: Record<Zijde, number[]>; // enkel gebruikt bij procedures met verschillende stralen
+  zijde: Zijde | null; // null = nog niet gekozen
+  stralen: number[]; // te kiezen enkel bij `procedure.straalkeuze` (knipmesvinger, hamerteen/klauwteen); bij andere procedures enkel bewaard voor bestaande ingrepen
 };
 
 // SNOMED-codes van de lateraliteit (zie app/tarificatie.py).
@@ -17,9 +18,8 @@ const RECHTS = "24028007";
 const BILATERAAL = "51440002";
 const NIET_VAN_TOEPASSING = "24847006";
 
-export function nieuweKeuze(procedure: Procedure): Gekozen {
-  return { procedure, zijden: null, stralen: { Links: [], Rechts: [], Geen: [] } };
-}
+let teller = 0;
+const nieuwId = () => `rij${++teller}`;
 
 /** De zijden die de lateraliteit bovenaan aanduidt. */
 export function kopZijden(kop: string): Zijde[] {
@@ -29,29 +29,88 @@ export function kopZijden(kop: string): Zijde[] {
   return [];
 }
 
-/** De zijden waarvoor de arts een keuze krijgt: links en rechts, of niets bij "niet van toepassing". */
-export function zijdeRijen(kop: string): Zijde[] {
-  return kop === NIET_VAN_TOEPASSING ? ["Geen"] : ["Links", "Rechts"];
+export const isNietVanToepassing = (kop: string) => kop === NIET_VAN_TOEPASSING;
+
+/** Een nieuwe procedure: één rij per zijde van de lateraliteit bovenaan (bilateraal = twee rijen), anders één rij zonder zijde. */
+export function nieuweKeuzes(procedure: Procedure, kop: string): Gekozen[] {
+  const zijden: (Zijde | null)[] = isNietVanToepassing(kop) ? ["Geen"] : kopZijden(kop).length ? kopZijden(kop) : [null];
+  return zijden.map((zijde) => ({ id: nieuwId(), procedure, zijde, stralen: [] }));
 }
 
-export function gekozenZijden(g: Gekozen, kop: string): Zijde[] {
-  return g.zijden ?? kopZijden(kop);
+/** Dezelfde procedure aan de andere zijde (of zonder zijde als de eerste er geen heeft). */
+export function andereZijde(g: Gekozen): Gekozen {
+  const zijde: Zijde | null = g.zijde === "Links" ? "Rechts" : g.zijde === "Rechts" ? "Links" : null;
+  return { id: nieuwId(), procedure: g.procedure, zijde, stralen: [] };
+}
+
+/** De zijde zoals ze bewaard wordt: bij "niet van toepassing" bovenaan is het altijd "Geen". */
+export function zijdeVan(g: Gekozen, kop: string): Zijde | null {
+  return isNietVanToepassing(kop) ? "Geen" : g.zijde;
 }
 
 /** Melding als de keuze nog onvolledig is, anders null. */
 export function foutmelding(g: Gekozen, kop: string): string | null {
-  if (g.procedure.verschillende_stralen) {
-    return zijdeRijen(kop).some((z) => g.stralen[z].length > 0) ? null : "Kies minstens één straal.";
-  }
-  if (kop === NIET_VAN_TOEPASSING) return null;
-  return gekozenZijden(g, kop).length > 0 ? null : "Kies links, rechts of beide.";
+  if (!zijdeVan(g, kop)) return "Kies links, rechts of n.v.t.";
+  if (g.procedure.straalkeuze && g.stralen.length === 0) return "Duid minstens één straal aan.";
+  return null;
 }
 
-/** De (zijde, straal)-lijst van een gekozen procedure: precies de rijen die de server uitrekent en later bewaart. */
-export function selecties(g: Gekozen, kop: string): Selectie[] {
-  if (g.procedure.verschillende_stralen) {
-    return zijdeRijen(kop).flatMap((z) => g.stralen[z].map((straal) => ({ zijde: z, straal })));
+/** Het formaat van de server: per procedure de (zijde, straal)-lijst, samengevoegd uit de rijen. */
+export function procedureSelecties(lijst: Gekozen[], kop: string): { procedure_key: string; selecties: Selectie[] }[] {
+  const per = new Map<string, Selectie[]>();
+  for (const g of lijst) {
+    const zijde = zijdeVan(g, kop);
+    if (!zijde) continue;
+    const sel = per.get(g.procedure.procedure_key) ?? [];
+    // Een bestaande ingreep houdt haar stralen; zonder stralen wordt de hoofdcode één keer per zijde aangerekend.
+    const nieuw = g.procedure.verschillende_stralen && g.stralen.length ? g.stralen.map((straal) => ({ zijde, straal })) : [{ zijde, straal: null }];
+    for (const s of nieuw) if (!sel.some((x) => x.zijde === s.zijde && x.straal === s.straal)) sel.push(s);
+    per.set(g.procedure.procedure_key, sel);
   }
-  const zijden = kop === NIET_VAN_TOEPASSING ? (["Geen"] as Zijde[]) : gekozenZijden(g, kop);
-  return zijden.map((zijde) => ({ zijde, straal: null }));
+  return [...per].map(([procedure_key, selecties]) => ({ procedure_key, selecties }));
+}
+
+/** De opgeslagen (zijde, straal)-rijen van een procedure terug naar gekozen rijen: één per zijde. */
+export function gekozenUitSelecties(procedure: Procedure, selecties: Selectie[]): Gekozen[] {
+  const zijden = [...new Set(selecties.map((s) => s.zijde))] as Zijde[];
+  return zijden.map((zijde) => ({
+    id: nieuwId(), procedure, zijde,
+    stralen: selecties.filter((s) => s.zijde === zijde && s.straal).map((s) => s.straal as number),
+  }));
+}
+
+// --- Detailformulier en snelle notitie per rij (popups "Details" en "Snelle notitie") ---
+
+export type Details = Record<string, string | string[] | boolean | number>;
+/** Wat de arts bij één rij invulde. `formulier` is het formulier waarvoor de details gelden: wijzigt de procedure van formulier, dan tellen ze niet meer. */
+export type RijInhoud = { formulier: string | null; details: Details | null; notitie: string };
+export type Inhoud = Record<string, RijInhoud>; // per rij-id
+
+export const heeftDetails = (i: RijInhoud | undefined, formulier: string | null): boolean =>
+  !!i && !!formulier && i.formulier === formulier && !!i.details && Object.keys(i.details).length > 0;
+export const heeftInhoud = (i: RijInhoud | undefined, formulier: string | null): boolean => heeftDetails(i, formulier) || !!i?.notitie.trim();
+
+/** De opgeslagen details en notities terug bij hun rij (procedure + zijde). */
+export function inhoudUitOpslag(rijen: Gekozen[], opgeslagen: ProcedureDetails[] | undefined): Inhoud {
+  const uit: Inhoud = {};
+  for (const e of opgeslagen ?? []) {
+    const rij = rijen.find((g) => g.procedure.procedure_key === e.procedure_key && g.zijde === e.zijde);
+    if (rij) uit[rij.id] = { formulier: e.formulier, details: e.details, notitie: e.notitie ?? "" };
+  }
+  return uit;
+}
+
+/** Wat met het opslaan meegaat: per rij met details of een notitie. Details van een ander formulier dan dat van de procedure vallen weg. */
+export function procedureDetails(rijen: Gekozen[], inhoud: Inhoud, kop: string, formulierVan: (g: Gekozen) => string | null): ProcedureDetails[] {
+  const uit: ProcedureDetails[] = [];
+  for (const g of rijen) {
+    const zijde = zijdeVan(g, kop);
+    const i = inhoud[g.id];
+    if (!zijde || !i) continue;
+    const formulier = formulierVan(g);
+    const details = heeftDetails(i, formulier) ? i.details : null;
+    const notitie = i.notitie.trim() || null;
+    if (details || notitie) uit.push({ procedure_key: g.procedure.procedure_key, zijde, formulier: details ? formulier : null, details, notitie });
+  }
+  return uit;
 }

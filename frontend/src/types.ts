@@ -60,6 +60,7 @@ export type Opgeslagen = {
   ingreep_id: number;
   procedure_key: string | null;
   procedures: { procedure: Procedure; selecties: Selectie[] }[];
+  procedure_details: ProcedureDetails[]; // detailformulier en snelle notitie per (procedure, zijde)
   rijen: Rij[];
   markers: Markers;
 };
@@ -106,7 +107,10 @@ export type Procedure = {
   nc_main_h: string | null;
   label_A: string | null; // korte RIZIV-omschrijving (label_short_nl) bij de ambulante code
   label_H: string | null;
+  n_waarde_A: string | null; // N-waarde van de ambulante code
+  n_waarde_H: string | null;
   verschillende_stralen: boolean; // de arts geeft aan op welke stralen (1-5) de procedure gebeurde
+  straalkeuze: boolean; // de tarificatie toont de straalkeuze (enkel knipmesvinger en hamerteen/klauwteen)
   code_match: string[];
   frequentie: number | null; // hoe vaak al uitgevoerd
 };
@@ -128,6 +132,8 @@ export type CatalogusProcedure = {
   detail_formulier: string | null;
   comorbiditeit_verplicht: boolean; // Sciensano-formulier: de comorbiditeit is altijd verplicht
   verschillende_stralen: boolean;
+  straalkeuze: boolean;
+  detail_verplicht: boolean; // het detailformulier moet bij een nieuwe ingreep ingevuld zijn (Sciensano en enkele andere)
 };
 export type RizivResultaat = {
   code: string; // de code van het verblijf van de ingreep
@@ -169,6 +175,14 @@ export type BerekenVerzoek = {
 };
 
 // Verzoek voor het opslaan van de tarificatie (zie app/api.py, TarificatieOpslaan).
+// Het detailformulier (plat object, sleutels van het formulier) en de snelle notitie van één gekozen rij (procedure + zijde).
+export type ProcedureDetails = {
+  procedure_key: string;
+  zijde: "Links" | "Rechts" | "Geen";
+  formulier: string | null;
+  details: Record<string, string | string[] | boolean | number> | null;
+  notitie: string | null;
+};
 export type OpslagVerzoek = {
   datum: string;
   campus_code: string;
@@ -183,6 +197,7 @@ export type OpslagVerzoek = {
   rijen: { code: string; zijde: "Links" | "Rechts" | null; straal: number | null }[];
   comorbiditeit?: { codes: string[]; andere: string | null }; // de keuze in de kaart Patiëntgegevens
   markers?: Markers; // de kaart Kwalitatieve markers
+  procedure_details: ProcedureDetails[]; // details en notitie per rij; altijd meesturen: wat ontbreekt wordt bij een bestaande ingreep gewist
 };
 
 // Antwoord van GET /api/ingrepen (zie app/ingrepen.py): de reeds geregistreerde ingrepen.

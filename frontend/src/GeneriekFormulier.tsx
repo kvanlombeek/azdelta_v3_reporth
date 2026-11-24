@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { ApiFout, bewaarGeneriekFormulier, haalGeneriekFormulier } from "./api";
 import { Kader } from "./Kader";
-import { beginwaarden, isLeeg, isVerplicht, naarDetails, ontbrekend, optiesVoor, SECTIES, wijzig, zichtbaar } from "./formulieren/generiek";
+import { beginwaarden, isLeeg, metGedeeld, isVerplicht, naarDetails, ontbrekend, optiesVoor, SECTIES, wijzig, zichtbaar } from "./formulieren/generiek";
 import type { GenAntwoord, GenFormulier, GenVeld, GenWaarde, GenWaarden } from "./formulieren/generiek";
 import { IcoonOpslaan, KNOP_ACCENT } from "./Icoon";
 import { INPUT, Keuzerondjes, randOpties, Uitklapknop } from "./velden";
@@ -42,9 +42,17 @@ export function GeneriekFormulierPagina({ id }: { id: number }) {
   );
 }
 
-function GeneriekFormulier({ data }: { data: GenAntwoord }) {
+export type GeneriekPopup = {
+  onKlaar: (details: Record<string, string | string[] | boolean | number>) => void;
+  gedeeld?: Record<string, string | string[]>; // voorstellen uit het formulier van een andere procedure van dezelfde ingreep
+};
+
+export function GeneriekFormulier({ data, popup }: { data: GenAntwoord; popup?: GeneriekPopup }) {
   const f = data.formulier;
-  const [waarden, setWaarden] = useState<GenWaarden>(() => beginwaarden(f, data.details));
+  const [waarden, setWaarden] = useState<GenWaarden>(() => {
+    const begin = beginwaarden(f, data.details);
+    return popup?.gedeeld && Object.keys(data.details).length === 0 ? metGedeeld(f, begin, popup.gedeeld) : begin; // enkel bij een nog leeg formulier
+  });
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const [aangeraakt, setAangeraakt] = useState<Set<string>>(new Set());
   const [toonAlles, setToonAlles] = useState(false);
@@ -68,6 +76,7 @@ function GeneriekFormulier({ data }: { data: GenAntwoord }) {
       if (eerste) setTimeout(() => document.getElementById(`veld-${eerste.sleutel}`)?.scrollIntoView({ behavior: "smooth", block: "center" }), 0);
       return;
     }
+    if (popup) return popup.onKlaar(naarDetails(f, waarden));
     setBezig(true);
     bewaarGeneriekFormulier(data.ingreep.ingreep_id, naarDetails(f, waarden))
       .then(() => window.location.assign(`/brief/${data.ingreep.ingreep_id}`))
@@ -80,6 +89,8 @@ function GeneriekFormulier({ data }: { data: GenAntwoord }) {
   const naam = data.procedures[0]?.naam;
   return (
     <div>
+      {!popup && (
+        <>
       <a href="/ingrepen" className={`text-sm font-medium text-primary hover:underline ${FOCUS}`}>‹ Terug naar ingrepen</a>
       <h1 className="mt-2 text-2xl font-semibold tracking-tight text-primary">Registratie ingreep{naam ? ` — ${naam}` : ""}</h1>
       <p className="mt-1 text-sm text-muted">
@@ -90,6 +101,8 @@ function GeneriekFormulier({ data }: { data: GenAntwoord }) {
         <span className="text-muted">Getarificeerde procedures: </span>
         {data.procedures.map((p) => `${p.procedure_key} ${p.naam ?? ""}`.trim()).join(", ") || "–"}
       </p>
+        </>
+      )}
       {f.velden.length === 0 && (
         <p role="status" className="mt-3 rounded-lg bg-surface px-3 py-2 text-sm ring-1 ring-line">
           Voor deze procedure zijn nog geen velden ingesteld. Je kan wel extra informatie toevoegen.
@@ -127,7 +140,7 @@ function GeneriekFormulier({ data }: { data: GenAntwoord }) {
 
       <div className="mt-6 flex flex-wrap items-center gap-3">
         <button type="button" disabled={bezig} onClick={bewaar} className={KNOP_ACCENT}>
-          <IcoonOpslaan />{bezig ? "Opslaan…" : "Opslaan"}
+          <IcoonOpslaan />{popup ? "Klaar" : bezig ? "Opslaan…" : "Opslaan"}
         </button>
         {opslagFout && <span role="alert" className="text-sm text-red-700">{opslagFout}</span>}
       </div>

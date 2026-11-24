@@ -11,7 +11,7 @@ from psycopg.rows import dict_row
 
 from app import db
 from app.formulier_override import formulier_voor
-from app.sciensano import is_sciensano
+from app.sciensano import is_sciensano, is_verplicht
 from app.cache import gecached
 from app.config import settings
 
@@ -63,7 +63,8 @@ SQL_POPULAIR = f"""
 # Bron: nomenclatuur_paar_latest (één rij per paar van een ambulante en een gehospitaliseerde code).
 SQL_DETAILS = """
     SELECT e.procedure_key, e.search_text, e.domein, e."nc_main_a", e."nc_main_h", e.frequentie,
-           a.label_short_nl AS label_a, COALESCE(h.label_short_nl_gehospitaliseerd, h.label_short_nl) AS label_h, pr.verschillende_stralen
+           a.label_short_nl AS label_a, COALESCE(h.label_short_nl_gehospitaliseerd, h.label_short_nl) AS label_h,
+           a.waarde AS n_a, h.waarde_gehospitaliseerd AS n_h_gehosp, h.waarde AS n_h_algemeen, pr.verschillende_stralen
     FROM curated_form_fields.procedure_embeddings e
     LEFT JOIN curated_form_fields.procedures pr ON pr.procedure_key = e.procedure_key
     LEFT JOIN curated_form_fields.nomenclatuur_paar_latest a ON a.riziv_ambulant = e."nc_main_a"
@@ -184,7 +185,10 @@ def resultaat(sleutel: str, d: dict, code_match: list[str]) -> dict:
         "nc_main_h": d["nc_main_h"],
         "label_A": d["label_a"],
         "label_H": d["label_h"],
+        "n_waarde_A": d["n_a"],
+        "n_waarde_H": d["n_h_gehosp"] or d["n_h_algemeen"],  # zoals `varianten`: de gehospitaliseerde waarde, anders de gewone
         "verschillende_stralen": bool(d["verschillende_stralen"]),
+        "straalkeuze": straalkeuze(d["verschillende_stralen"], d["nc_main_a"], d["nc_main_h"]),
         "code_match": code_match,
         "frequentie": int(freq) if freq else None,
     }
@@ -299,6 +303,16 @@ def varianten(r: dict) -> list[tuple[str, dict]]:
     ]
 
 
+# Hoofdcodes (A en H) waarvoor de arts in de tarificatie de stralen aanduidt: knipmesvinger en hamerteen/klauwteen komen vaak op
+# meerdere stralen in één ingreep voor en worden per straal aangerekend (analyse van de tarificatietabel, nov 2026).
+STRAALKEUZE_CODES = frozenset({"287696", "287700", "277314", "277325"})
+
+
+def straalkeuze(verschillende_stralen: bool, nc_main_a: str | None, nc_main_h: str | None) -> bool:
+    """Toont de tarificatie de straalkeuze bij deze procedure? Enkel voor procedures met stralen én een van de codes hierboven."""
+    return bool(verschillende_stralen) and bool({nc_main_a, nc_main_h} & STRAALKEUZE_CODES)
+
+
 def catalogusregel(r: dict) -> dict:
     """Eén rij uit curated_form_fields.procedures in de vorm van de catalogus."""
     detail_formulier = formulier_voor(r["procedure_key"], r["detail_formulier"] or None)
@@ -316,7 +330,9 @@ def catalogusregel(r: dict) -> dict:
         "revisie": bool(r["revisie"]),
         "detail_formulier": detail_formulier,
         "comorbiditeit_verplicht": is_sciensano(detail_formulier),  # Sciensano: de comorbiditeit is altijd verplicht
+        "detail_verplicht": is_verplicht(detail_formulier),  # het detailformulier moet bij een nieuwe ingreep ingevuld zijn
         "verschillende_stralen": bool(r["verschillende_stralen"]),
+        "straalkeuze": straalkeuze(r["verschillende_stralen"], r["nc_main_a"], r["nc_main_h"]),
     }
 
 

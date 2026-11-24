@@ -463,3 +463,32 @@ def test_post_db_fout_503(monkeypatch):
     monkeypatch.setattr(opslag, "bewaar_details", stuk)
     r = login(monkeypatch).post(URL, json={"details": {"CD_X": "1"}})
     assert r.status_code == 503 and "niets bewaard" in r.json()["detail"]
+
+
+# --- Generiek formulier voor een procedure die nog niet bewaard is (popup "Details" in de tarificatie) ---
+
+def test_voor_zonder_sessie_401():
+    from fastapi.testclient import TestClient
+
+    from app.main import app
+
+    assert TestClient(app).get("/api/generic-formulier-voor?procedure_key=K1").status_code == 401
+
+
+def test_voor_geeft_velden_van_de_procedure_zonder_details(monkeypatch):
+    gevraagd = fake(monkeypatch)
+    r = login(monkeypatch).get("/api/generic-formulier-voor?procedure_key=K1")
+    assert r.status_code == 200
+    j = r.json()
+    assert j["details"] == {} and j["ingreep"] is None
+    assert j["formulier"]["procedure_key"] == "K1" and gevraagd == ["K1"]
+
+
+def test_voor_buiten_de_groep_403(monkeypatch):
+    fake(monkeypatch)
+
+    async def andere_groep(groep):
+        return [{"naam": "x", "email": "x@azdelta.be", "actief": True}]
+
+    monkeypatch.setattr(ingrepen, "artsen", andere_groep)
+    assert login(monkeypatch).get("/api/generic-formulier-voor?procedure_key=K1").status_code == 403
