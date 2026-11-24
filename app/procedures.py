@@ -66,7 +66,7 @@ SQL_POPULAIR = f"""
 SQL_DETAILS = """
     SELECT e.procedure_key, e.search_text, e.domein, e."nc_main_a", e."nc_main_h", e.frequentie,
            a.label_short_nl AS label_a, COALESCE(h.label_short_nl_gehospitaliseerd, h.label_short_nl) AS label_h,
-           a.waarde AS n_a, h.waarde_gehospitaliseerd AS n_h_gehosp, h.waarde AS n_h_algemeen, pr.verschillende_stralen
+           a.waarde AS n_a, h.waarde_gehospitaliseerd AS n_h_gehosp, h.waarde AS n_h_algemeen, pr.verschillende_stralen, pr.draft
     FROM curated_form_fields.procedure_embeddings e
     LEFT JOIN curated_form_fields.procedures pr ON pr.procedure_key = e.procedure_key
     LEFT JOIN curated_form_fields.nomenclatuur_paar_latest a ON a.riziv_ambulant = e."nc_main_a"
@@ -103,6 +103,15 @@ INFILTRATIE_LABEL = "Infiltratie"
 
 _embeddings: dict[str, str] = {}  # eenvoudige cache (max. 512 zoekvragen)
 _gemini = None
+
+
+# Draft-procedures (curated_form_fields.procedures.draft) mogen nooit getoond of voorgesteld worden. De zoektabel
+# `procedure_embeddings` bevat ze wel, dus ze worden na het ophalen weggefilterd; de lege zoekvraag haalt daarom iets meer op.
+EXTRA_VOOR_DRAFT = 10
+
+
+def is_draft(detail: dict) -> bool:
+    return bool(detail.get("draft"))
 
 
 # Aantal resultaten in de lijst; de voorgestelde procedures bij de planning nemen de eerste plaatsen.
@@ -229,7 +238,7 @@ async def voorgestelde_procedures(groep: str, beschrijving: str | None, arts_ema
     async with db.pool.connection(timeout=5) as conn:
         cur = conn.cursor(row_factory=dict_row)
         details = await _details(cur, [key for key, _ in scores])
-    rang = planning_voorstellen.met_domeinvoorkeur([(key, s) for key, s in scores if key in details], domein, {key: d["domein"] for key, d in details.items()})
+    rang = planning_voorstellen.met_domeinvoorkeur([(key, s) for key, s in scores if key in details and not is_draft(details[key])], domein, {key: d["domein"] for key, d in details.items()})
     return [resultaat(key, details[key], []) for key, _ in rang[:k]]
 
 
@@ -242,9 +251,9 @@ async def zoek(q: str, domein: str | None, k: int, sorteer: str = "fit", voorkeu
         cur = conn.cursor(row_factory=dict_row)
 
         if not q:
-            sleutels = (await _sleutels(cur, SQL_POPULAIR, {**params, "n": k}))
+            sleutels = (await _sleutels(cur, SQL_POPULAIR, {**params, "n": k + EXTRA_VOOR_DRAFT}))
             details = await _details(cur, sleutels)
-            gerangschikt = [(s, []) for s in sleutels]
+            gerangschikt = [(s, []) for s in sleutels if not is_draft(details[s])]
         elif CODE_RE.match(q):
             # Een cijfercode zoekt enkel op "nc_main_a" / "nc_main_h": exacte treffers eerst.
             delen = code_parts(q)
@@ -259,7 +268,7 @@ async def zoek(q: str, domein: str | None, k: int, sorteer: str = "fit", voorkeu
                     for t in treffers
                 )
             )
-            gerangschikt = [(sleutel, match) for _, _, sleutel, match in rij]
+            gerangschikt = [(sleutel, match) for _, _, sleutel, match in rij if not is_draft(details[sleutel])]
         else:
             vector: list[str] = []
             if settings.gemini_api_key:
@@ -273,7 +282,11 @@ async def zoek(q: str, domein: str | None, k: int, sorteer: str = "fit", voorkeu
             trigram = await _sleutels(cur, SQL_TRGM, {**params, "q": q})
             scores = fuseer([vector, trigram])
             details = await _details(cur, list(scores))
-            scores = {s: boost(sc, details[s]["frequentie"]) * (REGIO_VOORKEUR if voorkeur and details[s]["domein"] == voorkeur else 1.0) for s, sc in scores.items()}
+            scores = {
+                s: boost(sc, details[s]["frequentie"]) * (REGIO_VOORKEUR if voorkeur and details[s]["domein"] == voorkeur else 1.0)
+                for s, sc in scores.items()
+                if not is_draft(details[s])
+            }
             gerangschikt = [(s, []) for s in sorted(scores, key=lambda s: -scores[s])]
 
     return {

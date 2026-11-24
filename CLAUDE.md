@@ -121,6 +121,8 @@ De procedurekaart (`Procedures.tsx`) toont één lijst van maximaal 10 procedure
 - Wijzigt de arts de tekst, dan verdwijnen de voorstellen en tellen enkel de zoekresultaten (de regiovoorkeur blijft gelden). Typt hij de planningstekst terug, dan komen ze terug. "wis" toont de populairste van de regio.
 - Het scherm toont niet welke rijen een voorstel zijn en welke zoekresultaat.
 
+**Draft-procedures** (`curated_form_fields.procedures.draft`) worden nooit getoond of voorgesteld: `procedure_embeddings` bevat ze wel (4 stuks, bv. `785850002_EV`), dus `procedures.zoek` en `voorgestelde_procedures` filteren ze na het ophalen (`is_draft`, kolom `draft` in `SQL_DETAILS`; de lege zoekvraag haalt `EXTRA_VOOR_DRAFT` extra op). Historische ingrepen tonen ze wel (`bij_sleutels`). De lookup mag draft-sleutels bevatten (33 rijen); de app filtert, want `draft` kan na de laatste scriptrun wijzigen.
+
 **Robuustheid en grenzen:** de voorstellen leren van gekozen procedures, ze zijn dus zo goed als de gewoonte van de groep (een nieuw ziekenhuis start zonder voorstellen tot er historiek is). De zoekfunctie hangt van Gemini en de embeddings af en valt terug op trigram. Wijzig je de normalisatie (`normaliseer`), draai dan het script opnieuw, anders vindt de app de oude sleutels niet meer.
 
 ## AI-brief
