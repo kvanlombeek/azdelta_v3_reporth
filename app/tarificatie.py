@@ -236,7 +236,7 @@ def opgeslagen_codes(tarief: list[dict], gekozen: list[dict], nomenclatuur: dict
     Procedurecodes eerst (per zijde en straal), dan extra, beeldvorming, gips en overige. Ids als in tarificatie_codes.voorstel:
     hoofdcodes `hoofd:{code}:{zijde}:{straal}`, de rest de code zelf.
     """
-    volgorde = {"Procedure": 0, "Extra": 1, "Beeldvorming": 2, "Gips": 3, "Overig": 4}
+    volgorde = {"Procedure": 0, "Extra": 1, "Beeldvorming": 2, "Gips": 3, "Infiltratie": 4, "Overig": 5}
     rijen: list[dict] = []
     gezien: set[str] = set()
     for t in tarief:
@@ -249,7 +249,9 @@ def opgeslagen_codes(tarief: list[dict], gekozen: list[dict], nomenclatuur: dict
             continue
         gezien.add(id_)
         rijen.append({
-            "id": id_, "code": code, "soort": soort, "label": t["label_short_nl"], "n_waarde": t["n_waarde"],
+            "id": id_, "code": code, "soort": soort,
+            "label": t["label_short_nl"] or (tarificatie_codes.INFILTRATIE_LABEL if soort == "Infiltratie" else None),
+            "n_waarde": t["n_waarde"],
             "procedure": naam, "zijde": zijde, "straal": straal,
         })
     return sorted(rijen, key=lambda r: (volgorde[r["soort"]], r["code"], r["zijde"] or "", r["straal"] or 0))

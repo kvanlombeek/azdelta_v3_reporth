@@ -20,6 +20,10 @@ from app import db, procedures
 
 VERBLIJVEN = {"Ambulant": "ambulant", "Gehospitaliseerd": "gehospitaliseerd"}
 ZIJDEN = ("Links", "Rechts", "Geen")  # Geen = lateraliteit niet van toepassing
+# Infiltratie is geen officieel RIZIV-nummer maar een uitzonderingsregel van het ziekenhuis (de enige): code 1021, zonder N-waarde,
+# niet in de nomenclatuurtabel. Eén keer per ingreep, voorgesteld als een gekozen procedure `infiltratie` heeft.
+INFILTRATIE_CODE = procedures.INFILTRATIE_CODE
+INFILTRATIE_LABEL = procedures.INFILTRATIE_LABEL
 
 SQL_PROCEDURES = """
     SELECT procedure_key, procedure_name, domein, "nc_main_a", "nc_main_h",
@@ -83,13 +87,15 @@ def _rij(code: str, soort: str, nomenclatuur: dict, **extra) -> dict:
 
 
 def soort_van(code: str, gekozen: list[dict], nomenclatuur: dict) -> tuple[str, str | None]:
-    """(soort, procedurenaam) van een opgeslagen code: hoofdcode, extra, beeldvorming of gips van een gekozen procedure.
+    """(soort, procedurenaam) van een opgeslagen code: hoofdcode, extra, beeldvorming of gips van een gekozen procedure, of infiltratie.
 
     Ook de partnercode (A <-> H) telt mee. Onbekend: 'Overig' (bv. een door de arts toegevoegde code).
     """
     for p in gekozen:
         if code in (p["nc_main_a"], p["nc_main_h"]):
             return "Procedure", p["procedure_name"] or p["procedure_key"]
+    if code == INFILTRATIE_CODE:
+        return "Infiltratie", None
     partner = (nomenclatuur.get(code) or {}).get("partner")
     for soort, veld in (("Extra", "nc_extra"), ("Beeldvorming", "nc_beeldvorming"), ("Gips", "nc_gips")):
         if any(code in p[veld] or partner in p[veld] for p in gekozen):
@@ -140,6 +146,9 @@ def voorstel(gekozen: list[dict], keuzes: dict[str, list[tuple[str, int | None]]
                 if vervangen and nieuw not in gezien:
                     aangepast.append(f"{oorspronkelijk} → {nieuw}")
                 voeg_toe(_rij(nieuw, soort, nomenclatuur))
+
+    if any(p["infiltratie"] for p in gekozen):
+        voeg_toe(_rij(INFILTRATIE_CODE, "Infiltratie", nomenclatuur, label=INFILTRATIE_LABEL, n_waarde=None))
 
     return {
         "rijen": rijen,

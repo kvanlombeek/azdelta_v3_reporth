@@ -188,6 +188,8 @@ async def voorbereiden(ortho_group: str, v: dict, gebruiker_email: str, patient_
     tarief = []
     for r in v["rijen"]:
         i = info.get(r["code"]) or {"n_waarde": None, "label": None}
+        if r["code"] == tarificatie_codes.INFILTRATIE_CODE:  # ziekenhuisregel, geen RIZIV-nummer: vaste omschrijving, geen N-waarde
+            i = {"n_waarde": None, "label": tarificatie_codes.INFILTRATIE_LABEL}
         sleutel = (r["code"], r["zijde"], r["straal"])
         if sleutel in gezien:
             continue

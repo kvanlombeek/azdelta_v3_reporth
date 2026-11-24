@@ -268,10 +268,11 @@ NOMENCLATUUR = {
 }
 
 
-def proc(key, a=None, h=None, extra=(), beeld=(), gips=(), stralen=False):
+def proc(key, a=None, h=None, extra=(), beeld=(), gips=(), stralen=False, infiltratie=False):
     return {
         "procedure_key": key, "procedure_name": key.title(), "nc_main_a": a, "nc_main_h": h,
         "nc_extra": list(extra), "nc_beeldvorming": list(beeld), "nc_gips": list(gips), "verschillende_stralen": stralen,
+        "infiltratie": infiltratie,
     }
 
 
@@ -308,6 +309,27 @@ def test_partnercode_bij_ander_verblijf_en_weglaten_zonder_partner():
 def test_gedeelde_extra_codes_komen_een_keer_voor():
     r = bereken([proc("p", a="A1", extra=["RA"]), proc("q", a="A2", beeld=["RA"])], {"p": [("Links", None)], "q": [("Links", None)]})
     assert [x["code"] for x in r["rijen"]].count("RA") == 1
+
+
+def test_infiltratie_een_keer_per_ingreep_zonder_nomenclatuur():
+    r = bereken([proc("p", a="A1", infiltratie=True), proc("q", a="A2", infiltratie=True)], {"p": [("Links", None), ("Rechts", None)], "q": [("Links", None)]})
+    infiltraties = [x for x in r["rijen"] if x["code"] == "1021"]
+    assert len(infiltraties) == 1
+    assert (infiltraties[0]["soort"], infiltraties[0]["label"], infiltraties[0]["n_waarde"]) == ("Infiltratie", "Infiltratie", None)
+
+
+def test_geen_infiltratie_zonder_vlag():
+    r = bereken([proc("p", a="A1")], {"p": [("Links", None)]})
+    assert all(x["code"] != "1021" for x in r["rijen"])
+
+
+def test_opgeslagen_infiltratie_krijgt_soort_en_omschrijving():
+    from app import tarificatie
+
+    rijen = tarificatie.opgeslagen_codes(
+        [{"nomenclatuur": "1021", "lateraliteit": None, "straal": None, "label_short_nl": None, "n_waarde": None}], [], {}
+    )
+    assert (rijen[0]["soort"], rijen[0]["label"]) == ("Infiltratie", "Infiltratie")
 
 
 def test_geen_hoofdcode_voor_verblijf_wordt_gemeld():

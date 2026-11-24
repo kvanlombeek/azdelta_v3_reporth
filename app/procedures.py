@@ -95,6 +95,9 @@ SQL_EXTRA = """
     JOIN curated_form_fields.nomenclatuur_paar_latest p USING (riziv_gehospitaliseerd)
 """
 CODE = re.compile(r"^\d+$")
+# Infiltratie: geen RIZIV-nummer maar een ziekenhuisregel (zie tarificatie_codes); staat niet in de nomenclatuurtabel.
+INFILTRATIE_CODE = "1021"
+INFILTRATIE_LABEL = "Infiltratie"
 
 _embeddings: dict[str, str] = {}  # eenvoudige cache (max. 512 zoekvragen)
 _gemini = None
@@ -382,4 +385,5 @@ async def catalogus() -> dict:
         "nomenclatuur": nomenclatuur,
         "radioscopie": radioscopie,
         "gips": gips,
+        "infiltratie": {"nc_main": INFILTRATIE_CODE, "label": INFILTRATIE_LABEL},
     }

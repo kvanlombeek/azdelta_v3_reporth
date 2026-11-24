@@ -75,7 +75,8 @@ export function Tarificatie({ gekozen, verblijf, regio, kop, opgeslagen, onOpsla
   for (const [code, a] of aan) {
     if (rijen.some((r) => r.code === code)) continue;
     const info = catalogus.nomenclatuur[code];
-    rijen.push({ id: code, code, soort: a.soort, label: info?.label ?? a.label ?? null, n_waarde: info?.n_waarde ?? a.n_waarde ?? null, procedure: null, zijde: null, straal: null });
+    const label = a.soort === "Infiltratie" ? catalogus.infiltratie.label : info?.label ?? a.label ?? null;
+    rijen.push({ id: code, code, soort: a.soort, label, n_waarde: info?.n_waarde ?? a.n_waarde ?? null, procedure: null, zijde: null, straal: null });
   }
   const aanwezig = (code: string) => rijen.some((r) => r.code === code);
 
@@ -112,6 +113,7 @@ export function Tarificatie({ gekozen, verblijf, regio, kop, opgeslagen, onOpsla
       });
   };
 
+  const infiltratie = catalogus.infiltratie;
   const radioscopie = catalogus.radioscopie.filter((r) => r.verblijf === v);
   const gipsen = catalogus.gips.filter((g) => g.verblijf === v && g.domeinen.includes(regio));
   const zichtbareGips = meerGips ? gipsen : gipsen.filter((g) => !g.zeldzaam);
@@ -120,6 +122,7 @@ export function Tarificatie({ gekozen, verblijf, regio, kop, opgeslagen, onOpsla
   const gekozenExtra = [
     ...radioscopie.filter((r) => aanwezig(r.nc_main)).map((r) => `${r.nc_main} ${r.label}`),
     ...gipsen.filter((g) => aanwezig(g.nc_main)).map((g) => `${g.nc_main} ${g.beschrijving}`),
+    ...(aanwezig(infiltratie.nc_main) ? [infiltratie.label] : []),
   ];
 
   return (
@@ -130,13 +133,13 @@ export function Tarificatie({ gekozen, verblijf, regio, kop, opgeslagen, onOpsla
             <span aria-hidden className="mt-0.5 flex h-6 w-6 flex-none items-center justify-center rounded-full bg-accent text-accent-ink">✓</span>
           )}
           <div className="min-w-0 flex-1">
-            <h2 id="extra-titel" className="text-lg font-semibold tracking-tight">4. Gips / radioscopie</h2>
+            <h2 id="extra-titel" className="text-lg font-semibold tracking-tight">4. Gips / radioscopie / infiltratie</h2>
             <p className="mt-0.5 text-sm text-muted">
               {extraOpen ? "Vink aan wat van toepassing is. De keuze komt in de tarificatie hieronder."
-                : gekozenExtra.length ? gekozenExtra.join(" · ") : "Geen gips / radioscopie"}
+                : gekozenExtra.length ? gekozenExtra.join(" · ") : "Geen gips / radioscopie / infiltratie"}
             </p>
           </div>
-          <Uitklapknop open={extraOpen} onClick={() => setExtraOpen(!extraOpen)} label="gips en radioscopie" />
+          <Uitklapknop open={extraOpen} onClick={() => setExtraOpen(!extraOpen)} label="gips, radioscopie en infiltratie" />
         </div>
         <div className={`border-t border-line p-5 sm:p-6 ${extraOpen ? "" : "hidden"}`}>
           <div className="grid gap-6 sm:grid-cols-2">
@@ -171,6 +174,14 @@ export function Tarificatie({ gekozen, verblijf, regio, kop, opgeslagen, onOpsla
               </div>
             </fieldset>
           </div>
+          <fieldset className="mt-6">
+            <legend className="text-sm font-semibold">Infiltratie</legend>
+            <label className="mt-1 flex cursor-pointer items-start gap-2 py-0.5 text-sm">
+              <input type="checkbox" checked={aanwezig(infiltratie.nc_main)} onChange={() => wissel(infiltratie.nc_main, "Infiltratie")}
+                className={`mt-0.5 h-4 w-4 flex-none accent-[var(--color-primary)] ${FOCUS}`} />
+              <span>{infiltratie.label} <span className="text-muted">(geen RIZIV-nummer, regel van het ziekenhuis)</span></span>
+            </label>
+          </fieldset>
         </div>
       </section>
 

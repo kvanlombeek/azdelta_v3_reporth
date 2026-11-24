@@ -153,6 +153,7 @@ export type Catalogus = {
   procedures: CatalogusProcedure[];
   nomenclatuur: Record<string, Codeinfo>; // per RIZIV-code
   radioscopie: { nc_main: string; label: string | null; n_waarde: string | null; verblijf: string }[];
+  infiltratie: { nc_main: string; label: string };
   gips: { nc_main: string; n_waarde: string | null; verblijf: string; beschrijving: string | null; zeldzaam: boolean; domeinen: string[] }[];
 };
 
@@ -160,7 +161,7 @@ export type Catalogus = {
 export type Rij = {
   id: string; // stabiel: blijft gelijk als het voorstel opnieuw berekend wordt (nodig voor de afwijkingen van de arts)
   code: string;
-  soort: string; // Procedure | Extra | Beeldvorming | Gips | Radioscopie
+  soort: string; // Procedure | Extra | Beeldvorming | Gips | Radioscopie | Infiltratie
   label: string | null;
   n_waarde: string | null;
   procedure: string | null;
