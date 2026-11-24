@@ -26,7 +26,7 @@ export function Stappen({ ingreep }: { ingreep: HistorischeIngreep }) {
   const icoon = <IcoonExtern />;
   return (
     <div className="flex w-fit flex-col gap-1.5">
-      <a href={`/tarificatie/ingreep/${ingreep.ingreep_id}`} className={`${knop} hover:bg-surface ${FOCUS}`}>Tarificatie en details{icoon}</a>
+      <a href={`/tarificatie/ingreep/${ingreep.ingreep_id}`} className={`${knop} hover:bg-surface ${FOCUS}`}>Tarificatie{icoon}</a>
       <a href={`/brief/${ingreep.ingreep_id}`} className={`${knop} hover:bg-surface ${FOCUS}`}>{ingreep.heeft_brief ? "Brief" : "Brief maken"}{icoon}</a>
     </div>
   );
