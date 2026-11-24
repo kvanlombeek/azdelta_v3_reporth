@@ -16,6 +16,10 @@ EMAIL_ALIASSEN = {
     "marie-elien.vandenberg@azdelta.be": "marieelien.vandenberg@gmail.com",
     "alexander.poelmans@azdelta.be": "alexander.poelmans@hotmail.com",
     "lenka.stroobant@azdelta.be": "lenka.stroobant@ugent.be",
+    "jules.rasschaert@azdelta.be":"jules.rasschaert@ugent.be",
+    "lauren.vanhee@azdelta.be":"laurenvanhee@hotmail.com",
+    "hanae.channa@azdelta.be":"hanae.channa@hotmail.fr",
+    "ruben.marx@azdelta.be":"rubenmarx00@gmail.com",
 }
 
 # Leesbare namen voor gekende tenants. Onbekend = tenant-ID tonen.
