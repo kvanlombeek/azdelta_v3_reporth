@@ -202,7 +202,7 @@ python -m pytest
 - **Vóór elke call naar een externe AI-API** (Gemini) worden gegevens verder geanonimiseerd (o.a. geboortedatum gerandomiseerd), via één centrale functie. Stuur nooit veldcombinaties of documentbeelden door zonder die stap.
 - **Brieven**: de volledige prompt bevat voorlopig de echte geboortedatum (bewust uitgesteld, zie AI-brief). Log nooit de prompt of de brieftekst.
 - **Uitzondering**: procedures zoeken (`app/procedures.py`) stuurt enkel de zoektekst naar Gemini, nooit patiëntgegevens; die tekst wordt niet gelogd. `GEMINI_API_KEY` is optioneel (zonder sleutel blijft zoeken op tekst en code werken).
-- Sessie bevat enkel `name`, `email`, `oid`, `tid` (geen tokens), cookie `reporth_session`, 8 uur geldig.
+- Sessie bevat enkel `name`, `email`, `oid`, `tid` (geen tokens), cookie `reporth_session`, afgemeld na 20 min zonder activiteit (`SESSIE_INACTIEF_SECONDEN`; `SessieWaarschuwing.tsx` toont 2 min vooraf een popup en stuurt daarna naar www.reporth.be; demo uitgezonderd).
 - Log (stdout → Cloud Logging) enkel technische gegevens (`login ok` / `login geweigerd reden=…` met `tid` en `oid`, foutklassen). **Nooit** namen, e-mailadressen, tokens, verslagtekst of patiëntgegevens.
 - Links zonder login (bv. verslag openen vanuit een mail) enkel met tijdsgebonden tokens, audit-logging en lichte verificatie.
 - Geen analytics, externe scripts of CDN's.

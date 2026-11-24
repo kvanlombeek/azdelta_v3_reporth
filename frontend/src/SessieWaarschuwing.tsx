@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 
-// Afmelden na 15 min zonder activiteit (de server dwingt dat zelf ook af, zie SESSIE_INACTIEF_SECONDEN).
+// Afmelden na 20 min zonder activiteit (de server dwingt dat zelf ook af, zie SESSIE_INACTIEF_SECONDEN).
 // Twee minuten vooraf verschijnt een popup, zodat het nooit midden in een ingreep onverwacht gebeurt.
-const INACTIEF_MS = 15 * 60 * 1000;
+const INACTIEF_MS = 20 * 60 * 1000;
 const WAARSCHUWING_MS = 2 * 60 * 1000;
 const VERLENG_NA_MS = 60 * 1000; // hoogstens eens per minuut de server op de hoogte brengen
 const SLEUTEL = "reporth_activiteit"; // gedeeld tussen tabbladen: activiteit in het ene tabblad telt voor alle
@@ -12,6 +12,20 @@ const lees = (): number => {
 };
 const schrijf = (t: number) => {
   try { localStorage.setItem(SLEUTEL, String(t)); } catch { /* geen opslag: enkel dit tabblad */ }
+};
+
+// Na een automatische afmelding gaat de arts naar de website; de vlag overleeft de ronde langs Microsoft (zelfde tabblad).
+const AUTO_VLAG = "reporth_auto_afgemeld";
+export const NA_AFMELDEN_URL = "https://www.reporth.be";
+export const wasAutoAfgemeld = (): boolean => {
+  try { return sessionStorage.getItem(AUTO_VLAG) === "1"; } catch { return false; }
+};
+export const wisAutoAfgemeld = () => {
+  try { sessionStorage.removeItem(AUTO_VLAG); } catch { /* geen opslag */ }
+};
+const autoAfmelden = () => {
+  try { sessionStorage.setItem(AUTO_VLAG, "1"); } catch { /* geen opslag: dan blijft de gewone afgemeld-pagina */ }
+  window.location.assign("/auth/logout");
 };
 
 export function SessieWaarschuwing() {
@@ -24,7 +38,7 @@ export function SessieWaarschuwing() {
     verzonden.current = Date.now();
     try {
       const r = await fetch("/auth/verleng", { method: "POST" });
-      if (r.status === 401) window.location.assign("/auth/logout");
+      if (r.status === 401) autoAfmelden();
     } catch { /* geen verbinding: de volgende poging volgt vanzelf */ }
   };
 
@@ -42,7 +56,7 @@ export function SessieWaarschuwing() {
     const tik = window.setInterval(() => {
       const idle = Date.now() - Math.max(laatste.current, lees());
       if (idle >= INACTIEF_MS) {
-        window.location.assign("/auth/logout");
+        autoAfmelden();
       } else if (idle >= INACTIEF_MS - WAARSCHUWING_MS) {
         popup.current = true;
         setResterend(Math.ceil((INACTIEF_MS - idle) / 1000));

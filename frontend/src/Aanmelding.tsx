@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { Kader, Logo } from "./Kader";
+import { NA_AFMELDEN_URL, wasAutoAfgemeld, wisAutoAfgemeld } from "./SessieWaarschuwing";
 
 const FOCUS = "focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40";
 
@@ -54,6 +55,14 @@ export function Aanmelden() {
 }
 
 export function Afgemeld() {
+  // Na een automatische afmelding (inactiviteit) door naar de website.
+  const auto = wasAutoAfgemeld();
+  useEffect(() => {
+    if (!auto) return;
+    wisAutoAfgemeld();
+    window.location.replace(NA_AFMELDEN_URL);
+  }, [auto]);
+  if (auto) return null;
   return (
     <Kader kaal>
       <div className="mx-auto max-w-md rounded-xl bg-white p-8 shadow-sm ring-1 ring-line">

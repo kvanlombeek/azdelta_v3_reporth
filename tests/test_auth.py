@@ -188,7 +188,7 @@ def _activiteit_terugzetten(monkeypatch, seconden):
 
 def test_inactieve_sessie_geeft_401(client, monkeypatch):
     _dev_sessie(client, monkeypatch)
-    _activiteit_terugzetten(monkeypatch, 16 * 60)
+    _activiteit_terugzetten(monkeypatch, 21 * 60)
     assert client.get("/api/planning").status_code == 401
     assert client.get("/auth/me").status_code == 401  # de sessie is gewist
 
@@ -203,8 +203,8 @@ def test_me_verlengt_niet(client, monkeypatch):
     _dev_sessie(client, monkeypatch)
     _activiteit_terugzetten(monkeypatch, 10 * 60)
     r = client.get("/auth/me")
-    assert 4 * 60 < r.json()["resterend_seconden"] <= 5 * 60
-    _activiteit_terugzetten(monkeypatch, 16 * 60)  # 10 min na de eerste vraag was niet verlengd: nu te laat
+    assert 9 * 60 < r.json()["resterend_seconden"] <= 10 * 60
+    _activiteit_terugzetten(monkeypatch, 21 * 60)  # 10 min na de eerste vraag was niet verlengd: nu te laat
     assert client.get("/auth/me").status_code == 401
 
 
@@ -212,7 +212,7 @@ def test_verleng_zet_de_teller_terug(client, monkeypatch):
     _dev_sessie(client, monkeypatch)
     _activiteit_terugzetten(monkeypatch, 10 * 60)
     assert client.post("/auth/verleng").status_code == 200
-    _activiteit_terugzetten(monkeypatch, 20 * 60)  # 10 min na de verlenging (klok staat 20 min vooruit)
+    _activiteit_terugzetten(monkeypatch, 25 * 60)  # 15 min na de verlenging; zonder verlenging was het te laat
     assert client.get("/auth/me").status_code == 200
 
 
@@ -222,5 +222,5 @@ def test_verleng_zonder_sessie_is_401(client):
 
 def test_verleng_na_te_lang_inactief_is_401(client, monkeypatch):
     _dev_sessie(client, monkeypatch)
-    _activiteit_terugzetten(monkeypatch, 16 * 60)
+    _activiteit_terugzetten(monkeypatch, 21 * 60)
     assert client.post("/auth/verleng").status_code == 401

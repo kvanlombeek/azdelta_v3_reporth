@@ -60,8 +60,8 @@ def _csv(name: str) -> frozenset[str]:
     return frozenset(item.strip().lower() for item in raw.split(",") if item.strip())
 
 
-# Sessie: afmelden na 15 min zonder activiteit; de frontend waarschuwt 2 min vooraf (SessieWaarschuwing.tsx).
-SESSIE_INACTIEF_SECONDEN = 15 * 60
+# Sessie: afmelden na 20 min zonder activiteit; de frontend waarschuwt 2 min vooraf (SessieWaarschuwing.tsx).
+SESSIE_INACTIEF_SECONDEN = 20 * 60
 
 
 @dataclass
