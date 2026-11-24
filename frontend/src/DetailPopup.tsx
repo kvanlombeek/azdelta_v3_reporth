@@ -56,16 +56,16 @@ export function DetailPopup({ titel, procedureKey, procedureNaam, formulier, rev
   }, [onSluit]);
 
   return (
-    <div className="fixed inset-0 z-40 flex items-start justify-center overflow-y-auto bg-black/40 p-3 sm:p-6" onMouseDown={(e) => e.target === e.currentTarget && onSluit()}>
-      <div role="dialog" aria-modal="true" aria-labelledby="details-titel" className="my-auto w-full max-w-5xl rounded-xl bg-white p-4 shadow-2xl ring-1 ring-black/5 sm:p-6">
-        <div className="flex items-start justify-between gap-4">
+    <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/40 p-3 sm:p-6" onMouseDown={(e) => e.target === e.currentTarget && onSluit()}>
+      <div role="dialog" aria-modal="true" aria-labelledby="details-titel" className="flex h-[88vh] w-full max-w-5xl flex-col overflow-hidden rounded-xl bg-white shadow-2xl ring-1 ring-black/5">
+        <div className="flex flex-none items-start justify-between gap-4 border-b border-line px-4 py-4 sm:px-6">
           <div>
             <h2 id="details-titel" className="text-lg font-semibold text-primary">Details: {titel}</h2>
-            <p className="mt-0.5 text-xs text-muted">Wordt bewaard samen met de ingreep. Je kan dit formulier ook overslaan.</p>
+            <p className="mt-0.5 text-xs text-muted">Dit is een tussenstap: de ingreep is pas opgeslagen na "Ingreep opslaan" onderaan de tarificatie. Je kan dit formulier ook overslaan.</p>
           </div>
           <button type="button" onClick={onSluit} aria-label="Sluiten" className={`rounded-md px-2 text-2xl leading-none text-muted hover:text-primary ${FOCUS}`}>×</button>
         </div>
-        <div className="mt-4">
+        <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-4 sm:px-6">
           {toestand.soort === "laden" && <p className="py-16 text-center text-sm text-muted">Detailformulier laden…</p>}
           {toestand.soort === "fout" && (
             <div className="py-10 text-center">

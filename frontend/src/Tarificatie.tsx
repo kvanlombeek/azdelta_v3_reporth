@@ -251,7 +251,7 @@ export function Tarificatie({ gekozen, verblijf, regio, kop, opgeslagen, onOpsla
       {markersKaart}
 
       <div className="flex flex-wrap items-center gap-4">
-        <button type="button" disabled={rijen.length === 0 || bezig} onClick={bewaar} className={KNOP_ACCENT}>
+        <button id="ingreep-opslaan" type="button" disabled={rijen.length === 0 || bezig} onClick={bewaar} className={KNOP_ACCENT}>
           <IcoonOpslaan />{bezig ? "Opslaan…" : "Ingreep opslaan"}
         </button>
         {opslagFout && <p role="alert" className="text-sm text-red-700">{opslagFout}</p>}

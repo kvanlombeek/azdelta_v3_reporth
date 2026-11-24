@@ -74,7 +74,18 @@ export function TarificatieFormulier({ antwoord }: { antwoord: TarificatieAntwoo
   const [kaart3, setKaart3] = useState(!!opgeslagen);
   const [gekozen, setGekozen] = useState<Gekozen[]>(() => (opgeslagen?.procedures ?? []).flatMap((p) => gekozenUitSelecties(p.procedure, p.selecties)));
   // Details en snelle notitie per rij (popups in de procedurekaart); ze gaan mee met het opslaan.
-  const [inhoud, setInhoud] = useState<Inhoud>(() => inhoudUitOpslag(gekozen, opgeslagen?.procedure_details));
+  const [inhoud, setInhoudRaw] = useState<Inhoud>(() => inhoudUitOpslag(gekozen, opgeslagen?.procedure_details));
+  // Niet-opgeslagen wijzigingen: een nieuwe ingreep bestaat pas na "Ingreep opslaan"; bij een bestaande ingreep tellen gewijzigde details of notities.
+  const [inhoudGewijzigd, setInhoudGewijzigd] = useState(false);
+  const setInhoud = (i: Inhoud) => { setInhoudRaw(i); setInhoudGewijzigd(true); };
+  const opgeslagenKlaar = useRef(false); // na een geslaagde opslag mag de pagina weg zonder waarschuwing
+  const nietOpgeslagen = (!opgeslagen || inhoudGewijzigd) && !opgeslagenKlaar.current;
+  useEffect(() => {
+    if (!nietOpgeslagen) return;
+    const waarschuw = (e: BeforeUnloadEvent) => { if (!opgeslagenKlaar.current) { e.preventDefault(); e.returnValue = ""; } };
+    window.addEventListener("beforeunload", waarschuw);
+    return () => window.removeEventListener("beforeunload", waarschuw);
+  }, [nietOpgeslagen]);
   // Kwalitatieve markers. Een bestaande ingreep toont wat er staat; zonder enige marker telt dat als "Geen van bovenstaande".
   const [markers, setMarkers] = useState<Markers>(opgeslagen?.markers ?? GEEN_MARKERS);
   const [geenMarkers, setGeenMarkers] = useState(!!opgeslagen && !(markers.revisie || markers.infectie || markers.amyloidose || markers.markering));
@@ -186,7 +197,7 @@ export function TarificatieFormulier({ antwoord }: { antwoord: TarificatieAntwoo
     const opslag = opgeslagen
       ? bewaarBestaandeTarificatie(verzoek, opgeslagen.ingreep_id)
       : bewaarNieuweTarificatie(verzoek, antwoord.patient_id, antwoord.planning_hash ?? "");
-    return opslag.then((r) => r.ingreep_id);
+    return opslag.then((r) => { opgeslagenKlaar.current = true; return r.ingreep_id; });
   };
 
   const collegas = opties.artsen.filter((a) => a.email !== w.arts_email);

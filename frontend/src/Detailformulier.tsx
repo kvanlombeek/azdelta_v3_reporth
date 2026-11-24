@@ -257,10 +257,10 @@ export function DetailFormulierInhoud({ config, data, popup }: { config: Formuli
         })}
       </div>
 
-      <div className="mt-6 flex items-center gap-3">
+      <div className={popup ? "sticky bottom-0 -mx-4 mt-6 flex items-center gap-3 border-t border-line bg-white px-4 py-3 sm:-mx-6 sm:px-6" : "mt-6 flex items-center gap-3"}>
         <button type="button" disabled={!kanOpslaan || bezig} onClick={bewaar}
           className={KNOP_ACCENT}>
-          <IcoonOpslaan />{popup ? "Klaar" : bezig ? "Opslaan…" : "Opslaan"}
+          <IcoonOpslaan />{popup ? "Bewaren en terug naar tarificatie" : bezig ? "Opslaan…" : "Opslaan"}
         </button>
         {!kanOpslaan && <span className="text-xs text-muted">De secties met een vinkje moeten in orde zijn om op te slaan.</span>}
         {opslagFout && <span role="alert" className="text-sm text-red-700">{opslagFout}</span>}

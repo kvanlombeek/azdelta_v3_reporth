@@ -4,11 +4,12 @@ import type { Procedure, ProcedureAntwoord } from "./types";
 import { foutmelding, heeftDetails, heeftInhoud, nieuweKeuzes, type Gekozen, type Inhoud, type Zijde } from "./zijden";
 import { Uitklapknop } from "./velden";
 import { Straalkeuze, Zijdeselect } from "./Zijdekeuze";
-import { IcoonFormulier, IcoonNotitie, IcoonVolgende, KNOP_ACCENT, Vinkje } from "./Icoon";
+import { IcoonFormulier, IcoonNotitie, IcoonVolgende, KNOP_ACCENT } from "./Icoon";
 import { NotitiePopup } from "./NotitiePopup";
 import { useCatalogus } from "./catalogus";
 import { BevestigPopup } from "./BevestigPopup";
 import { DetailPopup } from "./DetailPopup";
+import { naarVolgendeStap } from "./volgendeStap";
 import { heeftFormulier } from "./formulieren";
 import { gedeeldeWaarden, samenvoegGedeeld } from "./formulieren/gedeeld";
 import { GENERIEK } from "./formulieren/generiek";
@@ -225,27 +226,43 @@ export function Procedures({ startzoek, gematcht, regio, verblijf, lateraliteit,
                     {g.procedure.procedure_name}
                     <Rizivregel p={g.procedure} verblijf={verblijf} />
                   </span>
-                  <button type="button" onClick={() => setNotitieVan(g)} title={inhoud[g.id]?.notitie || "Snel een notitie toevoegen"}
-                    className={`inline-flex flex-none items-center gap-2 rounded-lg px-3 py-1.5 text-sm font-medium ring-1 ${FOCUS} ${
-                      inhoud[g.id]?.notitie ? "bg-surface text-primary ring-primary" : "bg-white text-muted ring-line hover:bg-surface hover:text-primary"
-                    }`}>
-                    <IcoonNotitie />{inhoud[g.id]?.notitie ? "Notitie ✓" : "Snelle notitie"}
-                  </button>
-                  {formulierVan(g) && (
-                    <div className="flex flex-none flex-col items-end gap-1">
-                      <button type="button" onClick={() => setPopup(g)} title="Het detailformulier van deze procedure invullen"
-                        className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-1.5 text-sm font-semibold ring-2 ${FOCUS} ${
-                          heeftDetails(inhoud[g.id], formulierVan(g)) ? "bg-accent text-accent-ink ring-accent hover:brightness-95" : toonFouten && ontbreekt(g) ? "bg-white text-primary ring-red-500 hover:bg-surface" : "bg-white text-primary ring-primary hover:bg-surface"
-                        }`}>
-                        {heeftDetails(inhoud[g.id], formulierVan(g)) ? <Vinkje ok klein /> : <IcoonFormulier />}
-                        {heeftDetails(inhoud[g.id], formulierVan(g)) ? "Detailformulier ingevuld" : "Detailformulier invullen"}
-                        {verplichtFormulier(g) && !heeftDetails(inhoud[g.id], formulierVan(g)) && (
-                          <span className="text-base leading-none text-red-600" title="Verplicht formulier" aria-label="verplicht">*</span>
+                  {(() => {
+                    // Gewicht van de knoppen: stil zodra er iets ingevuld is; anders is het detailformulier de hoofdactie
+                    // (bij een verplicht formulier is de snelle notitie niet nodig en verdwijnt ze), en zonder verplichting wegen beide even zwaar.
+                    const formulier = formulierVan(g);
+                    const heeftD = !!formulier && heeftDetails(inhoud[g.id], formulier);
+                    const notitie = inhoud[g.id]?.notitie ?? "";
+                    const stil = "bg-white text-primary ring-1 ring-line hover:bg-surface font-medium";
+                    const sterk = "bg-white text-primary ring-1 ring-primary hover:bg-surface font-semibold";
+                    const verplicht = !!formulier && verplichtFormulier(g);
+                    const detailsSterk = !!formulier && !heeftD && (verplicht || !notitie);
+                    const notitieSterk = !notitie && !heeftD;
+                    return (
+                      <>
+                        {!(verplicht && !heeftD && !notitie) && (
+                          <button type="button" onClick={() => setNotitieVan(g)} title={notitie || "Snel een notitie toevoegen"}
+                            className={`inline-flex w-40 flex-none items-center justify-center gap-2 rounded-lg px-3 py-1.5 text-sm ${FOCUS} ${notitieSterk ? sterk : stil}`}>
+                            {notitie ? <span aria-hidden className="font-semibold">✓</span> : <IcoonNotitie />}{notitie ? "Notitie" : "Snelle notitie"}
+                          </button>
                         )}
-                      </button>
-                      {toonFouten && ontbreekt(g) && <span role="alert" className="text-xs text-red-600">Verplicht: vul dit formulier in.</span>}
-                    </div>
-                  )}
+                        {formulier && (
+                          <div className="flex flex-none flex-col items-end gap-1">
+                            <button type="button" onClick={() => setPopup(g)} title="Het detailformulier van deze procedure invullen"
+                              className={`inline-flex w-44 items-center justify-center gap-2 rounded-lg px-3.5 py-1.5 text-sm ${FOCUS} ${
+                                toonFouten && ontbreekt(g) ? "bg-white text-primary ring-2 ring-red-500 hover:bg-surface font-semibold" : detailsSterk ? sterk : stil
+                              }`}>
+                              {heeftD ? <span aria-hidden className="font-semibold">✓</span> : <IcoonFormulier />}
+                              Detailformulier
+                              {verplicht && !heeftD && (
+                                <span className="text-base leading-none text-red-600" title="Verplicht formulier" aria-label="verplicht">*</span>
+                              )}
+                            </button>
+                            {toonFouten && ontbreekt(g) && <span role="alert" className="text-xs text-red-600">Verplicht: vul dit formulier in.</span>}
+                          </div>
+                        )}
+                      </>
+                    );
+                  })()}
                   <button type="button" onClick={() => verwijderRij(g)} aria-label={`Verwijder ${g.procedure.procedure_name}`}
                     className={`rounded-md px-2 text-lg leading-none text-muted hover:text-primary ${FOCUS}`}>×</button>
                 </li>
@@ -256,7 +273,7 @@ export function Procedures({ startzoek, gematcht, regio, verblijf, lateraliteit,
 
         <div className="flex flex-wrap items-center gap-4 border-t border-line pt-5">
           <button
-            type="button" disabled={gekozen.length === 0} onClick={verder}
+            id="naar-tarificatie" type="button" disabled={gekozen.length === 0} onClick={verder}
             className={KNOP_ACCENT}
           >
             Volgende: tarificatie<IcoonVolgende />
@@ -270,7 +287,7 @@ export function Procedures({ startzoek, gematcht, regio, verblijf, lateraliteit,
           formulier={formulierVan(popup)!} revisie={!!catalogus?.procedures.find((p) => p.procedure_key === popup.procedure.procedure_key)?.revisie}
           begin={heeftDetails(inhoud[popup.id], formulierVan(popup)) ? inhoud[popup.id].details ?? undefined : undefined}
           gedeeld={gedeeldVoor(popup)}
-          onKlaar={(d) => { setInhoud({ ...inhoud, [popup.id]: { notitie: inhoud[popup.id]?.notitie ?? "", formulier: formulierVan(popup), details: d } }); setPopup(null); }}
+          onKlaar={(d) => { setInhoud({ ...inhoud, [popup.id]: { notitie: inhoud[popup.id]?.notitie ?? "", formulier: formulierVan(popup), details: d } }); setPopup(null); naarVolgendeStap(); }}
           onSluit={() => setPopup(null)}
         />
       )}

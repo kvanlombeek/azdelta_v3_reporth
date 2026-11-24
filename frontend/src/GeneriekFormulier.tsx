@@ -138,10 +138,11 @@ export function GeneriekFormulier({ data, popup }: { data: GenAntwoord; popup?: 
         </section>
       </div>
 
-      <div className="mt-6 flex flex-wrap items-center gap-3">
-        <button type="button" disabled={bezig} onClick={bewaar} className={KNOP_ACCENT}>
-          <IcoonOpslaan />{popup ? "Klaar" : bezig ? "Opslaan…" : "Opslaan"}
+      <div className={popup ? "sticky bottom-0 -mx-4 mt-6 flex flex-wrap items-center gap-3 border-t border-line bg-white px-4 py-3 sm:-mx-6 sm:px-6" : "mt-6 flex flex-wrap items-center gap-3"}>
+        <button type="button" disabled={bezig || (!!popup && ontbreekt.size > 0)} onClick={bewaar} className={KNOP_ACCENT}>
+          <IcoonOpslaan />{popup ? "Bewaren en terug naar tarificatie" : bezig ? "Opslaan…" : "Opslaan"}
         </button>
+        {popup && ontbreekt.size > 0 && <span className="text-xs text-muted">Nog {ontbreekt.size} verplichte velden in te vullen.</span>}
         {opslagFout && <span role="alert" className="text-sm text-red-700">{opslagFout}</span>}
       </div>
     </div>
