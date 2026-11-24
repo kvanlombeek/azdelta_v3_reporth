@@ -5,6 +5,7 @@ import { BriefPagina } from "./Brief";
 import { BrievenOverzicht } from "./BrievenOverzicht";
 import { Chat } from "./Chat";
 import { ChatLogboek } from "./ChatLogboek";
+import { Dagoverzicht } from "./Dagoverzicht";
 import { DemoStart } from "./Demo";
 import { Ingrepen } from "./Ingrepen";
 import { DetailformulierPagina } from "./Detailformulier";
@@ -33,6 +34,7 @@ export default function App() {
   const pad = window.location.pathname;
   if (pad === "/") return <Start />;
   if (pad === "/ingrepen") return <Ingrepen />;
+  if (pad === "/dagoverzicht") return <Dagoverzicht />;
   if (pad === "/patienten") return <ZoekPatiënt />;
   if (pad === "/brieven-overzicht") return <BrievenOverzicht />;
   if (pad === "/chat") return <Chat />;

@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
-from app import annulatie, brief, brieven_overzicht, cache, chat_embeddings, demo, detailformulier, generic_formulier, groep, ingrepen, markers, nomenclatuur_zoek, opslag, patient_zoek, patienten, planning, procedure_details, procedures, tarificatie, tarificatie_codes
+from app import annulatie, brief, dagoverzicht, brieven_overzicht, cache, chat_embeddings, demo, detailformulier, generic_formulier, groep, ingrepen, markers, nomenclatuur_zoek, opslag, patient_zoek, patienten, planning, procedure_details, procedures, tarificatie, tarificatie_codes
 from app.auth import log
 from app.config import ORTHO_GROUP, settings
 from app.db import fout_tekst
@@ -124,6 +124,32 @@ async def jaaroverzicht(request: Request, arts: str = "", onthouden: str = ""):
         log.warning("jaaroverzicht niet geladen fout=%s", fout_tekst(exc))
         return JSONResponse({"detail": "De database is even niet bereikbaar."}, status_code=503)
     return {"arts_email": arts_email, "overzicht": overzicht}
+
+
+@router.get("/dagoverzicht")
+async def dagoverzicht_van_dag(request: Request, datum: str = ""):
+    """Alle geplande ingrepen van één dag (standaard vandaag) voor de groep: campus, dan zaal, dan arts. Alle artsen van de groep
+    mogen dit zien (403 daarbuiten); enkel lezen. Niet in de demo (404)."""
+    if settings.demo_mode:
+        raise HTTPException(404)
+    vandaag = planning.vandaag()
+    try:
+        dag = date.fromisoformat(datum) if datum else vandaag
+    except ValueError:
+        raise HTTPException(422, "Ongeldige datum.")
+    try:
+        namen = await _groep(request)
+        rijen, campussen = await asyncio.gather(dagoverzicht.ingrepen_van_dag(groep.huidig.get(), dag), tarificatie.campussen(groep.huidig.get()))
+    except HTTPException:
+        raise
+    except Exception as exc:
+        log.warning("dagoverzicht niet geladen fout=%s", fout_tekst(exc))
+        return JSONResponse({"detail": "De database is even niet bereikbaar."}, status_code=503)
+    return {
+        "datum": dag.isoformat(),
+        "vandaag": vandaag.isoformat(),
+        **dagoverzicht.groepeer(rijen, {c["campus_code"]: c["campus_naam"] for c in campussen}, {e.lower(): n for e, n in namen.items()}),
+    }
 
 
 class AnnulatieVerzoek(BaseModel):

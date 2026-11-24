@@ -1,0 +1,81 @@
+"""Dagoverzicht: alle geplande ingrepen van één dag voor de hele groep, gegroepeerd per campus, operatiezaal en arts.
+
+Alleen lezen. Alle artsen van de groep mogen dit zien (zelfde regel als de historiek); de ortho_group is de enige grens.
+Het patiëntnummer en de geboortedatum gaan bewust niet mee: een overzicht per zaal heeft ze niet nodig.
+"""
+
+from datetime import date, timedelta
+from itertools import groupby
+
+from psycopg.rows import dict_row
+
+from app import db
+from app.planning import PLANNING_KOLOMMEN, _met_gerapporteerd, tijd
+from app.tarificatie import LATERALITEIT
+
+# Zelfde datumfilter als de weekplanning (ISO-tekst, zodat idx_patient_date_procedure bruikbaar blijft).
+DAG_SQL = f"""
+SELECT {PLANNING_KOLOMMEN},
+    p.geplande_procedure->>'campus' AS campus_code,
+    lower(p.geplande_procedure->>'arts_email') AS arts_email,
+    p.geplande_procedure->>'domein' AS domein,
+    p.geplande_procedure->>'lateraliteit' AS lateraliteit
+FROM procedures_production.patient p
+WHERE p.ortho_group = %(ortho_group)s
+  AND p.geplande_procedure->>'date_procedure' >= %(van)s
+  AND p.geplande_procedure->>'date_procedure' < %(tot)s
+"""
+
+ONBEKENDE_CAMPUS = "Campus onbekend"
+ONBEKENDE_ZAAL = "Zaal onbekend"
+ONBEKENDE_ARTS = "Arts onbekend"
+
+
+async def ingrepen_van_dag(ortho_group: str, dag: date) -> list[dict]:
+    params = {"ortho_group": ortho_group, "van": dag.isoformat(), "tot": (dag + timedelta(days=1)).isoformat()}
+    async with db.pool.connection(timeout=5) as conn:
+        cur = conn.cursor(row_factory=dict_row)
+        await cur.execute(DAG_SQL, params)
+        return await _met_gerapporteerd(cur, await cur.fetchall())
+
+
+def _ingreep_json(r: dict) -> dict:
+    t = tijd(r["starttijd"])
+    return {
+        "tijd": f"{t[0]}:{t[1]:02d}" if t else "–",
+        "domein": (r.get("domein") or "").strip() or None,
+        "lateraliteit": LATERALITEIT.get(r.get("lateraliteit") or "") or (r.get("lateraliteit") or None),
+        "beschrijving": r["beschrijving"],
+        "gerapporteerd": bool(r["gerapporteerd"]),
+    }
+
+
+def groepeer(rijen: list[dict], campussen: dict[str, str], artsen: dict[str, str]) -> dict:
+    """Campus -> zaal -> arts -> ingrepen (op starttijd; zonder leesbare tijd achteraan).
+
+    `campussen`: campuscode -> naam; `artsen`: e-mail (kleine letters) -> naam. Onbekende waarden krijgen een vaste tekst en komen achteraan.
+    """
+    def campus_naam(r):
+        return campussen.get(r["campus_code"] or "") or ONBEKENDE_CAMPUS
+
+    def sleutel(r):
+        arts = artsen.get(r["arts_email"] or "") or ONBEKENDE_ARTS
+        return (
+            campus_naam(r) == ONBEKENDE_CAMPUS, campus_naam(r),
+            not r["zaal"], r["zaal"] or "",
+            arts == ONBEKENDE_ARTS, arts,
+            tijd(r["starttijd"]) or (99, 0),
+        )
+
+    campus_lijst = []
+    gesorteerd = sorted(rijen, key=sleutel)
+    for campus, c_rijen in groupby(gesorteerd, key=campus_naam):
+        zalen = []
+        for zaal, z_rijen in groupby(c_rijen, key=lambda r: r["zaal"] or ONBEKENDE_ZAAL):
+            artsenlijst = []
+            for arts, a_rijen in groupby(z_rijen, key=lambda r: artsen.get(r["arts_email"] or "") or ONBEKENDE_ARTS):
+                items = [_ingreep_json(r) for r in a_rijen]
+                artsenlijst.append({"arts": arts, "ingrepen": items})
+            zalen.append({"zaal": zaal, "aantal": sum(len(a["ingrepen"]) for a in artsenlijst), "artsen": artsenlijst})
+        campus_lijst.append({"campus": campus, "aantal": sum(z["aantal"] for z in zalen), "zalen": zalen})
+    return {"totaal": len(rijen), "campussen": campus_lijst}

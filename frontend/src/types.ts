@@ -318,3 +318,21 @@ export type ChatLogboekAntwoord = {
   rijen: ChatLogRij[]; per_pagina: number; gebruikers: { email: string; naam: string | null }[]; namen: Record<string, string>;
 };
 export type ChatIndex = { brieven: number; geindexeerd: number; te_doen: number; model: string };
+
+export type DagIngreep = {
+  tijd: string;
+  domein: string | null;
+  lateraliteit: string | null;
+  beschrijving: string | null;
+  gerapporteerd: boolean;
+};
+export type DagOverzicht = {
+  datum: string;
+  vandaag: string;
+  totaal: number;
+  campussen: {
+    campus: string;
+    aantal: number;
+    zalen: { zaal: string; aantal: number; artsen: { arts: string; ingrepen: DagIngreep[] }[] }[];
+  }[];
+};
