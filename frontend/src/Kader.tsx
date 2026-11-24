@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
+import { SessieWaarschuwing } from "./SessieWaarschuwing";
 import { IcoonChat, IcoonKalender, IcoonRapporten, IcoonTabel, IcoonZoeken } from "./Icoon";
 
 const LOGO_PATH =
@@ -118,6 +119,7 @@ export function Kader({ children, breed, kaal }: { children: ReactNode; breed?: 
   const menu = demo ? [{ ...MENU[0], naam: "Patiënten" }] : MENU.map((m) => admin && "kinderen" in m && m.naam === "Rapporten" ? { ...m, kinderen: [...m.kinderen, { naam: "Chat-logboek", pad: "/chat-logboek" }] } : m);
   return (
     <>
+      {!kaal && !demo && <SessieWaarschuwing />}
       {demo && (
         <p className="bg-accent px-4 py-1.5 text-center text-xs font-medium text-primary">
           Demo met fictieve patiënten. Je ziet enkel wat je zelf in deze sessie bewaart.

@@ -10,7 +10,7 @@ from starlette.middleware.sessions import SessionMiddleware
 
 from app import api, chat_api, db, demo
 from app.auth import LoginRequiredMiddleware, router as auth_router
-from app.config import settings
+from app.config import SESSIE_INACTIEF_SECONDEN, settings
 
 SECURITY_HEADERS = {
     "X-Content-Type-Options": "nosniff",
@@ -91,7 +91,7 @@ app.add_middleware(
     SessionMiddleware,
     secret_key=settings.session_secret,
     session_cookie="reporth_session",
-    max_age=8 * 60 * 60,
+    max_age=8 * 60 * 60 if settings.demo_mode else SESSIE_INACTIEF_SECONDEN,
     same_site="lax",  # lax is nodig: de terugkeer van Microsoft is een top-level navigatie
     https_only=settings.session_https_only,
 )

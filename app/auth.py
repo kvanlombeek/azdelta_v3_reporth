@@ -2,6 +2,7 @@
 
 import logging
 import sys
+import time
 from urllib.parse import urlencode
 
 from authlib.integrations.starlette_client import OAuth, OAuthError
@@ -10,7 +11,7 @@ from fastapi.responses import JSONResponse, RedirectResponse
 from joserfc.errors import InvalidClaimError, JoseError
 from starlette.middleware.base import BaseHTTPMiddleware
 
-from app.config import EMAIL_ALIASSEN, settings
+from app.config import EMAIL_ALIASSEN, SESSIE_INACTIEF_SECONDEN, settings
 
 # Naar stdout, zodat het in Cloud Logging terechtkomt.
 # Enkel technische gegevens (tid, oid, reden): geen namen, e-mails of tokens.
@@ -127,6 +128,7 @@ async def callback(request: Request):
     # Nieuwe sessie (voorkomt session fixation); enkel deze vier velden, geen tokens.
     request.session.clear()
     request.session["user"] = {"name": userinfo.get("name") or email, "email": email, "oid": oid, "tid": tid}
+    request.session["activiteit"] = time.time()
     log.info("login ok tid=%s oid=%s", tid, oid)
     return _naar_frontend()
 
@@ -141,6 +143,7 @@ async def dev_login(request: Request):
         return JSONResponse({"detail": "Not Found"}, status_code=404)
     request.session.clear()
     request.session["user"] = {"name": "Developer", "email": settings.dev_login_email, "oid": "dev-oid", "tid": "dev-tenant"}
+    request.session["activiteit"] = time.time()
     log.warning("dev-login actief")
     return _naar_frontend()
 
@@ -152,7 +155,16 @@ async def me(request: Request):
         return JSONResponse({"detail": "Niet aangemeld"}, status_code=401)
     if settings.demo_mode:
         return {**user, "demo": True}
-    return {**user, "admin": user["email"].lower() in settings.admin_emails}
+    resterend = max(0, int(SESSIE_INACTIEF_SECONDEN - (time.time() - request.session.get("activiteit", time.time()))))
+    return {**user, "admin": user["email"].lower() in settings.admin_emails, "resterend_seconden": resterend}
+
+
+@router.post("/verleng")
+async def verleng(request: Request):
+    """De arts bevestigt dat hij er nog is (knop in de waarschuwing of activiteit); de middleware verlengt de sessie."""
+    if not request.session.get("user"):
+        return JSONResponse({"detail": "Niet aangemeld"}, status_code=401)
+    return {"resterend_seconden": SESSIE_INACTIEF_SECONDEN}
 
 
 @router.get("/logout")
@@ -182,6 +194,15 @@ class LoginRequiredMiddleware(BaseHTTPMiddleware):
         if settings.demo_mode and not request.session.get("user") and (request.url.path.startswith("/api/") or request.url.path == "/auth/me"):
             # Demo: iedereen is meteen de demo-arts, zonder login. Elke bezoeker krijgt zijn eigen sessie.
             request.session["user"] = {"name": "Demo-arts", "email": settings.demo_arts_email, "oid": "demo", "tid": "demo"}
+        pad = request.url.path
+        if not settings.demo_mode and request.session.get("user") and (pad.startswith("/api/") or pad in ("/auth/me", "/auth/verleng")):
+            nu = time.time()
+            if nu - request.session.get("activiteit", nu) > SESSIE_INACTIEF_SECONDEN:
+                request.session.clear()  # te lang inactief: sessie weg, zie 401 hieronder
+            elif pad != "/auth/me":  # /auth/me is enkel een vraag naar de resterende tijd en verlengt niet
+                request.session["activiteit"] = nu
+            elif "activiteit" not in request.session:
+                request.session["activiteit"] = nu  # sessie van vóór deze regel
         if request.url.path.startswith("/api/") and not request.session.get("user"):
             return JSONResponse({"detail": "Niet aangemeld"}, status_code=401)
         return await call_next(request)

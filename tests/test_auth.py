@@ -80,6 +80,7 @@ def test_successful_login_sets_session(client, monkeypatch):
     assert "reporth_session" in r.cookies
 
     me = client.get("/auth/me").json()
+    assert me.pop("resterend_seconden") > 0
     assert me == {"name": "Dr. Test", "email": "dr.test@azdelta.be", "oid": "oid-123", "tid": AZ_DELTA, "admin": False}
 
     assert client.get("/api/planning").status_code == 503  # aangemeld; zonder testdatabase geeft de planning 503
@@ -168,3 +169,58 @@ def test_dev_login_geweigerd_op_cloud_run(monkeypatch):
     monkeypatch.setenv("K_SERVICE", "reporth-v3")
     with pytest.raises(SystemExit):
         load_settings()
+
+
+import time as _tijd
+
+_ECHTE_TIJD = _tijd.time
+
+
+def _dev_sessie(client, monkeypatch):
+    monkeypatch.setattr(settings, "dev_login_email", "dev@example.com")
+    client.get("/auth/dev")
+
+
+def _activiteit_terugzetten(monkeypatch, seconden):
+    """Laat de klok seconden vooruit lopen (de sessiecookie blijft zoals ze is)."""
+    monkeypatch.setattr("app.auth.time.time", lambda: _ECHTE_TIJD() + seconden)
+
+
+def test_inactieve_sessie_geeft_401(client, monkeypatch):
+    _dev_sessie(client, monkeypatch)
+    _activiteit_terugzetten(monkeypatch, 16 * 60)
+    assert client.get("/api/planning").status_code == 401
+    assert client.get("/auth/me").status_code == 401  # de sessie is gewist
+
+
+def test_actieve_sessie_blijft_geldig(client, monkeypatch):
+    _dev_sessie(client, monkeypatch)
+    _activiteit_terugzetten(monkeypatch, 10 * 60)
+    assert client.get("/auth/me").status_code == 200
+
+
+def test_me_verlengt_niet(client, monkeypatch):
+    _dev_sessie(client, monkeypatch)
+    _activiteit_terugzetten(monkeypatch, 10 * 60)
+    r = client.get("/auth/me")
+    assert 4 * 60 < r.json()["resterend_seconden"] <= 5 * 60
+    _activiteit_terugzetten(monkeypatch, 16 * 60)  # 10 min na de eerste vraag was niet verlengd: nu te laat
+    assert client.get("/auth/me").status_code == 401
+
+
+def test_verleng_zet_de_teller_terug(client, monkeypatch):
+    _dev_sessie(client, monkeypatch)
+    _activiteit_terugzetten(monkeypatch, 10 * 60)
+    assert client.post("/auth/verleng").status_code == 200
+    _activiteit_terugzetten(monkeypatch, 20 * 60)  # 10 min na de verlenging (klok staat 20 min vooruit)
+    assert client.get("/auth/me").status_code == 200
+
+
+def test_verleng_zonder_sessie_is_401(client):
+    assert client.post("/auth/verleng").status_code == 401
+
+
+def test_verleng_na_te_lang_inactief_is_401(client, monkeypatch):
+    _dev_sessie(client, monkeypatch)
+    _activiteit_terugzetten(monkeypatch, 16 * 60)
+    assert client.post("/auth/verleng").status_code == 401
