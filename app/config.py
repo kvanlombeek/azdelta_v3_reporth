@@ -12,7 +12,7 @@ load_dotenv(os.getenv("DOTENV_PATH") or None)  # overschrijft geen variabelen di
 # Weghalen zodra het adres in de database is aangepast.
 EMAIL_ALIASSEN = {
     "pieter.vandenabeele@azdelta.be": "vandenabeele.pieter@hotmail.com",
-    "olivier.verstraete@azdelta.be": "verstraete.olivier@gmail.com",
+    "olivier.verstraete01@azdelta.be": "verstraete.olivier@gmail.com",
     "marie-elien.vandenberg@azdelta.be": "marieelien.vandenberg@gmail.com",
     "alexander.poelmans@azdelta.be": "alexander.poelmans@hotmail.com",
     "lenka.stroobant@azdelta.be": "lenka.stroobant@ugent.be",
