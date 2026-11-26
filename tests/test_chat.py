@@ -364,3 +364,8 @@ def test_arts_kiezen_enkel_voor_admins_en_binnen_de_groep(monkeypatch):
     assert client.post("/api/chat/vraag", json={"vraag": "hoi", "arts": "Andere@azdelta.be"}).status_code == 200
     assert gezien["vast"] == "andere@azdelta.be"
     assert client.post("/api/chat/vraag", json={"vraag": "hoi"}).status_code == 200 and gezien["vast"] is None
+
+
+def test_ruim_op_verwijdert_enkel_embeddings_zonder_ingreep():
+    assert "DELETE FROM procedures_production.brief_embeddings" in chat_embeddings.WEZEN_SQL
+    assert "NOT EXISTS" in chat_embeddings.WEZEN_SQL and "procedures_production.ingrepen" in chat_embeddings.WEZEN_SQL

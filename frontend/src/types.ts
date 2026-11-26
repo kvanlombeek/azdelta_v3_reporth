@@ -325,6 +325,7 @@ export type DagIngreep = {
   lateraliteit: string | null;
   beschrijving: string | null;
   gerapporteerd: boolean;
+  ingreep_id: number | null; // de ingreep bij deze planning (enkel als ze getarificeerd is)
   getarificeerd_door: string | null; // user_retool van de ingreep
   heeft_details: boolean; // detailformulier ingevuld
   heeft_brief: boolean; // brief bewaard

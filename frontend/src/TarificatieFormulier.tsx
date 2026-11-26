@@ -214,7 +214,7 @@ export function TarificatieFormulier({ antwoord }: { antwoord: TarificatieAntwoo
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight">{opgeslagen ? "Ingreep: tarificatie" : "Nieuwe ingreep: tarificatie"}</h1>
+        <h1 className="text-2xl font-semibold tracking-tight">{opgeslagen ? `Bestaande ingreep ${opgeslagen.ingreep_id}: tarificatie` : "Nieuwe ingreep: tarificatie"}</h1>
         <p className="mt-1 text-sm text-muted" aria-label="Patiënt">
           Patiënt <PatientLink patientId={antwoord.patient_id} patient={antwoord.patient} comorb={comorb} opties={opties.comorbiditeiten} />
           {[antwoord.patient.geslacht, datumNl(antwoord.patient.geboortedatum)]

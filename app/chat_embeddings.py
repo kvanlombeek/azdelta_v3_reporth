@@ -57,6 +57,12 @@ ON CONFLICT (ingreep_id, stuk_nr) DO UPDATE
 SET embedding = EXCLUDED.embedding, brief_hash = EXCLUDED.brief_hash, model = EXCLUDED.model, tsv = EXCLUDED.tsv, aangemaakt = now()
 """
 
+# De embeddingtabel heeft geen foreign key naar `ingrepen`: bij een verwijderde ingreep blijft de embedding (en de tekstindex `tsv`) staan.
+WEZEN_SQL = """
+DELETE FROM procedures_production.brief_embeddings e
+WHERE NOT EXISTS (SELECT 1 FROM procedures_production.ingrepen g WHERE g.ingreep_id = e.ingreep_id)
+"""
+
 VECTOR_SQL = """
 SELECT e.ingreep_id, 1 - (e.embedding <=> %(v)s::vector) AS score
 FROM procedures_production.brief_embeddings e
@@ -130,6 +136,13 @@ async def indexeer(max_aantal: int = 200, ingreep_id: int | None = None) -> dict
             mislukt += len(deel)
             log.warning("brieven indexeren mislukt fout=%s", fout_tekst(exc))
     return {"verwerkt": verwerkt, "mislukt": mislukt, "resterend": max(0, len(rijen) - verwerkt - mislukt)}
+
+
+async def ruim_op() -> int:
+    """Verwijdert de embeddings van ingrepen die niet meer bestaan (harde delete). Geeft het aantal verwijderde rijen."""
+    async with db.pool.connection(timeout=10) as conn:
+        cur = await conn.execute(WEZEN_SQL)
+        return cur.rowcount
 
 
 async def probeer_te_indexeren(ingreep_id: int) -> None:

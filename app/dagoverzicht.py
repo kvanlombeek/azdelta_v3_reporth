@@ -85,6 +85,7 @@ def koppel_ingrepen(rijen: list[dict], ingrepen: list[dict], met_details: set[in
         eerste = min(dichtbij, key=lambda i: abs((i["date_procedure"] - r["datum"]).days)) if dichtbij else None
         uit.append({**r, "gerapporteerd": bool(dichtbij), "getarificeerd_door": eerste["user_retool"] if eerste else None,
                    "in_v3": bool(eerste and eerste.get("imported")),
+                   "ingreep_id": eerste["ingreep_id"] if eerste else None,
                    "heeft_details": bool(eerste and eerste["ingreep_id"] in met_details),
                    "heeft_brief": bool(eerste and eerste["ingreep_id"] in met_brief)})
     return uit
@@ -98,6 +99,7 @@ def _ingreep_json(r: dict) -> dict:
         "lateraliteit": LATERALITEIT.get(r.get("lateraliteit") or "") or (r.get("lateraliteit") or None),
         "beschrijving": r["beschrijving"],
         "gerapporteerd": bool(r["gerapporteerd"]),
+        "ingreep_id": r.get("ingreep_id") if r["gerapporteerd"] else None,  # de ingreep die bij deze planning hoort (voor de link naar de tarificatie)
         "getarificeerd_door": (r.get("getarificeerd_door") or None) if r["gerapporteerd"] else None,
         "heeft_details": bool(r.get("heeft_details")),
         "heeft_brief": bool(r.get("heeft_brief")),

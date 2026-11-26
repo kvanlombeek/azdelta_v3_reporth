@@ -90,3 +90,13 @@ def test_koppel_ingrepen_neemt_user_retool_van_dichtstbijzijnde_ingreep():
     assert (uit[1]["gerapporteerd"], uit[1]["getarificeerd_door"]) == (False, None)
     assert (uit[0]["heeft_details"], uit[0]["heeft_brief"]) == (True, False)  # van ingreep 5, niet van de verdere ingreep 4
     assert (uit[1]["heeft_details"], uit[1]["heeft_brief"]) == (False, False)
+
+
+def test_ingreep_id_gaat_mee_voor_de_link_naar_de_tarificatie():
+    r = {"patient_id": "P1", "datum": date(2026, 11, 24)}
+    ingrepen = [{"patient_id": "P1", "date_procedure": date(2026, 11, 24), "user_retool": "a@x.be", "ingreep_id": 5}]
+    uit = dagoverzicht.koppel_ingrepen([r, {"patient_id": "P2", "datum": date(2026, 11, 24)}], ingrepen)
+    assert (uit[0]["ingreep_id"], uit[1]["ingreep_id"]) == (5, None)
+    basis = {"starttijd": None, "beschrijving": "x", "getarificeerd_door": None}
+    assert dagoverzicht._ingreep_json({**basis, **uit[0]})["ingreep_id"] == 5
+    assert dagoverzicht._ingreep_json({**basis, **uit[1]})["ingreep_id"] is None

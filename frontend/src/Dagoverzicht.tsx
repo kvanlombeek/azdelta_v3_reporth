@@ -25,8 +25,14 @@ function Vink({ aan, label, titel }: { aan: boolean; label: string; titel: strin
 
 function Ingreep({ i }: { i: DagIngreep }) {
   return (
-    <li className="grid grid-cols-[3rem_1fr] gap-x-3 gap-y-0.5 px-4 py-2 text-sm sm:grid-cols-[3rem_7rem_9rem_1fr_1.5rem_3.5rem_5rem_4rem_12rem] sm:items-baseline">
+    <li className={`relative grid grid-cols-[3rem_1fr] gap-x-3 gap-y-0.5 px-4 py-2 text-sm sm:grid-cols-[3rem_4rem_7rem_9rem_1fr_1.5rem_3.5rem_5rem_4rem_12rem] sm:items-baseline ${i.ingreep_id ? "hover:bg-surface" : ""}`}>
       <span className="tabular-nums text-muted">{i.tijd}</span>
+      <span className="col-span-2 tabular-nums sm:col-span-1">
+        {i.ingreep_id ? (
+          // De hele rij is klikbaar (::after over de rij); de link zelf toont het ingreepnummer.
+          <a href={`/tarificatie/ingreep/${i.ingreep_id}`} title="Open de tarificatie van deze ingreep" className={`font-medium text-primary underline underline-offset-2 after:absolute after:inset-0 ${FOCUS}`}>#{i.ingreep_id}</a>
+        ) : <span className="text-muted" title="Nog geen ingreep">–</span>}
+      </span>
       <span className="font-medium text-primary">{i.domein ?? "–"}</span>
       <span className="text-muted">{i.lateraliteit ?? "–"}</span>
       <span className="col-span-2 min-w-0 text-primary sm:col-span-1">{i.beschrijving || "Geen omschrijving"}</span>

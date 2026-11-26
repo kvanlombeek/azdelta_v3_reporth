@@ -224,6 +224,7 @@ async def indexeer(request: Request, aantal: int = Query(200, ge=1, le=300)):
     if not settings.gemini_api_key:
         raise HTTPException(422, "Gemini is niet ingesteld.")
     try:
+        await chat_embeddings.ruim_op()  # goedkoop; houdt de index in lijn met verwijderde ingrepen
         resultaat = await chat_embeddings.indexeer(aantal)
         return {**resultaat, **await chat_embeddings.status()}
     except Exception as exc:
