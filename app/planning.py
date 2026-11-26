@@ -75,6 +75,16 @@ WHERE arts_email = %(arts_email)s
 GROUP BY date_procedure, domein
 """
 
+# Ballon bij de jaarkalender: de ingrepen van één dag van één arts (hoofdprocedure, geslacht, geboortedatum voor de leeftijd).
+INGREPEN_VAN_DAG_SQL = """
+SELECT g.ingreep_id, h.procedure_name AS naam, p.geslacht, p.date_of_birth::date AS geboortedatum
+FROM procedures_production.ingrepen g
+LEFT JOIN procedures_production.patient p ON p.patient_id = g.patient_id
+LEFT JOIN curated_form_fields.procedures h ON h.procedure_key = g.procedure_key
+WHERE g.arts_email = %(arts_email)s AND g.date_procedure = %(datum)s
+ORDER BY g.ingreep_id
+"""
+
 ANDERE_REGIO = "Overig"
 
 # Retool keek ook vanaf 1 januari 2026.
@@ -159,6 +169,38 @@ async def ingrepen_per_dag(arts_email: str, vandaag: date) -> list[dict]:
         cur = conn.cursor(row_factory=dict_row)
         await cur.execute(INGREPEN_PER_DAG_SQL, params)
         return await cur.fetchall()
+
+
+async def ingrepen_van_dag(arts_email: str, datum: date) -> list[dict]:
+    async with db.pool.connection(timeout=5) as conn:
+        cur = conn.cursor(row_factory=dict_row)
+        await cur.execute(INGREPEN_VAN_DAG_SQL, {"arts_email": arts_email.lower(), "datum": datum})
+        return await cur.fetchall()
+
+
+def leeftijd(geboortedatum: date | None, op: date) -> int | None:
+    """Leeftijd in hele jaren op `op` (de dag van de ingreep); None zonder (geldige) geboortedatum."""
+    if not geboortedatum or geboortedatum > op:
+        return None
+    return op.year - geboortedatum.year - ((op.month, op.day) < (geboortedatum.month, geboortedatum.day))
+
+
+# Standaardingrepen die de ballon bij de jaarkalender niet toont (procedurenaam begint ermee, hoofdletters maken niet uit).
+# Voorlopig enkel infiltraties; ze tellen wel mee in de kalender en het totaal.
+BALLON_VERBORGEN_PREFIXEN = ("infiltratie",)
+
+
+def dag_ingrepen(rijen: list[dict], datum: date) -> dict:
+    """Summier per ingreep: nummer, procedurenaam, geslacht en leeftijd (nooit patiëntnummer of geboortedatum). Ingrepen met een naam uit
+    `BALLON_VERBORGEN_PREFIXEN` vallen weg; hun aantal komt als `verborgen` mee, zodat de ballon kan zeggen dat er iets ontbreekt."""
+    zichtbaar = [r for r in rijen if not (r.get("naam") or "").strip().lower().startswith(BALLON_VERBORGEN_PREFIXEN)]
+    return {
+        "ingrepen": [
+            {"ingreep_id": r["ingreep_id"], "naam": r.get("naam") or "", "geslacht": r.get("geslacht") or "", "leeftijd": leeftijd(r.get("geboortedatum"), datum)}
+            for r in zichtbaar
+        ],
+        "verborgen": len(rijen) - len(zichtbaar),
+    }
 
 
 def jaaroverzicht(rijen: list[dict], vandaag: date) -> dict:

@@ -1,9 +1,13 @@
-import type { Jaaroverzicht } from "./types";
+import { useEffect, useRef, useState } from "react";
+import { haalJaarDag } from "./api";
+import { IcoonVolgende } from "./Icoon";
+import type { JaarDagIngreep, Jaaroverzicht } from "./types";
 
 const FOCUS = "focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60";
 const DAGEN = ["ma", "di", "wo", "do", "vr", "za", "zo"];
 const MAANDEN = ["jan", "feb", "mrt", "apr", "mei", "jun", "jul", "aug", "sep", "okt", "nov", "dec"];
 const DAG_MS = 86400000;
+const BALLON_BREEDTE = 360;
 
 // Datums blijven ISO-tekst; rekenen op UTC om zomertijd te vermijden.
 const ms = (iso: string) => new Date(`${iso}T00:00:00Z`).getTime();
@@ -32,6 +36,42 @@ export function Jaarkalender({ data, artsEmail }: { data: Jaaroverzicht; artsEma
   const gemiddeld = data.totaal / ((einde - start) / DAG_MS + 1) * 7; // per kalenderweek, over de dagen sinds 1 januari
   const aantallen = new Map(data.dagen.map((d) => [d.datum, d.aantal]));
 
+  // Tekstballon bij hover/focus op een dag met ingrepen: de ingrepen worden pas na een korte hover opgehaald en per dag onthouden.
+  const [ballon, setBallon] = useState<{ dag: string; links: number; top: number } | null>(null);
+  const [inhoud, setInhoud] = useState<Record<string, DagInhoud | "fout">>({});
+  const open = useRef<ReturnType<typeof setTimeout>>();
+  const dicht = useRef<ReturnType<typeof setTimeout>>();
+  const ballonRef = useRef<HTMLDivElement>(null);
+  const opgehaald = useRef(new Set<string>());
+  const wis = () => { clearTimeout(open.current); clearTimeout(dicht.current); };
+  const sluit = () => { clearTimeout(open.current); clearTimeout(dicht.current); dicht.current = setTimeout(() => setBallon(null), 150); };
+  const toon = (dag: string, el: HTMLElement, vertraging: number) => {
+    wis();
+    open.current = setTimeout(() => {
+      const r = el.getBoundingClientRect();
+      // Naast het vakje (rechts, of links als daar geen plaats is), zodat de ballon de buurvakjes niet afdekt en de muis er horizontaal naartoe kan.
+      const rechts = r.right + 6 + BALLON_BREEDTE + 8 <= window.innerWidth;
+      const links = rechts ? r.right + 6 : Math.max(8, r.left - 6 - BALLON_BREEDTE);
+      // Verticaal gecentreerd op het vakje (zodat de ballon naar boven en naar onder groeit); bij een vakje dicht bij de rand schuift het midden op.
+      const top = Math.max(window.innerHeight / 4, Math.min(r.top + r.height / 2, (window.innerHeight * 3) / 4));
+      setBallon({ dag, links, top });
+      if (opgehaald.current.has(dag)) return;
+      opgehaald.current.add(dag);
+      haalJaarDag(dag, artsEmail).then((a) => setInhoud((x) => ({ ...x, [dag]: a }))).catch(() => { opgehaald.current.delete(dag); setInhoud((x) => ({ ...x, [dag]: "fout" })); });
+    }, vertraging);
+  };
+  // Scrollen of Escape sluit de ballon meteen (hij staat vast op het scherm en zou anders naast het vakje hangen).
+  useEffect(() => {
+    if (!ballon) return;
+    const weg = () => { wis(); setBallon(null); };
+    const scroll = (e: Event) => { if (!(e.target instanceof Node && ballonRef.current?.contains(e.target))) weg(); }; // scrollen in de ballon zelf sluit hem niet
+    const toets = (e: KeyboardEvent) => e.key === "Escape" && weg();
+    window.addEventListener("scroll", scroll, true);
+    window.addEventListener("keydown", toets);
+    return () => { window.removeEventListener("scroll", scroll, true); window.removeEventListener("keydown", toets); };
+  }, [ballon]);
+  useEffect(() => wis, []);
+
   const cellen: React.ReactNode[] = [];
   const maanden: { kolom: number; naam: string }[] = [];
   for (let w = 0; w < weken; w++) {
@@ -47,7 +87,9 @@ export function Jaarkalender({ data, artsEmail }: { data: Jaaroverzicht; artsEma
       cellen.push(
         n > 0 ? (
           <a
-            key={dag} href={`/ingrepen?${new URLSearchParams({ arts: artsEmail, van: dag, tot: dag })}`} title={tekst} aria-label={tekst}
+            key={dag} href={`/ingrepen?${new URLSearchParams({ arts: artsEmail, van: dag, tot: dag })}`} aria-label={tekst}
+            onMouseEnter={(e) => toon(dag, e.currentTarget, 250)} onMouseLeave={sluit}
+            onFocus={(e) => toon(dag, e.currentTarget, 0)} onBlur={sluit}
             className={`${klasse} hover:ring-2 hover:ring-primary/50 ${FOCUS}`} style={{ backgroundColor: TRAPPEN[trap(n)] }}
           />
         ) : (
@@ -89,7 +131,54 @@ export function Jaarkalender({ data, artsEmail }: { data: Jaaroverzicht; artsEma
       <div className="mt-3 flex items-center gap-1.5 text-xs text-muted" aria-hidden>
         minder {TRAPPEN.map((c) => <span key={c} className="inline-block h-3 w-3 rounded-[3px]" style={{ backgroundColor: c }} />)} meer
       </div>
+      {ballon && (
+        <DagBallon
+          dag={ballon.dag} aantal={aantallen.get(ballon.dag) ?? 0} ingrepen={inhoud[ballon.dag]} links={ballon.links} top={ballon.top}
+          onMouseEnter={wis} onMouseLeave={sluit} refEl={ballonRef}
+        />
+      )}
     </section>
+  );
+}
+
+type DagInhoud = { ingrepen: JaarDagIngreep[]; verborgen: number };
+
+const GESLACHT: Record<string, string> = { man: "man", vrouw: "vrouw" };
+
+// Summiere tekstballon bij een dag: per ingreep de procedure, geslacht en leeftijd, met een link naar de tarificatie.
+function DagBallon({ dag, aantal, ingrepen, links, top, onMouseEnter, onMouseLeave, refEl }: {
+  dag: string; aantal: number; ingrepen: DagInhoud | "fout" | undefined; links: number; top: number;
+  onMouseEnter: () => void; onMouseLeave: () => void; refEl: React.RefObject<HTMLDivElement>;
+}) {
+  const stijl = { left: links, top, width: BALLON_BREEDTE, maxHeight: 2 * Math.min(top - 8, window.innerHeight - top - 8), transform: "translateY(-50%)" };
+  return (
+    <div
+      ref={refEl} role="tooltip" style={stijl} onMouseEnter={onMouseEnter} onMouseLeave={onMouseLeave}
+      className="fixed z-20 overflow-y-auto rounded-lg border border-line bg-white p-3 text-sm shadow-lg ring-1 ring-black/5"
+    >
+      <div className="text-xs font-medium text-muted">{lang(dag)} · {aantal} {aantal === 1 ? "ingreep" : "ingrepen"}</div>
+      {ingrepen === undefined && <p className="mt-2 text-muted">Laden…</p>}
+      {ingrepen === "fout" && <p className="mt-2 text-red-700">Kon de ingrepen niet laden.</p>}
+      {ingrepen !== undefined && ingrepen !== "fout" && (
+        <ul className="mt-2 flex flex-col gap-2">
+          {ingrepen.ingrepen.map((i) => (
+            <li key={i.ingreep_id} className="flex items-start justify-between gap-3">
+              <div className="min-w-0 flex-1">
+                <a
+                  href={`/tarificatie/ingreep/${i.ingreep_id}`} title={i.naam}
+                  className={`group flex items-start gap-1.5 rounded-sm text-primary ${FOCUS}`}
+                >
+                  <span className="group-hover:underline">{i.naam || "Geen procedure"}</span>
+                  <span className="mt-0.5 flex-none text-muted group-hover:text-primary" aria-hidden><IcoonVolgende /></span>
+                </a>
+                <div className="text-xs text-muted">{[GESLACHT[i.geslacht] ?? i.geslacht, i.leeftijd !== null ? `${i.leeftijd} j` : ""].filter(Boolean).join(" · ")}</div>
+              </div>
+            </li>
+          ))}
+          {ingrepen.verborgen > 0 && <li className="text-xs text-muted">+ {ingrepen.verborgen} {ingrepen.verborgen === 1 ? "infiltratie" : "infiltraties"} niet getoond</li>}
+        </ul>
+      )}
+    </div>
   );
 }
 

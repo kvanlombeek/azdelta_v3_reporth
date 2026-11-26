@@ -41,6 +41,7 @@ export function Planning() {
   const [arts, setArts] = useState(params.get("arts") ?? "");
   const [data, setData] = useState<PlanningAntwoord | null>(null);
   const [fout, setFout] = useState<string | null>(null);
+  const [toonOntbrekend, setToonOntbrekend] = useState(false);
   const [dag, setDag] = useState<number | null>(null);
   const [poging, setPoging] = useState(0);
   const [bezig, setBezig] = useState(true);
@@ -107,7 +108,7 @@ export function Planning() {
   const huidigeDag = dag ?? data.dag_index;
   const artsNaam = data.artsen.find((a) => a.email === data.arts_email)?.naam;
   const dezeWeek = data.maandag <= data.vandaag && data.vandaag < plusDagen(data.maandag, 7);
-  const eerder = data.ontbrekend.length; // gelijk aan het aantal in het blok onderaan
+  const eerder = data.ontbrekend.length; // zoveel rijen staan in de popup
   // Een lege weekenddag (niet de gekozen) wordt smal en kort getoond, zodat de werkdagen ruimte krijgen.
   const smalle = (i: number) => i >= 5 && data.overzicht!.dagen[i].aantal_open === 0 && i !== huidigeDag;
   const kolommen = (data.overzicht?.dagen ?? []).map((_, i) => (smalle(i) ? "0.55fr" : "1fr")).join(" ");
@@ -183,12 +184,12 @@ export function Planning() {
             </div>
             <Dagpaneel dag={data.overzicht.dagen[huidigeDag]} naam={DAGEN[huidigeDag]} onKlaar={vernieuw} />
             {eerder > 0 && (
-              <div className="border-t border-line px-5 py-3"><OntbrekendLink aantal={eerder} /></div>
+              <div className="border-t border-line px-5 py-3"><OntbrekendLink aantal={eerder} onClick={() => setToonOntbrekend(true)} /></div>
             )}
           </section>
           {artsEmail && jaarToegestaan && jaar === undefined && <JaarkalenderSkeleton />}
           {jaar && <Jaarkalender data={jaar} artsEmail={artsEmail} />}
-          <OntbrekendeRapportages rijen={data.ontbrekend} onKlaar={vernieuw} />
+          {toonOntbrekend && <OntbrekendeRapportages rijen={data.ontbrekend} onSluit={() => setToonOntbrekend(false)} onKlaar={vernieuw} />}
         </>
       )}
       </div>

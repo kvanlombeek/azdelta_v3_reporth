@@ -378,3 +378,75 @@ def test_gerapporteerd_telt_ook_een_ingreep_van_een_andere_arts():
     filtert enkel op patiënt, nooit op arts."""
     sql = planning.INGREPEN_VAN_PATIENTEN_SQL.lower()
     assert "patient_id = any" in sql and "arts" not in sql
+
+
+def fake_dag(monkeypatch, rijen):
+    calls = fake_jaar(monkeypatch, [])
+
+    async def van_dag(arts_email, datum):
+        calls.append((arts_email, datum))
+        return rijen
+
+    monkeypatch.setattr(planning, "ingrepen_van_dag", van_dag)
+    return calls
+
+
+def test_leeftijd_op_de_dag_van_de_ingreep():
+    assert planning.leeftijd(date(1970, 5, 16), date(2026, 5, 15)) == 55
+    assert planning.leeftijd(date(1970, 5, 16), date(2026, 5, 16)) == 56
+    assert planning.leeftijd(None, date(2026, 5, 16)) is None
+    assert planning.leeftijd(date(2030, 1, 1), date(2026, 5, 16)) is None
+
+
+def test_api_jaaroverzicht_dag_zonder_sessie_401():
+    assert TestClient(app).get("/api/jaaroverzicht/dag?datum=2026-10-01").status_code == 401
+
+
+def test_api_jaaroverzicht_dag_summier_zonder_patientgegevens(monkeypatch):
+    calls = fake_dag(monkeypatch, [{"ingreep_id": 7, "naam": "THP", "geslacht": "vrouw", "geboortedatum": date(1970, 5, 16), "patient_id": "123"}])
+    d = login(monkeypatch).get("/api/jaaroverzicht/dag?datum=2026-10-01").json()
+    assert calls[-1] == ("dr.test@azdelta.be", date(2026, 10, 1))
+    assert d["ingrepen"] == [{"ingreep_id": 7, "naam": "THP", "geslacht": "vrouw", "leeftijd": 56}]
+    assert d["verborgen"] == 0
+
+
+def test_dag_ingrepen_verbergt_infiltraties_maar_telt_ze():
+    rijen = [
+        {"ingreep_id": 1, "naam": "Infiltratie: Heupgewricht onder röntgen", "geslacht": "man", "geboortedatum": None},
+        {"ingreep_id": 2, "naam": "THP - Totale heupprothese", "geslacht": "vrouw", "geboortedatum": None},
+        {"ingreep_id": 3, "naam": "  infiltratie: schouder", "geslacht": "man", "geboortedatum": None},
+        {"ingreep_id": 4, "naam": None, "geslacht": None, "geboortedatum": None},
+    ]
+    d = planning.dag_ingrepen(rijen, date(2026, 3, 25))
+    assert [i["ingreep_id"] for i in d["ingrepen"]] == [2, 4]
+    assert d["verborgen"] == 2
+
+
+def test_api_jaaroverzicht_dag_datum_buiten_overzicht_422(monkeypatch):
+    calls = fake_dag(monkeypatch, [])
+    client = login(monkeypatch)
+    for datum in ("2026-10-24", "2025-12-31", "geen-datum"):  # toekomst, vorig jaar, onzin
+        assert client.get(f"/api/jaaroverzicht/dag?datum={datum}").status_code == 422
+    assert calls == []
+
+
+def test_api_jaaroverzicht_dag_toegang_zoals_de_grafiek(monkeypatch):
+    calls = fake_dag(monkeypatch, [])
+    client = login(monkeypatch)
+    assert client.get("/api/jaaroverzicht/dag?datum=2026-10-01&arts=andere@azdelta.be").status_code == 403  # collega
+    assert calls == []
+
+    async def zonder_hem(ortho_group):
+        return [ARTSEN[1]]
+
+    monkeypatch.setattr(planning, "artsen", zonder_hem)
+    assert client.get("/api/jaaroverzicht/dag?datum=2026-10-01").status_code == 403  # assistent
+    assert calls == []
+
+
+def test_api_jaaroverzicht_dag_demo_404(monkeypatch):
+    from app.config import settings
+    fake_dag(monkeypatch, [])
+    client = login(monkeypatch)
+    monkeypatch.setattr(settings, "demo_mode", True)
+    assert client.get("/api/jaaroverzicht/dag?datum=2026-10-01").status_code == 404

@@ -1,5 +1,5 @@
 import type { GenAntwoord } from "./formulieren/generiek";
-import type { DagOverzicht, ChatEvent, ChatFilters, ChatIndex, ChatLogboekAntwoord, ChatBericht, DemoPatient, BerekenVerzoek, DetailformulierAntwoord, BrievenOverzichtAntwoord, BriefAntwoord, OpslagVerzoek, Catalogus, IngrepenAntwoord, Jaaroverzicht, NieuwePatientVerzoek, PatientZoekAntwoord, PlanningAntwoord, ProcedureAntwoord, RizivResultaat, TarificatieAntwoord, Voorstel } from "./types";
+import type { DagOverzicht, ChatEvent, ChatFilters, ChatIndex, ChatLogboekAntwoord, ChatBericht, DemoPatient, BerekenVerzoek, DetailformulierAntwoord, BrievenOverzichtAntwoord, BriefAntwoord, OpslagVerzoek, Catalogus, IngrepenAntwoord, JaarDagIngreep, Jaaroverzicht, NieuwePatientVerzoek, PatientZoekAntwoord, PlanningAntwoord, ProcedureAntwoord, RizivResultaat, TarificatieAntwoord, Voorstel } from "./types";
 
 export class ApiFout extends Error {
   constructor(public status: number, message: string) {
@@ -52,6 +52,9 @@ export const haalPlanning = (week: string, arts: string, onthouden: string) =>
 
 export const haalJaaroverzicht = (arts: string) =>
   haal<{ arts_email: string | null; overzicht: Jaaroverzicht | null }>(`/api/jaaroverzicht?${new URLSearchParams({ arts })}`);
+
+export const haalJaarDag = (datum: string, arts: string) =>
+  haal<{ datum: string; ingrepen: JaarDagIngreep[]; verborgen: number }>(`/api/jaaroverzicht/dag?${new URLSearchParams({ datum, arts })}`);
 
 export const haalDagoverzicht = (datum: string) => haal<DagOverzicht>(`/api/dagoverzicht?${new URLSearchParams({ datum })}`);
 

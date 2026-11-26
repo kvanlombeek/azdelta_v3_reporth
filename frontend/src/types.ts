@@ -99,6 +99,8 @@ export type Jaaroverzicht = {
   regios: { regio: string; aantal: number }[]; // grootste eerst, "Overig" laatst
 };
 
+export type JaarDagIngreep = { ingreep_id: number; naam: string; geslacht: string; leeftijd: number | null };
+
 export type Procedure = {
   procedure_key: string;
   procedure_name: string | null;

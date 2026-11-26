@@ -1,21 +1,10 @@
 import { useEffect, useState } from "react";
 
 // Ring met het aandeel van de geplande ingrepen van de getoonde week dat al getarificeerd is,
-// met een link naar de ontbrekende rapportages onderaan de pagina.
+// met een link die de ontbrekende rapportages in een popup opent.
 const FOCUS = "focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40";
 const STRAAL = 40;
 const OMTREK = 2 * Math.PI * STRAAL;
-
-export const ONTBREKEND_ID = "ontbrekend";
-export const TOON_ONTBREKEND = "reporth:toon-ontbrekend";
-
-// Scrolt naar het blok onderaan en laat het openklappen (de arts kan het ingeklapt hebben).
-function naarOntbrekend(e: React.MouseEvent) {
-  e.preventDefault();
-  window.dispatchEvent(new Event(TOON_ONTBREKEND));
-  const minder = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  document.getElementById(ONTBREKEND_ID)?.scrollIntoView({ behavior: minder ? "auto" : "smooth", block: "start" });
-}
 
 // De ring vult zich bij het laden rustig in (zonder animatie bij `prefers-reduced-motion`); bij 100% staat er een vinkje.
 export function Weekring({ gerapporteerd, totaal }: { gerapporteerd: number; totaal: number }) {
@@ -41,15 +30,15 @@ export function Weekring({ gerapporteerd, totaal }: { gerapporteerd: number; tot
   );
 }
 
-// Link naar de ontbrekende rapportages onderaan de pagina.
-export function OntbrekendLink({ aantal }: { aantal: number }) {
+// Link die de ontbrekende rapportages in een popup opent.
+export function OntbrekendLink({ aantal, onClick }: { aantal: number; onClick: () => void }) {
   if (aantal === 0) return null;
   return (
-    <a
-      href={`#${ONTBREKEND_ID}`} onClick={naarOntbrekend}
+    <button
+      type="button" onClick={onClick}
       className={`rounded-sm text-sm font-medium text-primary underline decoration-accent decoration-2 underline-offset-4 ${FOCUS}`}
     >
-      Eerdere ontbrekende ingrepen ({aantal}) ↓
-    </a>
+      Eerdere ontbrekende ingrepen ({aantal}) →
+    </button>
   );
 }

@@ -126,6 +126,34 @@ async def jaaroverzicht(request: Request, arts: str = "", onthouden: str = ""):
     return {"arts_email": arts_email, "overzicht": overzicht}
 
 
+@router.get("/jaaroverzicht/dag")
+async def jaaroverzicht_dag(request: Request, datum: str, arts: str = "", onthouden: str = ""):
+    """De ingrepen van één dag (1 januari tot en met vandaag) voor de tekstballon bij de jaarkalender: procedurenaam, geslacht en leeftijd
+    plus het ingreepnummer voor de link; infiltraties worden niet getoond (enkel geteld in `verborgen`). Zelfde toegang als `/api/jaaroverzicht` (persoonlijk: eigen ingrepen, admin elke arts van de
+    groep, assistent 403); niet in de demo (404); een datum buiten die periode geeft 422."""
+    if settings.demo_mode:
+        raise HTTPException(404)
+    vandaag = planning.vandaag()
+    try:
+        dag = date.fromisoformat(datum)
+    except ValueError:
+        raise HTTPException(422, "Ongeldige datum.")
+    if not (date(vandaag.year, 1, 1) <= dag <= vandaag):
+        raise HTTPException(422, "Datum buiten het overzicht.")
+    eigen = request.session["user"]["email"]
+    try:
+        arts_email = planning.kies_arts(await planning.artsen(groep.huidig.get()), eigen, arts, onthouden)
+        if not planning.mag_jaaroverzicht(groep.is_admin(request), eigen, arts_email):
+            raise HTTPException(403, "Je hebt geen toegang tot dit overzicht.")
+        rijen = await planning.ingrepen_van_dag(arts_email, dag)
+    except HTTPException:
+        raise
+    except Exception as exc:
+        log.warning("dag van jaaroverzicht niet geladen fout=%s", fout_tekst(exc))
+        return JSONResponse({"detail": "De database is even niet bereikbaar."}, status_code=503)
+    return {"datum": dag.isoformat(), **planning.dag_ingrepen(rijen, dag)}
+
+
 @router.get("/dagoverzicht")
 async def dagoverzicht_van_dag(request: Request, datum: str = ""):
     """Alle geplande ingrepen van één dag (standaard vandaag) voor de groep: campus, dan zaal, dan arts. Alle artsen van de groep
