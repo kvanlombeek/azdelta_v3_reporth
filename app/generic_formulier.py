@@ -254,7 +254,9 @@ def toegelaten_opties(veld: dict, opties: list[dict], details: dict) -> list[dic
 
 def opschonen(formulier: dict, details: dict) -> dict:
     """Houdt enkel de waarden over die in het formulier zichtbaar zijn: een verborgen veld verliest zijn waarde, en een keuze die
-    bij een ander ouderveld hoort, ook. Dat herhaalt tot er niets meer verandert, want een verborgen veld kan een ander verbergen."""
+    geen optie (meer) is van haar veld ook (kernregel: wat de arts niet kan zien of kiezen, wordt niet bewaard; dat vangt o.a. verouderde
+    standaardwaarden uit `generic_proc`, en een keuzeveld zonder enige optie houdt dus nooit een waarde). Dat herhaalt tot er niets meer
+    verandert, want een verborgen veld kan een ander verbergen."""
     per_sleutel = {v["sleutel"]: v for v in formulier["velden"]}
     huidig = {k: w for k, w in details.items() if (k in per_sleutel or k == formulier["vrije_tekst"]) and not is_leeg(w)}
     for _ in range(10):
@@ -266,7 +268,7 @@ def opschonen(formulier: dict, details: dict) -> dict:
                 continue
             if not is_waar(veld["zichtbaar_als"], huidig):
                 continue
-            if veld["ouder"] and veld["opties_sleutel"]:
+            if veld["opties_sleutel"]:  # een keuzeveld (single/multi_select)
                 toegelaten = {o["waarde"] for o in toegelaten_opties(veld, formulier["opties"].get(veld["opties_sleutel"], []), huidig)}
                 if isinstance(waarde, list):
                     waarde = [w for w in waarde if w in toegelaten]

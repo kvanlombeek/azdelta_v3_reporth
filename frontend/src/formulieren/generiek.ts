@@ -78,7 +78,8 @@ export function optiesVoor(veld: GenVeld, formulier: GenFormulier, waarden: GenW
   return lijst.filter((x) => x.ouder_waarde == null || huidig.includes(x.ouder_waarde));
 }
 
-/** Houdt enkel de waarden die zichtbaar zijn (een verborgen veld verliest zijn waarde, een keuze die bij een ander ouderveld hoort ook). */
+/** Houdt enkel de waarden die zichtbaar zijn: een verborgen veld verliest zijn waarde, een keuze die geen optie (meer) is van haar veld ook
+ *  (zo blijft een verouderde standaardwaarde of bewaarde code er niet in hangen, en houdt een keuzeveld zonder opties nooit een waarde). Spiegel van `opschonen` in generic_formulier.py. */
 export function opschonen(formulier: GenFormulier, waarden: GenWaarden): GenWaarden {
   const perSleutel = new Map(formulier.velden.map((v) => [v.sleutel, v]));
   let huidig: GenWaarden = {};
@@ -90,7 +91,7 @@ export function opschonen(formulier: GenFormulier, waarden: GenWaarden): GenWaar
       let w: GenWaarde = w0;
       if (veld) {
         if (!isWaar(veld.zichtbaar_als, huidig)) continue;
-        if (veld.ouder && veld.opties_sleutel) {
+        if (veld.opties_sleutel) {
           const toegelaten = new Set(optiesVoor(veld, formulier, huidig).map((o) => o.waarde));
           if (Array.isArray(w)) w = w.filter((x) => toegelaten.has(x));
           else if (!toegelaten.has(String(w))) continue;
@@ -153,9 +154,10 @@ export function beginwaarden(formulier: GenFormulier, details: Record<string, un
   }
   const vrij = details[formulier.vrije_tekst];
   if (typeof vrij === "string" && vrij.trim()) uit[formulier.vrije_tekst] = vrij;
-  if (Object.keys(uit).length > 0) return uit;
+  // Ook wat bewaard of standaard is, houdt enkel geldige keuzes over (opschonen): de arts ziet een ongeldige waarde niet, maar ze zou wel bewaard worden.
+  if (Object.keys(uit).length > 0) return opschonen(formulier, uit);
   for (const v of formulier.velden) if (!isLeeg(v.standaard)) uit[v.sleutel] = v.standaard as GenWaarde;
-  return uit;
+  return opschonen(formulier, uit);
 }
 
 /** Voorstellen uit een ander formulier van dezelfde ingreep (zie gedeeld.ts): enkel voor velden die dit formulier heeft en waarvan de waarde een keuze is. */

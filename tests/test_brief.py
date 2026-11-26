@@ -751,3 +751,18 @@ def test_zonder_extra_blijft_de_prompt_zoals_voorheen():
     nieuw = brief.bouw_blokken(ingreep, None, [], [], ALGEMEEN, {"velden": THP_VELDEN, "cementen": CEMENTEN}, {"tekst": "s", "bron": "standaard"}, [], [], [], brief.extra_rijen(procedures, ingreep))
     assert brief.bouw_prompt(oud) == brief.bouw_prompt(nieuw)
     assert "Procedure:" not in brief.bouw_prompt(nieuw).split("<heup_thp_details>")[1].split("</heup_thp_details>")[0]
+
+
+def test_spiegel_procedure_key_is_de_procedure_waar_de_spiegel_van_komt():
+    # 18173: hoofdprocedure A heeft geen formulier, het formulier (en dus de spiegel) komt van rij B: de vertaling gebruikt de velden van B.
+    det = {"CD_NEUROLYSIS": True}
+    ingreep = {"procedure_key": "A", "details": det, "detailformulier": "_3GenericDetailForm"}
+    rijen = [
+        {"procedure_key": "A", "procedure_name": "a", "lateraliteit": "7771000", "stralen": None, "detailformulier": None, "details": None, "notitie": None},
+        {"procedure_key": "B", "procedure_name": "b", "lateraliteit": "7771000", "stralen": None, "detailformulier": "_3GenericDetailForm", "details": det, "notitie": None},
+    ]
+    assert brief.spiegel_procedure_key(rijen, ingreep) == "B"
+    rijen[0].update(detailformulier="_3GenericDetailForm", details=det)  # de hoofdprocedure heeft hetzelfde formulier: die wint
+    assert brief.spiegel_procedure_key(rijen, ingreep) == "A"
+    assert brief.spiegel_procedure_key([], {**ingreep, "details": None}) == "A"  # geen spiegel: de hoofdprocedure
+    assert brief.spiegel_procedure_key([], ingreep) == "A"  # oude ingreep zonder rijdetails: ook de hoofdprocedure

@@ -257,15 +257,32 @@ def waarschuwingen_van(ingreep: dict, blokken: list[dict], contentful_fout: bool
     return w
 
 
+def spiegel_procedure_key(procedures: list[dict], ingreep: dict) -> str | None:
+    """De procedure waar het formulier in `ingrepen.details` (de spiegel) bij hoort.
+
+    Meestal de hoofdprocedure, maar heeft die geen formulier, dan komt de spiegel van een andere rij (zie `procedure_details.valideer`). Het generieke
+    formulier vertaalt per procedure (velden en keuzelijsten), dus de vertaling moet die procedure gebruiken en niet blind de hoofdprocedure.
+    Een ingreep van vóór de details per rij (of uit Retool) heeft geen rijdetails: dan is het de hoofdprocedure.
+    """
+    hoofd = ingreep["procedure_key"]
+    spiegel = detailformulier.details_json(ingreep.get("details"))
+    if not spiegel:
+        return hoofd
+    passend = [e["procedure_key"] for e in procedure_details.uit_rijen(procedures, ingreep)
+               if e["details"] == spiegel and (e["formulier"] or None) == (ingreep.get("detailformulier") or None)]
+    return hoofd if hoofd in passend or not passend else passend[0]
+
+
 async def voorbereiden(ingreep: dict, ortho_group: str) -> dict:
     """Alles wat het model zou krijgen, zonder Gemini aan te roepen."""
     ingreep_id, arts = ingreep["ingreep_id"], ingreep["arts_email"] or ""
     id_ = {"ingreep_id": ingreep_id}
     domein = ingreep["domein"]
+    procedures_rijen = await _alle(PROCEDURES_SQL, id_)  # eerst: de vertaling van het generieke formulier hangt af van welke procedure de spiegel levert
     if ingreep["detailformulier"] in detailformulier.FORMULIEREN:
         opties = detailformulier.opties(ingreep["detailformulier"])
     elif ingreep["detailformulier"] == parsers.GENERIEK:
-        opties = generic_formulier.vertaalgegevens(ingreep["procedure_key"])
+        opties = generic_formulier.vertaalgegevens(spiegel_procedure_key(procedures_rijen, ingreep))
     else:
         opties = asyncio.sleep(0, {})
     if settings.demo_mode:
@@ -280,7 +297,7 @@ async def voorbereiden(ingreep: dict, ortho_group: str) -> dict:
     # Alles is onafhankelijk van elkaar: tegelijk ophalen (de verbindingspool regelt de wachtrij).
     patient_r, procedures, tarieven, algemeen, detail, stijl, leer, corr, contentful, bestaand_r = await asyncio.gather(
         _alle(PATIENT_SQL, {"patient_id": ingreep["patient_id"]}),
-        _alle(PROCEDURES_SQL, id_),
+        asyncio.sleep(0, procedures_rijen),
         _alle(TARIEVEN_SQL, id_),
         algemene_velden(),
         opties,

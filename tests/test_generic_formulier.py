@@ -296,7 +296,7 @@ def test_voorwaarden_worden_aan_het_veld_van_de_procedure_gekoppeld():
 
 
 def maak(rijen, opties=None):
-    opties = opties if opties is not None else {"OPT": [{"waarde": "1", "label": "Ja", "ouder_waarde": None, "afbeelding": None, "extra": None}]}
+    opties = opties if opties is not None else {"OPT": [{"waarde": w, "label": w, "ouder_waarde": None, "afbeelding": None, "extra": None} for w in ("1", "2", "x", "y")]}
     velden, _ = generic_formulier.bouw_velden(rijen, opties)
     return {"procedure_key": "K1", "velden": velden, "opties": opties, "vrije_tekst": generic_formulier.VRIJE_TEKST}
 
@@ -310,6 +310,19 @@ def test_opschonen_laat_waarden_van_verborgen_velden_weg():
 def test_opschonen_herhaalt_bij_ketens():
     f = maak([veld(technical_names="A", order=1), veld(technical_names="B", order=2, visible_if="A == '1'"), veld(technical_names="C", order=3, visible_if="B == 'x'")])
     assert generic_formulier.opschonen(f, {"A": "2", "B": "x", "C": "y"}) == {"A": "2"}
+
+
+def test_opschonen_laat_een_waarde_weg_die_geen_keuze_is_van_haar_veld():
+    # Kernregel: een verouderde code (bv. een standaardwaarde uit generic_proc die geen optie meer is) wordt niet bewaard.
+    f = maak([veld(technical_names="A", order=1), veld(technical_names="M", order=2, field_type="multi_select")])
+    assert generic_formulier.opschonen(f, {"A": "week1", "M": ["1", "oud", "x"]}) == {"M": ["1", "x"]}
+    assert generic_formulier.opschonen(f, {"A": "1", "M": ["oud"]}) == {"A": "1"}
+
+
+def test_opschonen_geeft_een_keuzeveld_zonder_opties_nooit_een_waarde():
+    f = maak([veld(technical_names="A", order=1, options_key="LEEG")], opties={})
+    assert f["velden"][0]["zonder_opties"] is True
+    assert generic_formulier.opschonen(f, {"A": "438409006"}) == {}
 
 
 def test_opschonen_laat_onbekende_sleutels_weg_maar_houdt_de_vrije_tekst():
