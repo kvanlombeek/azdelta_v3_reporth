@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
-from app import annulatie, brief, dagoverzicht, gemarkeerd, brieven_overzicht, cache, chat_embeddings, demo, detailformulier, generic_formulier, groep, ingrepen, markers, nomenclatuur_zoek, opslag, patient_zoek, patienten, planning, procedure_details, procedures, tarificatie, tarificatie_codes
+from app import annulatie, brief, dagoverzicht, gemarkeerd, ontslag, brieven_overzicht, cache, chat_embeddings, demo, detailformulier, generic_formulier, groep, ingrepen, markers, nomenclatuur_zoek, opslag, patient_zoek, patienten, planning, procedure_details, procedures, tarificatie, tarificatie_codes
 from app.auth import log
 from app.config import ORTHO_GROUP, settings
 from app.db import fout_tekst
@@ -185,10 +185,141 @@ async def gemarkeerde_ingrepen(request: Request, arts: str = "", onthouden: str 
     }
 
 
+@router.get("/ontslagen")
+async def ontslagen(request: Request, arts: str = "", afgewerkt: bool = False):
+    """Rugopnames (gehospitaliseerd) die nog een ontslagformulier nodig hebben, zoals de Retool-tabel "Open dossiers (spine)"; met
+    `afgewerkt` ook die met een bewaard ontslag. `arts` zoals in de historiek: leeg = de ingelogde arts (of alle artsen als die geen arts
+    van de groep is), `alle` = alle artsen van de groep. Alle artsen, assistenten en admins van de groep (403 daarbuiten). Niet in de demo."""
+    if settings.demo_mode:
+        raise HTTPException(404)
+    try:
+        namen = await _groep(request)
+        ik = request.session["user"]["email"].lower()
+        standaard = ik if ik in namen else None
+        if arts.lower() == ALLE_ARTSEN:
+            emails = list(namen)
+        elif arts:
+            if arts.lower() not in namen:
+                raise HTTPException(422, "Onbekende arts.")
+            emails = [arts.lower()]
+        else:
+            emails = [standaard] if standaard else list(namen)
+        rijen, procedures = await ontslag.lijst(emails, afgewerkt)
+    except HTTPException:
+        raise
+    except Exception as exc:
+        log.warning("ontslagen niet geladen fout=%s", fout_tekst(exc))
+        return JSONResponse({"detail": "De database is even niet bereikbaar."}, status_code=503)
+    return {
+        "artsen": [{"email": e, "naam": n} for e, n in namen.items()],
+        "eigen_arts": standaard,
+        "arts": emails[0] if len(emails) == 1 else ALLE_ARTSEN,
+        "opnames": ontslag.per_opname(rijen, procedures, namen),
+    }
+
+
+@router.get("/ontslagen/aantal")
+async def ontslagen_aantal(request: Request, arts: str = ""):
+    """Voor de melding op de planning: open rugopnames van de arts van de getoonde planning (`arts`; leeg = de ingelogde arts).
+    Een arts zonder rugpatiënten krijgt 0, dan geen melding. Zonder arts (een admin of assistent zonder gekozen planning): de hele groep.
+    Een arts buiten de groep: 422. Niet in de demo (404)."""
+    if settings.demo_mode:
+        raise HTTPException(404)
+    try:
+        namen = await _groep(request)
+        gekozen = (arts or request.session["user"]["email"]).lower()
+        if arts and gekozen not in namen:
+            raise HTTPException(422, "Onbekende arts.")
+        groep_breed = gekozen not in namen
+        aantal, oudste = await ontslag.aantal_open(list(namen) if groep_breed else [gekozen])
+    except HTTPException:
+        raise
+    except Exception as exc:
+        log.warning("aantal ontslagen niet geladen fout=%s", fout_tekst(exc))
+        return JSONResponse({"detail": "De database is even niet bereikbaar."}, status_code=503)
+    return {"aantal": aantal, "groep": groep_breed, "arts": None if groep_breed else gekozen,
+            "oudste_dagen": (planning.vandaag() - oudste).days if oudste else None}
+
+
+async def _ontslag_opname(opname_id: str, request: Request) -> tuple[list[dict], dict[str, str]]:
+    """De ingrepen van de opname, of 404 (onbekend, of niet van de groep) / 409 (opname-id met meerdere patiënten)."""
+    if settings.demo_mode or not ontslag.OPNAME_RE.match(opname_id):
+        raise HTTPException(404)
+    namen = await _groep(request)
+    rijen = await ontslag.opname_ingrepen(opname_id)
+    try:
+        ontslag.controleer_opname(rijen, set(namen))
+    except LookupError:
+        raise HTTPException(404, "Deze opname werd niet gevonden, of je hebt er geen toegang toe.")
+    except ValueError:
+        raise HTTPException(409, "Dit opnamenummer hoort bij meerdere patiënten. Een ontslag is hier niet mogelijk.")
+    return rijen, namen
+
+
+@router.get("/ontslag/{opname_id}")
+async def ontslag_openen(opname_id: str, request: Request):
+    """Ontslagformulier van één opname: de ingrepen (met procedures en brief), het bewaarde ontslag en de keuzelijsten."""
+    try:
+        rijen, namen = await _ontslag_opname(opname_id, request)
+        (opname, procedures, brieven), velden = await asyncio.gather(
+            ontslag.gegevens(opname_id, [r["ingreep_id"] for r in rijen]), ontslag.velden()
+        )
+    except HTTPException:
+        raise
+    except Exception as exc:
+        log.warning("ontslag niet geladen fout=%s", fout_tekst(exc))
+        return JSONResponse({"detail": "De database is even niet bereikbaar."}, status_code=503)
+    procs = gemarkeerd.procedure_namen(procedures)
+    details = ontslag.geldige_keuzes(ontslag.uit_opslag(opname["ontslag_details"] if opname else None), ontslag.toegelaten(velden))
+    return {
+        "opname_id": opname_id,
+        "patient_id": rijen[0]["patient_id"],
+        "bewaard": opname is not None,
+        "ontslag_datum": opname["ontslag_datum"].isoformat() if opname and opname["ontslag_datum"] else None,
+        "details": details,
+        "velden": velden,
+        "vandaag": planning.vandaag().isoformat(),
+        "ingrepen": [{
+            "ingreep_id": r["ingreep_id"],
+            "datum": r["date_procedure"].isoformat() if r["date_procedure"] else None,
+            "arts": namen.get((r["arts_email"] or "").lower(), r["arts_email"]),
+            "assistent": r.get("assistent") or None,
+            "procedures": procs.get(r["ingreep_id"], []),
+            "brief": brieven.get(r["ingreep_id"]),
+        } for r in rijen],
+    }
+
+
+class OntslagOpslaan(BaseModel):
+    ontslag_datum: date
+    details: dict[str, str | list[str]]
+
+
+@router.put("/ontslag/{opname_id}")
+async def ontslag_opslaan(opname_id: str, verzoek: OntslagOpslaan, request: Request):
+    """Bewaart het ontslag (upsert in `opnames`, zoals Retool). 422 bij ongeldige invoer of een ontslagdatum vóór de eerste ingreep."""
+    try:
+        rijen, _ = await _ontslag_opname(opname_id, request)
+        eerste = min((r["date_procedure"] for r in rijen if r["date_procedure"]), default=None)
+        if eerste and verzoek.ontslag_datum < eerste:
+            raise HTTPException(422, "De ontslagdatum ligt vóór de eerste ingreep.")
+        details = ontslag.valideer(verzoek.details, ontslag.toegelaten(await ontslag.velden()))
+        await ontslag.bewaar(opname_id, rijen[0]["patient_id"], verzoek.ontslag_datum, details, request.session["user"]["email"])
+    except HTTPException:
+        raise
+    except ontslag.OngeldigOntslag as fout:
+        raise HTTPException(422, str(fout))
+    except Exception as exc:
+        log.warning("ontslag niet opgeslagen fout=%s", fout_tekst(exc))
+        return JSONResponse({"detail": "Opslaan is mislukt. Er is niets bewaard."}, status_code=503)
+    log.info("ontslag bewaard")
+    return {"opname_id": opname_id}
+
+
 @router.get("/dagoverzicht")
 async def dagoverzicht_van_dag(request: Request, datum: str = ""):
-    """Alle geplande ingrepen van één dag (standaard vandaag) voor de groep: campus, dan zaal, dan arts. Alle artsen van de groep
-    mogen dit zien (403 daarbuiten); enkel lezen. Niet in de demo (404)."""
+    """Eén dag (standaard vandaag) voor de groep in vier secties: open planning, geannuleerd, geplande en ongeplande geregistreerde
+    ingrepen (zie `app/dagoverzicht.py`). Alle artsen van de groep mogen dit zien (403 daarbuiten); enkel lezen. Niet in de demo (404)."""
     if settings.demo_mode:
         raise HTTPException(404)
     vandaag = planning.vandaag()
@@ -198,7 +329,7 @@ async def dagoverzicht_van_dag(request: Request, datum: str = ""):
         raise HTTPException(422, "Ongeldige datum.")
     try:
         namen = await _groep(request)
-        rijen, campussen = await asyncio.gather(dagoverzicht.ingrepen_van_dag(groep.huidig.get(), dag), tarificatie.campussen(groep.huidig.get()))
+        gegevens, campussen = await asyncio.gather(dagoverzicht.gegevens_van_dag(groep.huidig.get(), sorted(namen), dag), tarificatie.campussen(groep.huidig.get()))
     except HTTPException:
         raise
     except Exception as exc:
@@ -207,7 +338,7 @@ async def dagoverzicht_van_dag(request: Request, datum: str = ""):
     return {
         "datum": dag.isoformat(),
         "vandaag": vandaag.isoformat(),
-        **dagoverzicht.groepeer(rijen, {c["campus_code"]: c["campus_naam"] for c in campussen}, {e.lower(): n for e, n in namen.items()}),
+        **dagoverzicht.groepeer(gegevens, {c["campus_code"]: c["campus_naam"] for c in campussen}, {e.lower(): n for e, n in namen.items()}),
     }
 
 

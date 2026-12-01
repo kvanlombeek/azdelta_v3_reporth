@@ -321,27 +321,31 @@ export type ChatLogboekAntwoord = {
 };
 export type ChatIndex = { brieven: number; geindexeerd: number; te_doen: number; model: string };
 
-export type DagIngreep = {
-  tijd: string;
+// GET /api/dagoverzicht: vier secties (zie app/dagoverzicht.py).
+export type DagPlanning = { tijd: string; domein: string | null; lateraliteit: string | null; beschrijving: string | null };
+export type DagGeregistreerd = {
+  ingreep_id: number;
   domein: string | null;
   lateraliteit: string | null;
-  beschrijving: string | null;
-  gerapporteerd: boolean;
-  ingreep_id: number | null; // de ingreep bij deze planning (enkel als ze getarificeerd is)
+  procedures: string[];
   getarificeerd_door: string | null; // user_retool van de ingreep
   heeft_details: boolean; // detailformulier ingevuld
+  heeft_notitie: boolean; // snelle notitie bij minstens één procedure
   heeft_brief: boolean; // brief bewaard
   in_v3: boolean; // geregistreerd met de nieuwe versie (ingrepen.imported)
 };
+export type DagGeannuleerd = { reden: string | null; door: string | null; tijdstip: string | null };
+export type DagGeregistreerdSectie = { aantal: number; campussen: { campus: string; aantal: number; artsen: { arts: string; ingrepen: DagGeregistreerd[] }[] }[] };
 export type DagOverzicht = {
   datum: string;
   vandaag: string;
-  totaal: number;
-  campussen: {
-    campus: string;
+  open: {
     aantal: number;
-    zalen: { zaal: string; aantal: number; artsen: { arts: string; ingrepen: DagIngreep[] }[] }[];
-  }[];
+    campussen: { campus: string; aantal: number; zalen: { zaal: string; aantal: number; artsen: { arts: string; ingrepen: DagPlanning[] }[] }[] }[];
+  };
+  geannuleerd: { aantal: number; rijen: DagGeannuleerd[] };
+  gepland: DagGeregistreerdSectie;
+  ongepland: DagGeregistreerdSectie;
 };
 
 // GET /api/gemarkeerde-ingrepen: persoonlijk (een arts enkel de eigen ingrepen); `artsen` enkel voor een admin.
@@ -359,4 +363,37 @@ export type GemarkeerdeIngrepenAntwoord = {
   arts_email: string;
   artsen: { email: string; naam: string }[];
   ingrepen: GemarkeerdeIngreep[];
+};
+
+// Ontslagformulier per opname (rug), zie app/ontslag.py.
+export type OntslagOpname = {
+  opname_id: string;
+  patient_id: string;
+  geslacht: string | null;
+  geboortedatum: string | null;
+  eerste_ingreep: string | null;
+  arts: string;
+  assistent: string | null;
+  ontslag_datum: string | null;
+  ingrepen: { ingreep_id: number; datum: string | null; procedures: string[] }[];
+};
+
+export type OntslagenAntwoord = {
+  artsen: { email: string; naam: string }[];
+  eigen_arts: string | null;
+  arts: string;
+  opnames: OntslagOpname[];
+};
+
+export type OntslagWaarden = Record<string, string | string[]>;
+
+export type OntslagAntwoord = {
+  opname_id: string;
+  patient_id: string;
+  bewaard: boolean;
+  ontslag_datum: string | null;
+  details: OntslagWaarden;
+  velden: Record<string, { label: string; opties: { label: string; waarde: string }[] }>;
+  vandaag: string;
+  ingrepen: { ingreep_id: number; datum: string | null; arts: string; assistent: string | null; procedures: string[]; brief: string | null }[];
 };

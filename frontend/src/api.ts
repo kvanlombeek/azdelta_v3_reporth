@@ -1,5 +1,5 @@
 import type { GenAntwoord } from "./formulieren/generiek";
-import type { DagOverzicht, GemarkeerdeIngrepenAntwoord, ChatEvent, ChatFilters, ChatIndex, ChatLogboekAntwoord, ChatBericht, DemoPatient, BerekenVerzoek, DetailformulierAntwoord, BrievenOverzichtAntwoord, BriefAntwoord, OpslagVerzoek, Catalogus, IngrepenAntwoord, JaarDagIngreep, Jaaroverzicht, NieuwePatientVerzoek, PatientZoekAntwoord, PlanningAntwoord, ProcedureAntwoord, RizivResultaat, TarificatieAntwoord, Voorstel } from "./types";
+import type { OntslagAntwoord, OntslagenAntwoord, OntslagWaarden, DagOverzicht, GemarkeerdeIngrepenAntwoord, ChatEvent, ChatFilters, ChatIndex, ChatLogboekAntwoord, ChatBericht, DemoPatient, BerekenVerzoek, DetailformulierAntwoord, BrievenOverzichtAntwoord, BriefAntwoord, OpslagVerzoek, Catalogus, IngrepenAntwoord, JaarDagIngreep, Jaaroverzicht, NieuwePatientVerzoek, PatientZoekAntwoord, PlanningAntwoord, ProcedureAntwoord, RizivResultaat, TarificatieAntwoord, Voorstel } from "./types";
 
 export class ApiFout extends Error {
   constructor(public status: number, message: string) {
@@ -58,6 +58,13 @@ export const haalJaarDag = (datum: string, arts: string) =>
 
 export const haalGemarkeerdeIngrepen = (arts: string, onthouden: string) =>
   haal<GemarkeerdeIngrepenAntwoord>(`/api/gemarkeerde-ingrepen?${new URLSearchParams({ arts, onthouden })}`);
+export const haalOntslagen = (arts: string, afgewerkt: boolean) =>
+  haal<OntslagenAntwoord>(`/api/ontslagen?${new URLSearchParams({ arts, ...(afgewerkt && { afgewerkt: "true" }) })}`);
+export const haalOntslagenAantal = (arts: string) =>
+  haal<{ aantal: number; groep: boolean; arts: string | null; oudste_dagen: number | null }>(`/api/ontslagen/aantal?${new URLSearchParams({ arts })}`);
+export const haalOntslag = (opnameId: string) => haal<OntslagAntwoord>(`/api/ontslag/${encodeURIComponent(opnameId)}`);
+export const bewaarOntslag = (opnameId: string, ontslagDatum: string, details: OntslagWaarden) =>
+  haal<{ opname_id: string }>(`/api/ontslag/${encodeURIComponent(opnameId)}`, undefined, { ontslag_datum: ontslagDatum, details }, "PUT", true);
 export const haalDagoverzicht = (datum: string) => haal<DagOverzicht>(`/api/dagoverzicht?${new URLSearchParams({ datum })}`);
 
 export const annuleerPlanning = (patientId: string, planningHash: string, reden: string) =>

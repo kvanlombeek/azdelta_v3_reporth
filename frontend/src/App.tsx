@@ -9,6 +9,8 @@ import { Dagoverzicht } from "./Dagoverzicht";
 import { DemoStart } from "./Demo";
 import { GemarkeerdeIngrepen } from "./GemarkeerdeIngrepen";
 import { Ingrepen } from "./Ingrepen";
+import { Ontslag } from "./Ontslag";
+import { Ontslagen } from "./Ontslagen";
 import { DetailformulierPagina } from "./Detailformulier";
 import { Kader } from "./Kader";
 import { Planning } from "./Planning";
@@ -37,6 +39,9 @@ export default function App() {
   if (pad === "/ingrepen") return <Ingrepen />;
   if (pad === "/dagoverzicht") return <Dagoverzicht />;
   if (pad === "/gemarkeerde-ingrepen") return <GemarkeerdeIngrepen />;
+  if (pad === "/ontslagen") return <Ontslagen />;
+  const ontslag = pad.match(/^\/ontslag\/([0-9A-Za-z-]{1,30})\/?$/);
+  if (ontslag) return <Ontslag opnameId={ontslag[1]} />;
   if (pad === "/patienten") return <ZoekPatiënt />;
   if (pad === "/brieven-overzicht") return <BrievenOverzicht />;
   if (pad === "/chat") return <Chat />;

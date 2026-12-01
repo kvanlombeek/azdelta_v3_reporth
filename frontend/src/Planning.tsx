@@ -4,6 +4,7 @@ import { Kader } from "./Kader";
 import { Laden } from "./Spinner";
 import { SELECT } from "./velden";
 import { OntbrekendeRapportages } from "./OntbrekendeRapportages";
+import { OntslagMelding } from "./OntslagMelding";
 import { Annulatie } from "./Annulatie";
 import { Jaarkalender, JaarkalenderSkeleton } from "./Jaarkalender";
 import { OntbrekendLink, Weekring } from "./Weekring";
@@ -182,7 +183,7 @@ export function Planning() {
               );
             })}
             </div>
-            <Dagpaneel dag={data.overzicht.dagen[huidigeDag]} naam={DAGEN[huidigeDag]} onKlaar={vernieuw} />
+            <Dagpaneel dag={data.overzicht.dagen[huidigeDag]} naam={DAGEN[huidigeDag]} arts={data.arts_email} onKlaar={vernieuw} />
             {eerder > 0 && (
               <div className="border-t border-line px-5 py-3"><OntbrekendLink aantal={eerder} onClick={() => setToonOntbrekend(true)} /></div>
             )}
@@ -221,7 +222,7 @@ function PlanningSkeleton() {
   );
 }
 
-function Dagpaneel({ dag, naam, onKlaar }: { dag: PlanningDag; naam: string; onKlaar: () => void }) {
+function Dagpaneel({ dag, naam, arts, onKlaar }: { dag: PlanningDag; naam: string; arts: string | null; onKlaar: () => void }) {
   return (
     <section role="tabpanel" aria-label={naam} className="pb-2">
       {dag.zalen.length === 0 && <p className="px-5 py-10 text-center text-sm text-muted">Geen openstaande ingrepen op deze dag.</p>}
@@ -250,10 +251,14 @@ function Dagpaneel({ dag, naam, onKlaar }: { dag: PlanningDag; naam: string; onK
         </div>
       ))}
       {/* Op elke dag: de arts kan zoeken of een patiënt een andere dag gepland staat, of een spoedpatiënt toevoegen. */}
-      <div className={`px-5 pb-1 ${dag.zalen.length > 0 ? "border-t border-line pt-3" : ""}`}>
-        <a href="/patienten" className={`rounded-sm text-sm font-medium text-primary underline decoration-accent decoration-2 underline-offset-4 ${FOCUS}`}>
-          + Spoedpatiënt zoeken
-        </a>
+      {/* Daaronder, enkel als er iets open staat: de link naar de ontslagformulieren rug van deze arts. */}
+      <div className={`space-y-2 px-5 pb-1 ${dag.zalen.length > 0 ? "border-t border-line pt-3" : ""}`}>
+        <div>
+          <a href="/patienten" className={`rounded-sm text-sm font-medium text-primary underline decoration-accent decoration-2 underline-offset-4 ${FOCUS}`}>
+            + Spoedpatiënt zoeken
+          </a>
+        </div>
+        <OntslagMelding arts={arts} />
       </div>
     </section>
   );
