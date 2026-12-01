@@ -125,10 +125,29 @@ export function Procedures({ startzoek, gematcht, regio, verblijf, lateraliteit,
           <span aria-hidden className="mt-0.5 flex h-6 w-6 flex-none items-center justify-center rounded-full bg-accent text-accent-ink">✓</span>
         )}
         <div className="min-w-0 flex-1">
-          <h2 id="procedures-titel" className="text-lg font-semibold tracking-tight">3. Procedures</h2>
-          <p className="mt-0.5 text-sm text-muted">
-            {open ? "Kies één of meer uitgevoerde procedures." : gekozen.map((g) => g.procedure.procedure_name).join(" · ")}
-          </p>
+          <h2 id="procedures-titel" className="text-lg font-semibold tracking-tight">3. Procedures + detailformulier</h2>
+          {open ? (
+            <p className="mt-0.5 text-sm text-muted">Kies één of meer uitgevoerde procedures en vul per procedure het detailformulier in.</p>
+          ) : (
+            // Ingeklapt: per rij de procedure en of het detailformulier ingevuld is, zodat de arts het makkelijk terugvindt.
+            <ul className="mt-1 space-y-0.5 text-sm text-muted">
+              {gekozen.map((g) => {
+                const formulier = formulierVan(g);
+                const ingevuld = !!formulier && heeftDetails(inhoud[g.id], formulier);
+                return (
+                  <li key={g.id} className="flex flex-wrap items-baseline gap-x-2">
+                    <span>{g.procedure.procedure_name}{zijdeTekst(g)}</span>
+                    {formulier && (
+                      <button type="button" onClick={() => { onToggle(); setPopup(g); }}
+                        className={`rounded text-xs font-medium underline ${ingevuld ? "text-primary" : ontbreekt(g) ? "text-red-600" : "text-primary"} ${FOCUS}`}>
+                        {ingevuld ? "✓ Detailformulier openen" : "Detailformulier invullen"}
+                      </button>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
         </div>
         {klaar && <Uitklapknop open={open} onClick={onToggle} label="procedures" />}
       </div>
