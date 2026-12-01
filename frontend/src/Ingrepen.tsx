@@ -21,13 +21,14 @@ export function procedureDetail(p: IngreepProcedure): string {
 const KNOP = "rounded-md px-2 py-1 text-xs font-medium text-primary ring-1 ring-line";
 
 // Alle knoppen onder elkaar, even breed, met een externe-link-icoon rechts.
-export function Stappen({ ingreep }: { ingreep: HistorischeIngreep }) {
+// `enkelBestaandeBrief`: geen knop "Brief maken" als er nog geen brief is (Gemarkeerde ingrepen).
+export function Stappen({ ingreep, enkelBestaandeBrief = false }: { ingreep: Pick<HistorischeIngreep, "ingreep_id" | "heeft_brief">; enkelBestaandeBrief?: boolean }) {
   const knop = `${KNOP} flex items-center justify-between gap-2`;
   const icoon = <IcoonExtern />;
   return (
     <div className="flex w-fit flex-col gap-1.5">
       <a href={`/tarificatie/ingreep/${ingreep.ingreep_id}`} className={`${knop} hover:bg-surface ${FOCUS}`}>Tarificatie{icoon}</a>
-      <a href={`/brief/${ingreep.ingreep_id}`} className={`${knop} hover:bg-surface ${FOCUS}`}>{ingreep.heeft_brief ? "Brief" : "Brief maken"}{icoon}</a>
+      {(ingreep.heeft_brief || !enkelBestaandeBrief) && <a href={`/brief/${ingreep.ingreep_id}`} className={`${knop} hover:bg-surface ${FOCUS}`}>{ingreep.heeft_brief ? "Brief" : "Brief maken"}{icoon}</a>}
     </div>
   );
 }

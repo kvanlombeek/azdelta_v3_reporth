@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
-from app import annulatie, brief, dagoverzicht, brieven_overzicht, cache, chat_embeddings, demo, detailformulier, generic_formulier, groep, ingrepen, markers, nomenclatuur_zoek, opslag, patient_zoek, patienten, planning, procedure_details, procedures, tarificatie, tarificatie_codes
+from app import annulatie, brief, dagoverzicht, gemarkeerd, brieven_overzicht, cache, chat_embeddings, demo, detailformulier, generic_formulier, groep, ingrepen, markers, nomenclatuur_zoek, opslag, patient_zoek, patienten, planning, procedure_details, procedures, tarificatie, tarificatie_codes
 from app.auth import log
 from app.config import ORTHO_GROUP, settings
 from app.db import fout_tekst
@@ -152,6 +152,37 @@ async def jaaroverzicht_dag(request: Request, datum: str, arts: str = "", onthou
         log.warning("dag van jaaroverzicht niet geladen fout=%s", fout_tekst(exc))
         return JSONResponse({"detail": "De database is even niet bereikbaar."}, status_code=503)
     return {"datum": dag.isoformat(), **planning.dag_ingrepen(rijen, dag)}
+
+
+@router.get("/gemarkeerde-ingrepen")
+async def gemarkeerde_ingrepen(request: Request, arts: str = "", onthouden: str = ""):
+    """Ingrepen met een algemene markering en een memo, nieuwste eerst. Persoonlijk, zoals de jaargrafiek (Kasper, dec 2026): een arts
+    ziet enkel de eigen ingrepen (een andere `arts` geeft 403), een admin die van één arts van de groep (standaard de eerste), een
+    assistent nooit (403). `onthouden`: de laatst gekozen arts in deze browser (zoals de planning; een arts blijft bij zichzelf).
+    Niet in de demo (404)."""
+    if settings.demo_mode:
+        raise HTTPException(404)
+    eigen = request.session["user"]["email"]
+    admin = groep.is_admin(request)
+    try:
+        artsen = await planning.artsen(groep.huidig.get())
+        arts_email = planning.kies_arts(artsen, eigen, arts, onthouden)
+        if admin and not arts_email and artsen:
+            arts_email = artsen[0]["email"].lower()
+        if not planning.mag_jaaroverzicht(admin, eigen, arts_email):
+            raise HTTPException(403, "Je hebt geen toegang tot dit overzicht.")
+        rijen, procedures, met_brief = await gemarkeerd.gemarkeerde_ingrepen(arts_email)
+    except HTTPException:
+        raise
+    except Exception as exc:
+        log.warning("gemarkeerde ingrepen niet geladen fout=%s", fout_tekst(exc))
+        return JSONResponse({"detail": "De database is even niet bereikbaar."}, status_code=503)
+    return {
+        "arts_email": arts_email.lower(),
+        # Enkel een admin kiest een arts; een arts krijgt geen lijst van collega's.
+        "artsen": [{"email": a["email"].lower(), "naam": a["naam"]} for a in artsen if a["email"]] if admin else [],
+        "ingrepen": gemarkeerd.als_json(rijen, procedures, met_brief),
+    }
 
 
 @router.get("/dagoverzicht")

@@ -343,3 +343,20 @@ export type DagOverzicht = {
     zalen: { zaal: string; aantal: number; artsen: { arts: string; ingrepen: DagIngreep[] }[] }[];
   }[];
 };
+
+// GET /api/gemarkeerde-ingrepen: persoonlijk (een arts enkel de eigen ingrepen); `artsen` enkel voor een admin.
+export type GemarkeerdeIngreep = {
+  ingreep_id: number;
+  datum: string | null;
+  patient_id: string;
+  geboortedatum: string | null;
+  geslacht: string | null;
+  procedures: string[];
+  markering_tekst: string;
+  heeft_brief: boolean;
+};
+export type GemarkeerdeIngrepenAntwoord = {
+  arts_email: string;
+  artsen: { email: string; naam: string }[];
+  ingrepen: GemarkeerdeIngreep[];
+};

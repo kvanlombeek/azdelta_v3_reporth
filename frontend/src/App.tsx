@@ -7,6 +7,7 @@ import { Chat } from "./Chat";
 import { ChatLogboek } from "./ChatLogboek";
 import { Dagoverzicht } from "./Dagoverzicht";
 import { DemoStart } from "./Demo";
+import { GemarkeerdeIngrepen } from "./GemarkeerdeIngrepen";
 import { Ingrepen } from "./Ingrepen";
 import { DetailformulierPagina } from "./Detailformulier";
 import { Kader } from "./Kader";
@@ -35,6 +36,7 @@ export default function App() {
   if (pad === "/") return <Start />;
   if (pad === "/ingrepen") return <Ingrepen />;
   if (pad === "/dagoverzicht") return <Dagoverzicht />;
+  if (pad === "/gemarkeerde-ingrepen") return <GemarkeerdeIngrepen />;
   if (pad === "/patienten") return <ZoekPatiënt />;
   if (pad === "/brieven-overzicht") return <BrievenOverzicht />;
   if (pad === "/chat") return <Chat />;
