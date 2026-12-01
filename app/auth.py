@@ -86,7 +86,10 @@ async def login(request: Request):
     # Vaste redirect-URI uit config: achter de Cloud Run-proxy zou de app
     # zichzelf anders als http:// zien.
     request.session["login_via"] = "reporth" if request.query_params.get("via") == "reporth" else "organizations"
-    return await _client(request).authorize_redirect(request, settings.redirect_uri)
+    # prompt=login: Microsoft vraagt altijd opnieuw het wachtwoord, ook als er in de browser al iemand aangemeld is.
+    # Zonder dit meldde een gedeelde pc na de automatische afmelding (20 min) stil opnieuw aan met het Microsoft-account
+    # dat nog openstond (Kasper, dec 2026: veiligheid boven gemak).
+    return await _client(request).authorize_redirect(request, settings.redirect_uri, prompt="login")
 
 
 @router.get("/callback")

@@ -120,12 +120,29 @@ def test_entra_error_redirects_with_code_only(client):
     assert r.headers["location"] == "/fout?reden=microsoft&code=access_denied"  # geen beschrijving doorgeven
 
 
+def test_login_vraagt_altijd_wachtwoord(client, monkeypatch):
+    """Nooit stil aanmelden met een Microsoft-account dat nog openstaat in de browser (gedeelde pc's)."""
+    gezien = {}
+
+    async def fake_redirect(request, redirect_uri, **kwargs):
+        gezien.update(kwargs)
+        return RedirectResponse("https://login.example/", status_code=302)
+
+    monkeypatch.setattr(oauth.entra, "authorize_redirect", fake_redirect)
+    monkeypatch.setattr(oauth.entra_reporth, "authorize_redirect", fake_redirect)
+    client.get("/auth/login")
+    assert gezien.get("prompt") == "login"
+    gezien.clear()
+    client.get("/auth/login?via=reporth")
+    assert gezien.get("prompt") == "login"
+
+
 def test_logged_out_redirects_to_frontend(client):
     assert client.get("/auth/logged-out").headers["location"] == "/afgemeld"
 
 
 def test_guest_login_uses_reporth_tenant(client, monkeypatch):
-    async def fake_redirect(request, redirect_uri):
+    async def fake_redirect(request, redirect_uri, **kwargs):
         return RedirectResponse("https://login.example/reporth", status_code=302)
 
     async def fake_token(request, **kwargs):
